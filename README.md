@@ -1,0 +1,84 @@
+# SPOS - Sensible Peppe of Soccer
+
+© kenzobengy - Tutti i diritti riservati. Il codice è visibile ma non è concesso riutilizzarlo senza permesso.
+
+Gioca: https://kenzobengy.github.io/SPOS/
+
+Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
+
+## v14
+- All'avvio si sceglie la piattaforma (Windows, Mac, Telefono/Tablet), proposta quella dell'ultima volta; durante il gioco non si cambia
+- Menù iniziale con GIOCA e OPZIONI; Opzioni con le sezioni Comandi, Schermo e Regole
+- Tutti i menù (scelta piattaforma, menù iniziale, Opzioni, pausa) si usano con frecce + Invio o tasto di tiro (Ctrl su Windows, Alt su Mac), Esc per tornare; con il gamepad croce/levetta + A, B per tornare; sul telefono si tocca la voce
+- Per ogni piattaforma si sceglie il comando: Windows e Mac tastiera o gamepad, telefono touch o gamepad; funziona solo quello scelto (niente conflitti) e la scelta resta salvata per piattaforma
+- Scelta in Opzioni → Comandi; avviso se il gamepad scelto non è collegato
+- "Simulazione televisioni vecchie": scelte Spenta/Accesa
+
+## v13
+- Menù Opzioni: la voce delle linee CRT si chiama "Simulazione televisioni vecchie"
+
+## v12
+- Menù Opzioni: la cornice del 4:3 è subito sotto la scelta del formato
+
+## v11
+- Opzioni → Schermo: grandezza del radar in 16:9 a scelta tra Ridotto, Normale (predefinito) e Largo; la scelta resta salvata
+
+## v10
+- Radar sopra il campo più piccolo (26% dell'altezza dello schermo invece del 36%)
+
+## v9
+- Rigore: disposizione realistica fuori dall'area (5 difensori e 3 attaccanti al limite, difensori al centro, tutti fuori dalla lunetta; dietro i difensori di chi tira e le punte di chi difende)
+- Fuorigioco come opzione (spento di base, in SWOS non c'era): si valuta al momento del passaggio, non vale su rimessa, angolo e rinvio dal fondo; con l'opzione attiva gli attaccanti del computer rispettano la linea
+- Il menù Opzioni ha due sezioni: Schermo e Regole
+
+## v8
+- Radar con fondo opaco (vetro smerigliato)
+- Quando il pallone è nella fascia alta dello schermo la telecamera si sposta a destra: l'azione, rimesse e calci d'angolo compresi, non finisce sotto il radar
+- Spalti laterali più lontani e prato più largo per lo spazio in più a fianco del radar
+
+## v7
+- 16:9: il campo torna a tutto schermo e il radar è un riquadro semitrasparente sopra il campo, in alto a destra (niente più fascia scura)
+
+## v6
+- La telecamera si ferma 2,5 m oltre la linea laterale: non si vede più la striscia degli spalti di taglio accanto al radar
+
+## v5 (contiene anche le novità previste per la v4)
+- Inquadratura come SWOS su monitor Amiga 4:3: campo schiacciato a 0,80 senza prospettiva, scala originale (46 m di larghezza in 4:3)
+- Movimento "alla CRT": in lunghezza palla e giocatori vanno 1,25 volte più veloci, così sullo schermo i movimenti sembrano uguali in tutte le direzioni; regolabile in pausa (Velocità in verticale)
+- Omini "stile SWOS, dettaglio moderno": forme arrotondate, ginocchia e gomiti, numero sulla schiena, capigliature diverse
+- Menù Opzioni schermo: 16:9 con radar oppure 4:3 originale con cornice nera, sfocata o TV anni '90; linee CRT come effetto (spente di base)
+- Le impostazioni restano salvate e il gioco riparte così alla riapertura
+
+## v4 (mai consegnata, confluita nella v5)
+- Nuovo nome: SPOS - Sensible Peppe of Soccer
+- Inquadratura come SWOS: telecamera senza prospettiva inclinata di ~41°, campo rettangolare schiacciato del 25%, circa 44 m di campo visibili in lunghezza
+- Prato a scacchi, cartelloni pubblicitari (marchi inventati) e spalti con il pubblico
+- Radar con le posizioni dei giocatori sul lato destro degli schermi larghi
+- Telefono: si gioca solo in orizzontale (in verticale compare l'avviso)
+
+## v3
+- Modalità test: 3 tempi da 30 minuti (2 minuti reali ciascuno); computer sempre MEDI, la tua squadra FORTI, poi MEDI, poi SCARSI
+- Abilità dei giocatori da 0 a 7 come in SWOS: velocità, controllo, passaggio, tiro, contrasto, colpo di testa
+- Falli in scivolata, cartellini gialli e rossi con l'arbitro che entra in campo, espulsioni
+- Calci di punizione con barriera, rigori
+- Fischio dell'arbitro
+- Telecamera più inclinata e omini più grandi, per vederli in piedi come in SWOS
+
+## v2
+- Schermata iniziale con scelta della piattaforma e finestra info sui tasti
+- Tasto unico: Ctrl su Windows, Alt/Option su Mac, tasto TIRO su telefono; il gamepad funziona sempre
+- Spazio lasciato libero per funzioni future
+
+## v1
+- Amichevole ROSSI contro BLU, squadre con le stesse abilità, 4-4-2
+- Comandi a un tasto: tocco breve = passaggio, tenuto premuto = tiro, aftertouch subito dopo il calcio, scivolata e colpo di testa senza palla
+- Tastiera: frecce + tasto unico · P = pausa
+- Gamepad e joystick a schermo su telefono
+- Regolazioni in pausa: velocità gioco, velocità giocatori, effetto, zoom, durata del tempo
+
+## File
+- `index.html` pagina del gioco
+- `sim.js` logica di gioco e regole
+- `main.js` grafica 3D e comandi
+
+Va aperto da un indirizzo web (GitHub Pages), non facendo doppio clic sul file.
