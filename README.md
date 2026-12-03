@@ -2,9 +2,19 @@
 
 © kenzobengy - Tutti i diritti riservati. Il codice è visibile ma non è concesso riutilizzarlo senza permesso.
 
-Gioca: https://kenzobengy.github.io/SPOS/
+Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
+
+## v15
+- Statistiche come in SWOS: tasto S a palla ferma, voce nel menù di pausa e schermata automatica a fine partita (tiri, nello specchio, angoli, falli, ammonizioni, espulsioni, possesso palla; in più passaggi riusciti e fuorigioco)
+- Replay con R (R di nuovo = rallentatore), anche dal menù di pausa; replay automatico dopo ogni gol con la domanda "Salvare negli highlights?"
+- Barra del replay: telecamera Dall'alto, TV laterale, Dietro la porta, Segui la palla; Rivedi; Rallentatore; Salva negli highlights; Torna alla partita
+- Highlights: Spazio salva gli ultimi 7 secondi; a fine partita H (o il pulsante) li fa rivedere
+- Cross dalle fasce anche per il computer; sulle palle alte in area i giocatori vanno ad attaccare la palla
+- Colpo di testa a tempo: il fire fa partire il tuffo nella direzione della leva (o il salto se la palla è alta); se il tempo è giusto la palla parte dritta con l'angolo dell'impatto, senza effetto
+- Rovesciata come opzione (Opzioni → Regole): palla alta, leva indietro + fire
+- Statistiche dei passaggi del computer: scelta del compagno evitando le linee chiuse dagli avversari
 
 ## v14
 - All'avvio si sceglie la piattaforma (Windows, Mac, Telefono/Tablet), proposta quella dell'ultima volta; durante il gioco non si cambia

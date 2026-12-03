@@ -14,6 +14,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   scanlines: false,            // linee del vecchio televisore (solo effetto)
   offside: false,              // fuorigioco (in SWOS non c'era)
   radarSize: 'normal',         // radar sopra il campo: 'small' | 'normal' | 'large'
+  bicycle: false,              // rovesciata (opzione)
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
 settings.inputBy = Object.assign({ win: 'keyboard', mac: 'keyboard', touch: 'touch' }, settings.inputBy || {});
@@ -23,7 +24,7 @@ function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringif
 
 let game = null;
 function newGame() {
-  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside });
+  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle });
 }
 
 // ---------- scena ----------
@@ -268,8 +269,18 @@ function pose(m, o) {
       m.elbows[0].rotation.x = m.elbows[1].rotation.x = 0;
       m.hips[0].rotation.x = -0.2; m.hips[1].rotation.x = 0.2; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.3; break;
     case 'header':
-      m.body.position.y = 0.35; m.body.rotation.x = -0.25;
-      m.knees[0].rotation.x = m.knees[1].rotation.x = 0.7; break;
+    case 'jhead':
+      m.body.position.y = 0.45; m.body.rotation.x = -0.25;
+      m.knees[0].rotation.x = m.knees[1].rotation.x = 0.8;
+      m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -0.6; break;
+    case 'dhead': // tuffo di testa: corpo in orizzontale in avanti
+      m.body.rotation.x = 1.35; m.body.position.y = 0.55;
+      m.hips[0].rotation.x = m.hips[1].rotation.x = 0.15; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.4;
+      m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = 0.9; m.elbows[0].rotation.x = m.elbows[1].rotation.x = 0; break;
+    case 'bike': // rovesciata: corpo all'indietro, gambe in alto
+      m.body.rotation.x = -2.2; m.body.position.y = 1.0;
+      m.hips[0].rotation.x = -2.1; m.hips[1].rotation.x = -0.7; m.knees[0].rotation.x = 0.1; m.knees[1].rotation.x = 1.0;
+      m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = 0.8; break;
   }
   if (o.holding) { m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -1.2; m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.6; }
   if (o.raised) { m.shoulders[1].rotation.set(-2.95, 0, -0.1); m.elbows[1].rotation.x = 0; }
@@ -297,8 +308,8 @@ function buildPlayers() {
 
 // ---------- telecamera dall'alto ----------
 const cam = { x: 0, z: 0 };
-function updateCamera(dt, snap) {
-  const b = game.ball;
+function updateCamera(dt, snap, ballIn) {
+  const b = ballIn || game.ball;
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   // su schermi molto larghi (telefoni) la vista non supera la larghezza del campo + 2.5 m per lato
   const viewH = Math.min(VIEW_H / settings.zoom, (W + 5) * h / w), viewW = viewH * w / h;
@@ -390,6 +401,7 @@ document.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click',
   if (v === 'true' || v === 'false') v = v === 'true';
   settings[k] = v; saveSettings(); renderOptions(); resize();
   if (game && k === 'offside') game.cfg.offside = v;
+  if (game && k === 'bicycle') game.cfg.bicycle = v;
 }));
 window.addEventListener('resize', resize); resize();
 
@@ -427,6 +439,10 @@ window.addEventListener('keydown', e => {
     const isFire = (e.key === 'Control' && (menuName === 'platform' || settings.platform !== 'mac')) ||
                    (e.key === 'Alt' && (menuName === 'platform' || settings.platform !== 'win'));
     const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', NumpadEnter: 'ok', Escape: 'back' };
+    if (menuName === 'replay' && e.code === 'KeyR') { replay.slow = !replay.slow; renderReplayBar(); return; }
+    if (menuName === 'replay' && e.code === 'Space') { $('rpsave').click(); return; }
+    if (menuName === 'stats' && e.code === 'KeyS') { menuAction('back'); return; }
+    if (menuName === 'stats' && e.code === 'KeyH' && statsReturn === 'final') { $('sthl').click(); return; }
     if (map[e.code]) menuAction(map[e.code]);
     else if (isFire) menuAction('ok');
     else if (e.code === 'KeyP' && menuName === 'pause') menuAction('back');
@@ -436,6 +452,10 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Control') keys.add('Ctrl');
   if (e.key === 'Alt') keys.add('Alt');
   if (e.code === 'KeyP' || e.code === 'Escape') openPause();
+  if (!started) return;
+  if (e.code === 'KeyR' && !e.repeat) startReplay(lastClip(), 'manual');
+  if (e.code === 'Space' && !e.repeat) { if (saveHighlight(lastClip())) message('AZIONE SALVATA NEGLI HIGHLIGHTS', 1.4); }
+  if (e.code === 'KeyS' && !e.repeat) { if (ballOutOfPlay()) openStats(false); else message('STATISTICHE: A PALLA FERMA (O DAL MENÙ PAUSA)', 1.4); }
 });
 window.addEventListener('keyup', e => {
   keys.delete(e.code);
@@ -537,7 +557,7 @@ function message(text, secs = 2) { $('msg').textContent = text; $('msg').classLi
 let menuName = 'platform';        // menu aperto; null durante la partita
 let optionsReturn = 'menu';
 const focusIdx = {};
-const OVERLAYS = ['platform', 'menu', 'options', 'pause'];
+const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'replay', 'replayask'];
 const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'frecce + Alt / Option'], touch: ['Touch', 'joystick a schermo'] };
 
 function navItems() {
@@ -599,7 +619,7 @@ function openPause() { if (!started || menuName) return; focusIdx.pause = 0; sho
 function resumeGame() { for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; if (game) game.prevFire = true; keys.clear(); }
 $('pausebtn').addEventListener('click', openPause);
 $('resume').addEventListener('click', resumeGame);
-$('restart').addEventListener('click', () => { newGame(); buildPlayers(); updateCamera(0, true); resumeGame(); message(`1° TEMPO · ${game.teams[0].name} ${game.teams[0].level}`, 2); whistle('short', 0.3); });
+$('restart').addEventListener('click', () => { newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); resumeGame(); message(`1° TEMPO · ${game.teams[0].name} ${game.teams[0].level}`, 2); whistle('short', 0.3); });
 $('optpause').addEventListener('click', () => { optionsReturn = 'pause'; showMenu('options'); });
 
 function startGame() {
@@ -645,6 +665,9 @@ function menuAction(act) {
   if (act === 'back') {
     if (menuName === 'options') $('optclose').click();
     else if (menuName === 'pause') resumeGame();
+    else if (menuName === 'stats') { if (statsReturn !== 'final') $('stclose').click(); }
+    else if (menuName === 'replay') replayEnd(false);
+    else if (menuName === 'replayask') $('askno').click();
   }
 }
 
@@ -682,6 +705,8 @@ function hud() {
 const label = $('label');
 const v3 = new THREE.Vector3();
 function updateLabel() {
+  label.style.display = replay ? 'none' : '';
+  if (replay) return;
   const p = game.players[game.controlled];
   v3.set(p.x, 3.2, p.z).project(camera);
   label.style.left = (gameX + (v3.x + 1) / 2 * gameW) + 'px';
@@ -690,8 +715,7 @@ function updateLabel() {
 }
 
 // ---------- disegno ----------
-function drawFrame() {
-  const g = game;
+function drawFrame(g = game) {
   g.players.forEach((p, i) => {
     const m = meshes[i];
     const show = !(p.off && Math.abs(p.x) > HW + 4);
@@ -720,13 +744,14 @@ function drawFrame() {
   ballShadow.position.set(b.x + b.y * 0.25, 0.016, b.z + b.y * 0.15);
   const ss = Math.max(0.4, 1 - b.y * 0.08); ballShadow.scale.setScalar(ss);
   const cp = g.players[g.controlled];
-  marker.visible = g.mode !== 'fulltime';
+  marker.visible = g.mode !== 'fulltime' && g.mode !== 'replay';
   marker.position.set(cp.x, 2.9 + Math.sin(performance.now() / 180) * 0.12, cp.z);
 }
 
 function handleEvents() {
   for (const e of game.events) {
-    if (e.type === 'goal') { const p = game.players[e.by]; message(`GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); }
+    if (e.type === 'goal') { const p = game.players[e.by]; message(`GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); pendingGoalReplay = 1.5; }
+    else if (e.type === 'bicycle') message('ROVESCIATA!', 1.2);
     else if (e.type === 'halftime') { message(`FINE ${e.half}° TEMPO`, 3); whistle('long'); }
     else if (e.type === 'level') message(`${game.half}° TEMPO · ${game.teams[0].name} ${game.teams[0].level}`, 2.4);
     else if (e.type === 'offside') { message('FUORIGIOCO!', 1.4); whistle('short'); }
@@ -834,6 +859,144 @@ function whistle(kind, delay = 0) {
 }
 function whistleEnd() { whistle('short', 0); whistle('short', 0.5); whistle('long', 1.0); }
 
+// ---------- registrazione per replay e highlights ----------
+// ultimi 10 secondi a 30 fotogrammi al secondo: posizioni e pose di tutti, pallone, arbitro
+const REC_FPS = 30, REC_MAX = 10 * REC_FPS, CLIP_SECONDS = 7;
+let recBuf = [], recTick = 0;
+function recordFrame() {
+  if (++recTick % 2) return;
+  const g = game;
+  recBuf.push({
+    ball: { x: g.ball.x, y: g.ball.y, z: g.ball.z, vx: g.ball.vx, vz: g.ball.vz },
+    ps: g.players.map(p => ({ x: p.x, z: p.z, fx: p.fx, fz: p.fz, vx: p.vx, vz: p.vz, state: p.state, anim: p.anim, off: p.off })),
+    ref: g.ref ? { ...g.ref } : null, gkHold: g.gkHold ? { id: g.gkHold.id } : null,
+    attack: g.teams.map(t => t.attack), controlled: g.controlled, minute: S.matchMinute(g),
+  });
+  if (recBuf.length > REC_MAX) recBuf.shift();
+}
+const lastClip = (secs = CLIP_SECONDS) => recBuf.slice(-Math.round(secs * REC_FPS));
+
+// ---------- replay: R, automatico dopo il gol, highlights ----------
+let replay = null;           // { frames, pos, slow, cam, kind, saved, clips, clipIdx }
+let highlights = [];          // azioni salvate (max 12)
+let pendingGoalReplay = -1;   // secondi di gioco che mancano al replay automatico del gol
+const CAMS = { swos: "Dall'alto", tv: 'TV laterale', goal: 'Dietro la porta', follow: 'Segui la palla' };
+const pcam = new THREE.PerspectiveCamera(40, 1, 0.5, 600);
+const rc = { pos: new THREE.Vector3(), look: new THREE.Vector3(), init: false };
+
+function saveHighlight(frames) {
+  if (!frames || frames.length < 10) return false;
+  highlights.push(frames); if (highlights.length > 12) highlights.shift();
+  return true;
+}
+function startReplay(frames, kind, clips) {
+  if (!frames || frames.length < 10) { message('NIENTE DA RIVEDERE', 1.2); return; }
+  replay = { frames, pos: 0, slow: false, cam: kind === 'manual' ? 'swos' : 'tv', kind, saved: false, clips: clips || null, clipIdx: 0 };
+  rc.init = false;
+  document.body.classList.add('replaying');
+  $('rptitle').textContent = kind === 'highlights' ? `HIGHLIGHTS ${1}/${clips.length}` : kind === 'goal' ? 'REPLAY DEL GOL' : 'REPLAY';
+  $('rpsave').style.display = kind === 'highlights' ? 'none' : '';
+  $('rpback').textContent = kind === 'highlights' ? 'Prossima azione' : 'Torna alla partita';
+  focusIdx.replay = 4;
+  showMenu('replay'); renderReplayBar();
+}
+function renderReplayBar() {
+  if (!replay) return;
+  document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('sel', b.dataset.cam === replay.cam));
+  document.querySelectorAll('[data-slow]').forEach(b => b.classList.toggle('sel', (b.dataset.slow === 'true') === replay.slow));
+  $('rpsave').textContent = replay.saved ? 'Salvata ✓' : 'Salva negli highlights';
+  if (replay.kind === 'highlights' && replay.clipIdx >= replay.clips.length - 1) $('rpback').textContent = 'Fine highlights';
+}
+document.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => { replay.cam = b.dataset.cam; rc.init = false; renderReplayBar(); }));
+document.querySelectorAll('[data-slow]').forEach(b => b.addEventListener('click', () => { replay.slow = b.dataset.slow === 'true'; renderReplayBar(); }));
+$('rpagain').addEventListener('click', () => { replay.pos = 0; rc.init = false; });
+$('rpsave').addEventListener('click', () => { if (!replay.saved && saveHighlight(replay.frames)) { replay.saved = true; renderReplayBar(); message('AZIONE SALVATA NEGLI HIGHLIGHTS', 1.4); } });
+$('rpback').addEventListener('click', () => replayEnd(false));
+function replayEnd(natural) {
+  if (!replay) return;
+  if (replay.kind === 'highlights' && replay.clipIdx < replay.clips.length - 1) {
+    replay.clipIdx++; replay.frames = replay.clips[replay.clipIdx]; replay.pos = 0; rc.init = false;
+    $('rptitle').textContent = `HIGHLIGHTS ${replay.clipIdx + 1}/${replay.clips.length}`; renderReplayBar(); return;
+  }
+  if (replay.kind === 'goal' && !replay.saved && !replay.asked) { replay.asked = true; focusIdx.replayask = 0; showMenu('replayask'); return; }
+  closeReplay();
+}
+function closeReplay() {
+  const kind = replay && replay.kind;
+  replay = null; document.body.classList.remove('replaying');
+  if (kind === 'highlights') { openStats(true); return; }
+  resumeGame();
+}
+$('askyes').addEventListener('click', () => { if (replay) saveHighlight(replay.frames); message('GOL SALVATO NEGLI HIGHLIGHTS', 1.4); closeReplay(); });
+$('askno').addEventListener('click', () => closeReplay());
+
+function advanceReplay(dt) {
+  if (!replay || menuName === 'replayask') return;
+  replay.pos += dt * REC_FPS * (replay.slow ? 0.35 : 1);
+  if (replay.pos >= replay.frames.length - 1) { replay.pos = replay.frames.length - 1; replayEnd(true); }
+}
+// fotogramma del replay nella stessa forma della partita (interpolato tra due registrazioni)
+function replayView() {
+  const fr = replay.frames, i = Math.min(Math.floor(replay.pos), fr.length - 1), j = Math.min(i + 1, fr.length - 1), t = replay.pos - i;
+  const A = fr[i], B = fr[j], L = (a, b) => a + (b - a) * t;
+  return {
+    ball: { x: L(A.ball.x, B.ball.x), y: L(A.ball.y, B.ball.y), z: L(A.ball.z, B.ball.z), vx: A.ball.vx, vz: A.ball.vz },
+    players: game.players.map((p, k) => {
+      const a = A.ps[k], b = B.ps[k];
+      return { id: p.id, team: p.team, role: p.role, num: p.num, name: p.name, x: L(a.x, b.x), z: L(a.z, b.z), fx: a.fx, fz: a.fz, vx: a.vx, vz: a.vz, state: a.state, anim: L(a.anim, b.anim), off: a.off };
+    }),
+    ref: A.ref, gkHold: A.gkHold, teams: A.attack.map(att => ({ attack: att })), controlled: A.controlled, mode: 'replay',
+  };
+}
+// telecamere 3D del replay
+function updateReplayCam(v, dt) {
+  const b = v.ball, w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
+  pcam.aspect = w / h; pcam.updateProjectionMatrix();
+  const P = new THREE.Vector3(), T = new THREE.Vector3(b.x, Math.max(0.5, b.y * 0.6), b.z);
+  if (replay.cam === 'tv') {
+    P.set(HW + 30, 16, b.z * 0.85); T.set(b.x * 0.5, 0.5, b.z); pcam.fov = 30;
+  } else if (replay.cam === 'goal') {
+    const gz = Math.sign(b.z || 1) * HL; P.set(b.x * 0.15, 6.5, gz + Math.sign(gz) * 9); pcam.fov = 48;
+  } else {
+    let d = new THREE.Vector2(b.vx, b.vz); if (d.length() < 2) d.set(0, -(v.teams[0].attack)); d.normalize();
+    P.set(b.x - d.x * 11, 5.5, b.z - d.y * 11); pcam.fov = 50;
+  }
+  pcam.updateProjectionMatrix();
+  const k = rc.init ? 1 - Math.exp(-4 * dt) : 1; rc.init = true;
+  rc.pos.lerp(P, k); rc.look.lerp(T, k);
+  pcam.position.copy(rc.pos); pcam.lookAt(rc.look);
+}
+
+// ---------- statistiche (tasto S a palla ferma, menu pausa, fine partita) ----------
+let statsReturn = null;
+function openStats(final) {
+  const v = S.statsView(game), t = game.teams;
+  const rows = [
+    ['Tiri in porta', v[0].shots, v[1].shots], ['Nello specchio', v[0].onTarget, v[1].onTarget],
+    ["Calci d'angolo", v[0].corners, v[1].corners], ['Falli', v[0].fouls, v[1].fouls],
+    ['Ammonizioni', v[0].yellow, v[1].yellow], ['Espulsioni', v[0].red, v[1].red],
+    ['Possesso palla', v[0].possPct + '%', v[1].possPct + '%'],
+    ['Passaggi riusciti *', v[0].passPct + '%', v[1].passPct + '%'],
+  ];
+  if (game.cfg.offside) rows.push(['Fuorigioco *', v[0].offsides, v[1].offsides]);
+  $('sttitle').textContent = final ? 'FINALE' : `STATISTICHE · ${S.matchMinute(game)}'`;
+  $('stscore').innerHTML = `<span class="r">${t[0].name}</span> ${game.score[0]} - ${game.score[1]} <span class="b">${t[1].name}</span>`;
+  $('sttable').innerHTML = rows.map(r => `<tr><td class="v">${r[1]}</td><td class="l">${r[0]}</td><td class="v">${r[2]}</td></tr>`).join('');
+  $('sthelp').textContent = final ? '* aggiunte rispetto a SWOS · H = highlights' : '* aggiunte rispetto a SWOS · S, Esc o fire per chiudere';
+  $('sthl').style.display = final ? '' : 'none';
+  $('sthl').textContent = `Highlights (${highlights.length})`;
+  $('stnew').style.display = final ? '' : 'none';
+  $('stclose').style.display = final ? 'none' : '';
+  statsReturn = final ? 'final' : (menuName === 'pause' ? 'pause' : 'game');
+  focusIdx.stats = 0; showMenu('stats');
+}
+$('stclose').addEventListener('click', () => { if (statsReturn === 'pause') showMenu('pause'); else resumeGame(); });
+$('sthl').addEventListener('click', () => { if (highlights.length) startReplay(highlights[0], 'highlights', highlights); else message('NESSUNA AZIONE SALVATA', 1.2); });
+$('stnew').addEventListener('click', () => { $('restart').click(); });
+$('statspause').addEventListener('click', () => openStats(false));
+$('replaypause').addEventListener('click', () => { const c = lastClip(); startReplay(c, 'manual'); });
+const ballOutOfPlay = () => ['restart', 'goal', 'foul', 'card', 'halftime'].includes(game.mode);
+
 // ---------- ciclo ----------
 newGame(); buildPlayers(); updateCamera(0, true);
 const STEP = 1 / 60;
@@ -841,22 +1004,29 @@ let acc = 0, last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const input = readInput();
-  if (menuName) pollMenuPad(dt);
+  if (replay) { acc = 0; advanceReplay(dt); if (menuName) pollMenuPad(dt); }
+  else if (menuName) { acc = 0; pollMenuPad(dt); }
   else if (!document.body.classList.contains('portrait')) {
     acc += dt;
-    while (acc >= STEP) {
+    while (acc >= STEP && !menuName) {
       S.step(game, input, STEP);
       handleEvents();
+      recordFrame();
+      if (pendingGoalReplay > 0) { pendingGoalReplay -= STEP * game.cfg.gameSpeed; if (pendingGoalReplay <= 0) { pendingGoalReplay = -1; startReplay(lastClip(6.5), 'goal'); } }
+      if (game.mode === 'fulltime' && !game.statsShown) { game.statsShown = true; setTimeout(() => { if (!menuName) openStats(true); }, 2600); }
       acc -= STEP;
     }
   }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show'); }
-  drawFrame();
-  updateCamera(dt, false);
+  const view = replay ? replayView() : game;
+  drawFrame(view);
+  if (replay && replay.cam !== 'swos') { updateReplayCam(view, dt); renderer.render(scene, pcam); }
+  else { updateCamera(dt, false, view.ball); renderer.render(scene, camera); }
   hud(); updateLabel(); drawRadar();
-  renderer.render(scene, camera);
   drawBlur();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 $('ver').textContent = 'SPOS ' + S.VERSION;
+// accesso per i collaudi automatici (non usato dal gioco)
+window.__spos = { get game() { return game; }, get highlights() { return highlights; }, get replay() { return replay; } };

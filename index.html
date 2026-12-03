@@ -81,6 +81,29 @@
   .optbtns { display: flex; gap: 6px; }
   .optbtns button { flex: 1; padding: 9px 4px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 13px; }
   .optbtns button.sel { border-color: #ffe94a; background: #2e5a27; }
+  /* statistiche */
+  .panel.stats { max-width: 460px; }
+  .stscore { text-align: center; font-size: 22px; font-weight: bold; margin: 4px 0 10px; }
+  .stscore .r { color: #ff5a5a; } .stscore .b { color: #7aa8ff; }
+  #sttable { width: 100%; border-collapse: collapse; font-size: 15px; }
+  #sttable td { padding: 5px 4px; border-bottom: 1px solid rgba(76,156,64,.45); }
+  #sttable td.v { width: 60px; text-align: center; font-weight: bold; color: #ffe94a; font-size: 17px; }
+  #sttable td.l { text-align: center; }
+  .btns.wrap { flex-wrap: wrap; } .btns.wrap button { flex: 1 1 30%; }
+  /* replay */
+  #replay.overlay { inset: auto; left: var(--gx); width: var(--gw); bottom: 0; height: auto; background: none; display: none; }
+  #replay.overlay.show { display: block; }
+  .rpbar { background: rgba(0,0,0,.72); padding: 8px 12px 10px; }
+  .rphead { display: flex; align-items: center; gap: 8px; color: #ffe94a; font-weight: bold; letter-spacing: 2px; margin-bottom: 6px; }
+  .rphead .rphelp { margin-left: auto; font-size: 12px; letter-spacing: 0; color: #ddd; font-weight: normal; }
+  .rec { width: 12px; height: 12px; border-radius: 50%; background: #e01010; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .rprow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .rprow > button, .rprow .choice button { padding: 7px 10px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 13px; }
+  .rprow .choice { display: flex; gap: 4px; padding: 2px; border-radius: 6px; }
+  .rprow .choice button.sel { border-color: #ffe94a; background: #2e5a27; }
+  .rprow > button.focus { background: #ffe94a; color: #10260e; }
+  body.replaying #radar, body.replaying #pausebtn, body.replaying #stick, body.replaying #firebtn { visibility: hidden; }
   /* comandi touch */
   #stick, #firebtn { display: none; }
   body.touch #stick { display: block; position: fixed; z-index: 5; left: calc(var(--gx) + 24px); bottom: 20px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); }
@@ -168,6 +191,8 @@
     <div class="sect">Regole</div>
     <div class="optrow nav choice"><div class="t">Fuorigioco (in SWOS non c'era)</div>
       <div class="optbtns"><button data-opt="offside" data-val="false">No</button><button data-opt="offside" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice"><div class="t">Rovesciata (palla alta: leva indietro + fire)</div>
+      <div class="optbtns"><button data-opt="bicycle" data-val="false">No</button><button data-opt="bicycle" data-val="true">Sì</button></div></div>
     <div class="help">Frecce su/giù per la voce, sinistra/destra per cambiarla · Esc per tornare. Le scelte restano salvate.</div>
     <div class="btns"><button id="optclose" class="nav">Chiudi</button></div>
   </div>
@@ -176,7 +201,7 @@
 <div id="pause" class="overlay">
   <div class="panel">
     <h2>PAUSA · REGOLAZIONI</h2>
-    <div class="btns"><button id="resume" class="nav">Riprendi</button><button id="restart" class="nav">Nuova partita</button><button id="optpause" class="nav">Opzioni</button></div>
+    <div class="btns wrap"><button id="resume" class="nav">Riprendi</button><button id="statspause" class="nav">Statistiche</button><button id="replaypause" class="nav">Replay</button><button id="optpause" class="nav">Opzioni</button><button id="restart" class="nav">Nuova partita</button></div>
     <div class="row nav slider"><label>Velocità gioco</label><input id="s_speed" type="range" min="0.6" max="1.5" step="0.05"><span id="s_speedv"></span></div>
     <div class="row nav slider"><label>Velocità giocatori</label><input id="s_pspeed" type="range" min="5" max="10" step="0.1"><span id="s_pspeedv"></span></div>
     <div class="row nav slider"><label>Effetto (aftertouch)</label><input id="s_curve" type="range" min="0" max="45" step="1"><span id="s_curvev"></span></div>
@@ -184,6 +209,36 @@
     <div class="row nav slider"><label>Zoom</label><input id="s_zoom" type="range" min="0.6" max="1.5" step="0.05"><span id="s_zoomv"></span></div>
     <div class="row nav slider"><label>Durata di un tempo</label><input id="s_half" type="range" min="60" max="420" step="30"><span id="s_halfv"></span></div>
     <div class="help">Frecce su/giù per la voce, sinistra/destra per regolare · Esc o P per riprendere. Le regolazioni restano salvate.</div>
+  </div>
+</div>
+
+<div id="stats" class="overlay">
+  <div class="panel stats">
+    <h2 id="sttitle">STATISTICHE</h2>
+    <div id="stscore" class="stscore"></div>
+    <table id="sttable"></table>
+    <div class="help" id="sthelp"></div>
+    <div class="btns"><button id="stclose" class="nav">Chiudi</button><button id="sthl" class="nav">Highlights</button><button id="stnew" class="nav">Nuova partita</button></div>
+  </div>
+</div>
+
+<div id="replay" class="overlay">
+  <div class="rpbar">
+    <div class="rphead"><span class="rec"></span><span id="rptitle">REPLAY</span><span class="rphelp">R = rallentatore · Spazio = salva · Esc = esci</span></div>
+    <div class="rprow">
+      <div class="nav choice rpcams"><button data-cam="swos">Dall'alto</button><button data-cam="tv">TV laterale</button><button data-cam="goal">Dietro la porta</button><button data-cam="follow">Segui la palla</button></div>
+      <button id="rpagain" class="nav">Rivedi</button>
+      <div class="nav choice rpslow"><button data-slow="false">Normale</button><button data-slow="true">Rallentatore</button></div>
+      <button id="rpsave" class="nav">Salva negli highlights</button>
+      <button id="rpback" class="nav">Torna alla partita</button>
+    </div>
+  </div>
+</div>
+
+<div id="replayask" class="overlay">
+  <div class="panel" style="text-align:center">
+    <h2>SALVARE IL GOL NEGLI HIGHLIGHTS?</h2>
+    <div class="btns"><button id="askyes" class="nav">Sì</button><button id="askno" class="nav">No</button></div>
   </div>
 </div>
 

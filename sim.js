@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v14';
+export const VERSION = 'v15';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -37,6 +37,7 @@ export const DEFAULTS = {
   // i movimenti sembrano uguali in tutte le direzioni, come sul monitor dell'Amiga
   vScale: 1.25,
   offside: false,       // fuorigioco (in SWOS non c'era): opzione
+  bicycle: false,       // rovesciata (opzione)
   // livelli della modalita' test: squadra 0 = tua, cambia a ogni tempo
   testLevels: ['FORTI', 'MEDI', 'SCARSI'],
   cpuLevel: 'MEDI',
@@ -83,6 +84,24 @@ const sk = (p, k) => p.sk[k] / 7; // abilita' 0..1
 // giocatori ancora in campo
 const active = g => g.players.filter(p => !p.off);
 
+// ---------- statistiche (come la schermata del tasto S di SWOS, piu' passaggi e fuorigioco) ----------
+function newStats() { return { shots: 0, onTarget: 0, corners: 0, fouls: 0, yellow: 0, red: 0, offsides: 0, poss: 0, passes: 0, passesOk: 0 }; }
+export function statsView(g) {
+  const tot = g.stats[0].poss + g.stats[1].poss || 1;
+  return g.stats.map(st => ({ ...st, possPct: Math.round(st.poss / tot * 100), passPct: st.passes ? Math.round(st.passesOk / st.passes * 100) : 0 }));
+}
+function passDone(g, team) {
+  if (!g.pendingPass) return;
+  if (g.pendingPass.team === team) g.stats[team].passesOk++;
+  g.pendingPass = null;
+}
+function towardGoal(g, team, x, z, dir, maxDist) {
+  const og = oppGoalZ(g, team), d = Math.hypot(x, og - z);
+  if (d > maxDist) return false;
+  const tg = norm(-x, (og - z) / g.cfg.vScale);
+  return dir.x * tg.x + dir.z * tg.z > 0.72;
+}
+
 // ---------- creazione partita ----------
 export function createGame(cfgOverrides = {}) {
   const cfg = { ...DEFAULTS, ...cfgOverrides };
@@ -106,6 +125,10 @@ export function createGame(cfgOverrides = {}) {
     prevFire: false,
     gkHold: null,
     events: [],
+    stats: [newStats(), newStats()],
+    lastShot: null,      // ultimo tiro verso la porta, per i tiri nello specchio
+    pendingPass: null,   // ultimo passaggio, per i passaggi riusciti
+    aerial: null,        // dove cade la palla alta (cross), per chi la attacca
   };
   let id = 0;
   for (let t = 0; t < 2; t++) {
@@ -186,6 +209,7 @@ function checkOffside(g, p) {
   g.mode = 'foul'; g.modeT = 0; g.hold.on = false;
   const b = g.ball; b.vx *= 0.2; b.vz *= 0.2; b.spin = 0;
   g.pending = { type: 'freekick', team: 1 - p.team, x: p.x, z: p.z, card: null, offender: p.id };
+  g.stats[p.team].offsides++;
   g.events.push({ type: 'offside', player: p.id });
   return true;
 }
@@ -215,7 +239,7 @@ function setKickoff(g, team) {
 function setRestart(g, type, team, x, z, forcedTaker) {
   const b = g.ball;
   b.x = x; b.z = z; b.y = 0; b.vx = b.vy = b.vz = 0; b.spin = 0;
-  g.gkHold = null; g.hold.on = false; g.ref = null; g.offCand = null;
+  g.gkHold = null; g.hold.on = false; g.ref = null; g.offCand = null; g.lastShot = null; g.pendingPass = null;
   for (const p of g.players) p.wall = false;
   let taker = forcedTaker;
   if (!taker) {
@@ -301,6 +325,7 @@ function foul(g, off, vic, behind) {
   else if (r < (behind ? 0.4 : 0.1) + (1 - tac) * 0.08) card = 'yellow';
   if (card === 'yellow' && off.yellow >= 1) card = 'red2';
 
+  g.stats[off.team].fouls++;
   const vTeam = vic.team, a = g.teams[vTeam].attack, og = oppGoalZ(g, vTeam);
   const inBox = Math.abs(vic.x) < PITCH.boxW / 2 && (og - vic.z) * a < PITCH.boxD && (og - vic.z) * a > 0;
   g.mode = 'foul'; g.modeT = 0;
@@ -326,7 +351,7 @@ function updateReferee(g, dt) {
     if (d < 0.3 || r.t > 4) {
       r.state = 'show'; r.t = 0;
       const n = norm(off.x - r.x, off.z - r.z); r.fx = n.x; r.fz = n.z;
-      if (r.card === 'yellow') off.yellow++;
+      if (r.card === 'yellow') { off.yellow++; g.stats[off.team].yellow++; } else g.stats[off.team].red++;
       g.events.push({ type: 'card', card: r.card === 'yellow' ? 'yellow' : 'red', player: off.id, second: r.card === 'red2' });
     } else { const n = norm(tx - r.x, tz - r.z); r.x += n.x * 9 * dt; r.z += n.z * 9 * dt; r.fx = n.x; r.fz = n.z; }
   } else if (r.state === 'show') {
@@ -386,6 +411,10 @@ function doKick(g, p, kind, power, dirIn, human, target) {
     if (kind === 'throw') { speed = Math.min(speed, 15) * (0.85 + power * 0.4); vy = 3.2; }
   } else if (kind === 'punt') {
     speed = 24 + power * 6; vy = 9 + power * 3;
+  } else if (kind === 'cross') {
+    // cross del computer: power = velocita' gia' calcolata per arrivare sul punto voluto
+    speed = power; vy = 7.5;
+    dir = rotate(dir, gauss() * (1 - sk(p, 'pas')) * 0.08);
   } else {
     const ss = sk(p, 'sho');
     speed = (c.shotMin + power * (c.shotMax - c.shotMin)) * (0.86 + 0.2 * ss);
@@ -393,6 +422,14 @@ function doKick(g, p, kind, power, dirIn, human, target) {
     dir = rotate(dir, gauss() * (1 - ss) * 0.09);
   }
   markOffside(g, p);
+  // statistiche
+  const rt = g.mode === 'restart' && g.restart ? g.restart.type : null;
+  if (!rt) passDone(g, p.team); // chi calcia ha ricevuto il passaggio (anche al volo)
+  g.pendingPass = null; g.lastShot = null;
+  if (kind === 'pass' || kind === 'throw') { g.stats[p.team].passes++; g.pendingPass = { team: p.team }; }
+  else if (kind === 'shot' && rt !== 'corner' && rt !== 'goalkick' && towardGoal(g, p.team, b.x, b.z, dir, 38)) {
+    g.stats[p.team].shots++; g.lastShot = { team: p.team };
+  }
   b.vx = dir.x * speed; b.vz = dir.z * speed; b.vy = vy; b.spin = 0;
   if (b.y < 0.05) b.y = 0.05;
   p.cool = 0.3;
@@ -411,20 +448,75 @@ function startSlide(g, p, dir) {
   g.events.push({ type: 'slide' });
 }
 
-function doHeader(g, p, dir) {
+// ---------- colpo di testa a tempo (tuffo o in salto) e rovesciata ----------
+// il fire fa partire il tuffo nella direzione della leva: se il tempo e' giusto il pallone viene colpito
+// e parte dritto con l'angolo dell'impatto (direzione del tuffo + direzione da cui arriva il pallone), senza effetto
+function startHeader(g, p, dir, dive) {
+  if (p.state !== 'run') return;
+  const d = norm(dir.x, dir.z);
+  const hd = (d.x || d.z) ? d : { x: p.fx, z: p.fz };
+  p.fx = hd.x; p.fz = hd.z; p.hdir = hd; p.headDone = false;
+  if (dive) { p.state = 'dhead'; p.st = 0.42; p.vx = hd.x * 7.5; p.vz = hd.z * 7.5; }
+  else { p.state = 'jhead'; p.st = 0.38; p.vx *= 0.5; p.vz *= 0.5; }
+  p.dvx = p.dvz = 0;
+  g.events.push({ type: dive ? 'diveHeader' : 'jumpHeader' });
+}
+function headerHit(g, p) {
   const b = g.ball;
   if (g.mode === 'play' && checkOffside(g, p)) return;
   markOffside(g, p);
-  const d = norm(dir.x, dir.z);
-  let hd = (d.x || d.z) ? d : { x: p.fx, z: p.fz };
+  passDone(g, p.team);
+  const inc = norm(b.vx, b.vz), bs = Math.hypot(b.vx, b.vz);
+  let out = norm(p.hdir.x + inc.x * 0.45, p.hdir.z + inc.z * 0.45);
+  if (!out.x && !out.z) out = p.hdir;
   const hs = sk(p, 'hea');
-  hd = rotate(hd, gauss() * (1 - hs) * 0.15);
-  const sp = 10 + 6 * hs;
-  b.vx = hd.x * sp; b.vz = hd.z * sp; b.vy = 1.5; b.spin = 0;
-  p.state = 'header'; p.st = 0.3; p.cool = 0.3;
+  out = rotate(out, gauss() * (1 - hs) * 0.12);
+  const sp = clamp(8 + bs * 0.35 + 5 * hs + (p.state === 'dhead' ? 3 : 0), 8, 26);
+  b.vx = out.x * sp; b.vz = out.z * sp; b.vy = p.state === 'dhead' ? 0.6 : 1.6; b.spin = 0;
+  p.headDone = true; p.cool = 0.3;
+  g.lastShot = null;
+  if (towardGoal(g, p.team, b.x, b.z, out, 25)) { g.stats[p.team].shots++; g.lastShot = { team: p.team }; }
   g.lastTouch = { team: p.team, id: p.id };
-  g.kick = { t: 99, human: false, team: p.team, dir: hd, perp: { x: -hd.z, z: hd.x } };
-  g.events.push({ type: 'header' });
+  g.kick = { t: 99, human: false, team: p.team, dir: out, perp: { x: -out.z, z: out.x } };
+  g.events.push({ type: 'header', dive: p.state === 'dhead' });
+}
+function doBicycle(g, p, dir) {
+  const b = g.ball;
+  if (g.mode === 'play' && checkOffside(g, p)) return;
+  markOffside(g, p);
+  passDone(g, p.team);
+  const d = norm(dir.x, dir.z);
+  const ss = sk(p, 'sho');
+  const out = rotate(d, gauss() * (1 - ss) * 0.1);
+  const sp = 19 + 7 * ss;
+  b.vx = out.x * sp; b.vz = out.z * sp; b.vy = 2.2; b.spin = 0;
+  p.state = 'bike'; p.st = 0.55; p.vx = p.vz = 0; p.cool = 0.4; p.fx = -d.x; p.fz = -d.z;
+  g.lastShot = null;
+  if (towardGoal(g, p.team, b.x, b.z, out, 30)) { g.stats[p.team].shots++; g.lastShot = { team: p.team }; }
+  g.lastTouch = { team: p.team, id: p.id };
+  g.kick = { t: 99, human: false, team: p.team, dir: out, perp: { x: -out.z, z: out.x } };
+  g.events.push({ type: 'bicycle' });
+}
+// dove scende la palla alta (all'altezza della testa): serve agli attaccanti e ai difensori per attaccarla
+function computeAerial(g) {
+  const b = g.ball, c = g.cfg;
+  g.aerial = null;
+  if (g.mode !== 'play' || g.gkHold || b.y < 0.9 && b.vy <= 0) return;
+  if (b.vy < -1 && b.y < 1.2) return;
+  // tempo per scendere a 1.4 m: y + vy t - g/2 t^2 = 1.4
+  const A = -c.gravity / 2, B = b.vy, C = b.y - 1.4, disc = B * B - 4 * A * C;
+  if (disc < 0) return;
+  const t = (-B - Math.sqrt(disc)) / (2 * A);
+  if (!(t > 0.15 && t < 2.5)) return;
+  const x = b.x + b.vx * t, z = b.z + b.vz * t * c.vScale;
+  if (Math.abs(x) > PITCH.boxW / 2 + 4 || Math.abs(z) < HL - PITCH.boxD - 8) return;
+  const ids = new Set();
+  for (const team of [0, 1]) {
+    active(g).filter(p => p.team === team && p.role !== 'GK' && p.state === 'run')
+      .map(p => [p, Math.hypot(p.x - x, p.z - z)]).filter(([, d]) => d < 22)
+      .sort((u, v) => u[1] - v[1]).slice(0, 2).forEach(([p]) => ids.add(p.id));
+  }
+  g.aerial = { x, z, t, ids };
 }
 
 // ---------- ciclo principale ----------
@@ -461,6 +553,7 @@ export function step(g, input, dtReal) {
     }
   }
 
+  computeAerial(g);
   selectControlled(g);
   humanControl(g, inp, dt);
   for (const p of g.players) {
@@ -471,6 +564,7 @@ export function step(g, input, dtReal) {
   movePlayers(g, dt);
   ballTouches(g);
   moveBall(g, inp, dt);
+  if (g.mode === 'play' && g.lastTouch.team >= 0) g.stats[g.lastTouch.team].poss += dt;
   if (g.mode === 'play') checkBallOut(g);
   g.prevFire = inp.fire;
 }
@@ -494,6 +588,7 @@ function selectControlled(g) {
 
 function humanControl(g, inp, dt) {
   const p = g.players[g.controlled];
+  const oldF = { x: p.fx, z: p.fz }; // direzione prima della leva: serve per la rovesciata (leva indietro)
   const b = g.ball, c = g.cfg;
   const pressed = inp.fire && !g.prevFire;
   const released = !inp.fire && g.prevFire;
@@ -517,8 +612,13 @@ function humanControl(g, inp, dt) {
     const d = dist2(p, b);
     if (inRestart) { if (g.modeT > 0.25) g.hold = { on: true, t: 0 }; }
     else if (holding) g.hold = { on: true, t: 0 };
+    else if (g.mode === 'play' && b.y >= 0.9 && d < 5) {
+      // palla alta: rovesciata (opzione, leva indietro) oppure colpo di testa a tempo
+      const back = hasDir && (inp.dx * oldF.x + inp.dz * oldF.z) < -0.5;
+      if (c.bicycle && back && d < 1.8 && b.y < 2.4) doBicycle(g, p, { x: inp.dx, z: inp.dz });
+      else startHeader(g, p, hasDir ? { x: inp.dx, z: inp.dz } : oldF, b.y < 1.7);
+    }
     else if (d < 2.4 && b.y < 1.0) g.hold = { on: true, t: 0 };
-    else if (d < 1.9 && b.y >= 1.0 && b.y < 3.0) doHeader(g, p, { x: p.fx, z: p.fz });
     else if (g.mode === 'play') startSlide(g, p, { x: p.fx, z: p.fz });
   }
   if (g.hold.on) {
@@ -609,6 +709,12 @@ function aiPlayer(g, p, dt) {
   const nearBall = dist2(p, b) < 1.2 && b.y < 0.8;
 
   if (nearBall && p.team !== 0) { aiWithBall(g, p); return; }
+  // palla alta in area (cross, angolo): i due piu' vicini per squadra la vanno ad attaccare
+  if (g.aerial && g.aerial.ids.has(p.id) && !(chaser && chaser.id === p.id)) {
+    goTo(g, p, g.aerial.x, g.aerial.z, 1);
+    aiTryHeader(g, p);
+    return;
+  }
   if (chaser && chaser.id === p.id) {
     const lead = clamp(dist2(p, b) / 12, 0, 0.6);
     goTo(g, p, b.x + b.vx * lead, b.z + b.vz * lead * c.vScale, 1);
@@ -616,14 +722,27 @@ function aiPlayer(g, p, dt) {
     if (opp.d < 1.0 && dist2(p, b) < 2.2 && b.y < 0.5 && p.slideCool <= 0 && rnd() < c.aiSkill * 0.06) {
       startSlide(g, p, norm(b.x - p.x, b.z - p.z));
     }
-    if (b.y > 1.0 && b.y < 2.8 && dist2(p, b) < 1.5 && p.cool <= 0) {
-      const og = oppGoalZ(g, p.team);
-      doHeader(g, p, norm(-b.x * 0.3, og - p.z));
-    }
+    aiTryHeader(g, p);
     return;
   }
   const t = tacticalPos(g, p);
   goTo(g, p, t.x, t.z, 0.85);
+}
+
+function aiTryHeader(g, p) {
+  const b = g.ball, c = g.cfg;
+  if (p.state !== 'run' || p.cool > 0 || b.y < 0.6 || b.y > 2.7) return;
+  const d = dist2(p, b);
+  // il computer prende il tempo: parte quando il pallone sta per arrivare
+  const rel = ((p.x - b.x) * b.vx + (p.z - b.z) * b.vz) / (d || 1);
+  if (d > 2.2 || (d > 1.0 && rel < 2)) return;
+  const a = g.teams[p.team].attack, og = oppGoalZ(g, p.team), z0 = ownGoalZ(g, p.team);
+  const nearOwn = Math.abs(b.z - z0) < 30;
+  const dir = nearOwn ? norm(Math.sign(b.x || 1) * 0.6, a) : norm((-b.x + (rnd() - 0.5) * 5) * 0.8, (og - p.z) / c.vScale);
+  if (c.bicycle && !nearOwn && Math.abs(og - p.z) < 18 && (p.fx * dir.x + p.fz * dir.z) < -0.4 && d < 1.6 && b.y > 0.9 && b.y < 2.3 && rnd() < 0.25) {
+    doBicycle(g, p, dir); return;
+  }
+  startHeader(g, p, dir, b.y < 1.7 && d > 0.7);
 }
 
 function aiWithBall(g, p) {
@@ -640,6 +759,16 @@ function aiWithBall(g, p) {
       p.fx = aim.x; p.fz = aim.z;
       doKick(g, p, 'shot', 0.55 + rnd() * 0.45, aim, false);
       g.ball.spin = (rnd() - 0.5) * 6;
+      return;
+    }
+    // cross dalla fascia nella trequarti avversaria
+    if ((og - b.z) * a < 28 && Math.abs(b.x) > 14 && rnd() < 0.45) {
+      const tx = (rnd() - 0.5) * 10, tz = og - a * (6 + rnd() * 6);
+      const dir = norm(tx - b.x, (tz - b.z) / c.vScale);
+      const dist = Math.hypot(tx - b.x, (tz - b.z) / c.vScale);
+      const flight = 2 * 7.5 / c.gravity;
+      p.fx = dir.x; p.fz = dir.z;
+      doKick(g, p, 'cross', dist / flight * 1.08, dir, false);
       return;
     }
     if ((oppAhead && rnd() < 0.75) || rnd() < 0.1) {
@@ -672,7 +801,13 @@ function bestForwardMate(g, p) {
     if (d < 6 || d > 35) continue;
     const prog = (m.z - p.z) * a;
     const pressure = nearestOpponent(g, m).d;
-    const s = prog * 0.6 + Math.min(pressure, 8) * 1.5 - d * 0.15 + rnd() * 3;
+    // linea di passaggio: penalizza se un avversario e' vicino alla traiettoria
+    let lane = 99;
+    for (const o of active(g)) if (o.team !== p.team) {
+      const ux = m.x - p.x, uz = m.z - p.z, t = clamp(((o.x - p.x) * ux + (o.z - p.z) * uz) / (d * d), 0, 1);
+      lane = Math.min(lane, Math.hypot(p.x + ux * t - o.x, p.z + uz * t - o.z));
+    }
+    const s = prog * 0.6 + Math.min(pressure, 8) * 1.5 - d * 0.15 + rnd() * 3 - (lane < 2.2 ? 12 : lane < 3.5 ? 5 : 0);
     if (s > bs) { bs = s; best = m; }
   }
   return best;
@@ -774,6 +909,13 @@ function movePlayers(g, dt) {
     } else if (p.state === 'dive') {
       p.st -= dt; const f = Math.exp(-1.5 * dt); p.vx *= f; p.vz *= f;
       if (p.st <= 0) { p.state = 'down'; p.st = 0.35; }
+    } else if (p.state === 'dhead') {
+      p.st -= dt; const f = Math.exp(-2.5 * dt); p.vx *= f; p.vz *= f;
+      if (p.st <= 0) { p.state = 'down'; p.st = 0.45; }
+    } else if (p.state === 'jhead') {
+      p.st -= dt; p.vx *= 0.9; p.vz *= 0.9; if (p.st <= 0) p.state = 'run';
+    } else if (p.state === 'bike') {
+      p.st -= dt; p.vx = p.vz = 0; if (p.st <= 0) { p.state = 'down'; p.st = 0.6; }
     } else {
       if (p.state === 'header') { p.st -= dt; if (p.st <= 0) p.state = 'run'; }
       const ax = p.dvx - p.vx, az = p.dvz - p.vz, al = len(ax, az);
@@ -828,20 +970,31 @@ function ballTouches(g) {
       if (g.lastTouch.team === k.team && sp < 10) continue;
       if (sp < 24 || rnd() < 0.45) {
         g.gkHold = { id: k.id, t: 0 }; g.lastTouch = { team: k.team, id: k.id }; g.offCand = null;
+        if (g.lastShot && g.lastShot.team !== k.team) g.stats[g.lastShot.team].onTarget++;
+        g.lastShot = null; passDone(g, k.team);
         k.fx = 0; k.fz = a;
         g.events.push({ type: 'save', catch: true });
       } else {
         b.vz = -b.vz * 0.35; b.vx = b.vx * 0.4 + (rnd() - 0.5) * 8; b.vy = 2 + rnd() * 3; b.spin = 0;
         k.cool = 0.4; g.lastTouch = { team: k.team, id: k.id }; g.offCand = null;
+        if (g.lastShot && g.lastShot.team !== k.team) g.stats[g.lastShot.team].onTarget++;
+        g.lastShot = null; passDone(g, k.team);
         g.events.push({ type: 'save', catch: false });
       }
       g.kick.human = false;
       return;
     }
   }
+  // colpi di testa in corso: contatto solo se il tempo e' giusto
+  for (const p of active(g)) {
+    if ((p.state !== 'dhead' && p.state !== 'jhead') || p.headDone) continue;
+    const d = dist2(p, b);
+    const ok = p.state === 'dhead' ? (d < 1.0 && b.y > 0.2 && b.y < 1.7) : (d < 0.85 && b.y > 1.3 && b.y < 2.8);
+    if (ok) { headerHit(g, p); return; }
+  }
   let best = null, bd = 1e9;
   for (const p of active(g)) {
-    if (p.cool > 0 || p.state === 'down' || p.state === 'dive') continue;
+    if (p.cool > 0 || p.state === 'down' || p.state === 'dive' || p.state === 'dhead' || p.state === 'jhead' || p.state === 'bike') continue;
     const d = dist2(p, b);
     const r = p.state === 'slide' ? 0.8 + 0.4 * sk(p, 'tac') : 0.75;
     if (d < r && b.y < (p.state === 'slide' ? 0.6 : 0.45) && d < bd) { bd = d; best = p; }
@@ -849,6 +1002,7 @@ function ballTouches(g) {
   if (!best) return;
   const p = best;
   if (checkOffside(g, p)) return;
+  passDone(g, p.team); g.lastShot = null;
   const sp = len(p.vx, p.vz);
   const ballSp = Math.hypot(b.vx, b.vz);
   const ctl = sk(p, 'ctl');
@@ -907,7 +1061,7 @@ function moveBall(g, inp, dt) {
       if (k.t < 0.6 && dist2(p, b) < 0.45 && Math.hypot(b.vx, b.vz) > 12) {
         const n = norm(b.x - p.x, b.z - p.z);
         b.vx = n.x * 8 + (rnd() - 0.5) * 4; b.vz = n.z * 8; b.vy = 1.5; b.spin = 0;
-        g.lastTouch = { team: p.team, id: p.id }; g.kick.human = false;
+        g.lastTouch = { team: p.team, id: p.id }; g.kick.human = false; g.lastShot = null; g.pendingPass = null;
         g.events.push({ type: 'block' });
         break;
       }
@@ -946,6 +1100,8 @@ function checkBallOut(g) {
     if (Math.abs(b.x) < PITCH.goalW / 2 && b.y < PITCH.goalH) {
       const scorer = g.teams[0].attack === end ? 0 : 1;
       g.score[scorer]++;
+      if (g.lastShot && g.lastShot.team === scorer) g.stats[scorer].onTarget++;
+      g.lastShot = null; g.pendingPass = null;
       g.mode = 'goal'; g.modeT = 0;
       g.restart = { type: 'kickoff', team: 1 - scorer, taker: -1 };
       g.hold.on = false;
@@ -956,6 +1112,7 @@ function checkBallOut(g) {
     const sx = Math.sign(b.x) || 1;
     if (g.lastTouch.team === defending) {
       setRestart(g, 'corner', 1 - defending, sx * (HW - 0.3), end * (HL - 0.3));
+      g.stats[1 - defending].corners++;
     } else {
       setRestart(g, 'goalkick', defending, sx * 4.5, end * (HL - PITCH.smallD));
     }
