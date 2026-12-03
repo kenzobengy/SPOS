@@ -17,8 +17,8 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   bicycle: false,              // rovesciata (opzione)
   headerAftertouch: false,     // effetto dopo il colpo di testa (opzione)
   ballSpeed: 1.0,              // cursore Velocita' palla
-  tapDesk: 0.12,               // v21: durata del colpetto con tastiera/joystick
-  tapTouch: 0.2,
+  tapDesk: 0.23,               // v26: soglia misurata su SWOS (colpetti fino a ~250 ms, tiri da ~300 ms)
+  tapTouch: 0.25,              // v26: col dito un filo di piu'
   debugRec: false,             // v22: registro di debug (tasti e azioni)               // v21: durata del colpetto col dito (il tocco sullo schermo e' piu' lungo)
   ballControl: 1.0,            // cursore Controllo palla
   playerScale: 1.0,            // cursore Grandezza giocatori
@@ -28,8 +28,10 @@ try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '
 if (!settings.v19) { settings.v19 = true; }
 // dalla v20: velocita' di gioco di nuovo 1,0 (palla e omini misurati sui video di SWOS)
 if (!settings.v20) { settings.gameSpeed = 1.0; settings.v20 = true; }
-if (settings.tapDesk === undefined) settings.tapDesk = 0.12;
-if (settings.tapTouch === undefined) settings.tapTouch = 0.2;
+if (settings.tapDesk === undefined) settings.tapDesk = 0.23;
+if (settings.tapTouch === undefined) settings.tapTouch = 0.25;
+// v26: nuove soglie misurate sul gioco originale
+if (!settings.v26) { settings.tapDesk = 0.23; settings.tapTouch = 0.25; settings.v26 = true; }
 settings.inputBy = Object.assign({ win: 'keyboard', mac: 'keyboard', touch: 'touch' }, settings.inputBy || {});
 // dalla v3: tempi da 2 minuti reali
 if (!settings.v3) { settings.halfSeconds = S.DEFAULTS.halfSeconds; settings.v3 = true; }
@@ -628,7 +630,7 @@ function setupTouch() {
   let chargeT = null;
   btn.addEventListener('touchstart', e => {
     touch.fire = true; btn.classList.add('on'); e.preventDefault();
-    clearTimeout(chargeT); chargeT = setTimeout(() => btn.classList.add('charge'), (settings.tapTouch || 0.2) * 1000); // da qui in poi e' tiro
+    clearTimeout(chargeT); chargeT = setTimeout(() => btn.classList.add('charge'), (settings.tapTouch || 0.25) * 1000); // da qui in poi e' tiro
   }, { passive: false });
   const up = e => { touch.fire = false; clearTimeout(chargeT); btn.classList.remove('on', 'charge'); e.preventDefault(); };
   btn.addEventListener('touchend', up, { passive: false }); btn.addEventListener('touchcancel', up, { passive: false });

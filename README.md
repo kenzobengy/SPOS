@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v26 (prova)
+- Soglia del colpetto misurata su SWOS: 0,23 s con joystick/tastiera (prima 0,12), 0,25 s col dito; se rilasci prima è passaggio, se tieni oltre parte il tiro
+- Finestra dell'effetto dopo il calcio allungata a 0,5 s
+
 ## v25
 - Monitor joystick più leggero in generale, più versione extra leggera: https://kenzobengy.github.io/SPOS/joystick.html?leggero
 

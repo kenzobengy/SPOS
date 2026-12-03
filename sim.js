@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v25';
+export const VERSION = 'v26';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -26,13 +26,13 @@ export const DEFAULTS = {
   bounce: 0.45,
   dribblePush: 1.32,
   touchCooldown: 0.12,
-  tapTime: 0.1,          // colpetto = passaggio
+  tapTime: 0.23,         // colpetto = passaggio (v26: soglia misurata su SWOS)
   maxHold: 0.35,         // oltre il colpetto: il tiro parte subito e si rinforza finche' tieni premuto
   passMin: 14, passMax: 30,
   shotMin: 28, shotMax: 44,   // v20: tiri misurati sui video di SWOS (calcio tipico 28 m/s, punte 40-46)
   ballSpeed: 1.0,        // cursore Velocita' palla
   headerAftertouch: false, // effetto dopo il colpo di testa (opzione)
-  aftertouchTime: 0.42,
+  aftertouchTime: 0.5,   // v26: dal registro del joystick l'effetto si da' fino a ~0,5 s
   curve: 24,
   slideSpeed: 8.5, slideTime: 0.95,   // scivolata come SWOS: circa 2,5 m, poi a terra fino a quasi 1 s
   slideMove: 0.45,      // secondi in cui scivola; il resto e' a terra
