@@ -6,6 +6,9 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v22
+- Registro di debug (Opzioni > Collaudo): annota pressioni dei tasti o del dito, leva, ogni calcio con durata del tasto e velocità della palla, situazioni di gioco e posizione del pallone; si scarica dalla pausa o dalle statistiche finali (sul telefono si apre la condivisione)
+
 ## v21
 - Colpetto separato: col dito (touch) fino a 0,2 s, con tastiera/joystick 0,12 s; cursore "Durata colpetto" in pausa
 - Tasto TIRO touch più grande: diventa giallo quando il tocco si trasforma in tiro

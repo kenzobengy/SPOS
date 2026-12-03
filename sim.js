@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v21';
+export const VERSION = 'v22';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -509,6 +509,8 @@ function doKick(g, p, kind, power, dirIn, human, target) {
     g.stats[p.team].shots++; g.lastShot = { team: p.team };
   }
   speed *= c.ballSpeed;
+  // v22: evento per il registro di debug
+  g.events.push({ type: 'kickInfo', kind, human: !!human, id: p.id, team: p.team, speed: +speed.toFixed(1), vy: +vy.toFixed(1), holdT: human && g.hold ? +g.hold.t.toFixed(3) : null, target: target ? target.id : null });
   b.vx = dir.x * speed; b.vz = dir.z * speed; b.vy = vy; b.spin = 0;
   if (b.y < 0.05) b.y = 0.05;
   p.cool = 0.3;

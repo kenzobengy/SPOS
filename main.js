@@ -18,7 +18,8 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   headerAftertouch: false,     // effetto dopo il colpo di testa (opzione)
   ballSpeed: 1.0,              // cursore Velocita' palla
   tapDesk: 0.12,               // v21: durata del colpetto con tastiera/joystick
-  tapTouch: 0.2,               // v21: durata del colpetto col dito (il tocco sullo schermo e' piu' lungo)
+  tapTouch: 0.2,
+  debugRec: false,             // v22: registro di debug (tasti e azioni)               // v21: durata del colpetto col dito (il tocco sullo schermo e' piu' lungo)
   ballControl: 1.0,            // cursore Controllo palla
   playerScale: 1.0,            // cursore Grandezza giocatori
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
@@ -38,6 +39,7 @@ let game = null;
 function newGame() {
   game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch });
   applyTap();
+  if (typeof recStart === 'function') recStart();
 }
 
 // ---------- scena ----------
@@ -505,6 +507,7 @@ document.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click',
   if (game && k === 'offside') game.cfg.offside = v;
   if (game && k === 'bicycle') game.cfg.bicycle = v;
   if (game && k === 'headerAftertouch') game.cfg.headerAftertouch = v;
+  if (game && k === 'debugRec') { if (v && !rec) recStart(); if (!v) { rec = null; $('recdl').style.display = 'none'; } }
 }));
 window.addEventListener('resize', resize); resize();
 
@@ -1122,6 +1125,7 @@ function openStats(final) {
   $('sttable').innerHTML = rows.map(r => `<tr><td class="v">${r[1]}</td><td class="l">${r[0]}</td><td class="v">${r[2]}</td></tr>`).join('');
   $('sthelp').textContent = final ? '* aggiunte rispetto a SWOS · H = highlights' : '* aggiunte rispetto a SWOS · S, Esc o fire per chiudere';
   $('sthl').style.display = final ? '' : 'none';
+  $('recdl2').style.display = rec ? '' : 'none';
   $('sthl').textContent = `Highlights (${highlights.length})`;
   $('stnew').style.display = final ? '' : 'none';
   $('stclose').style.display = final ? 'none' : '';
@@ -1137,6 +1141,49 @@ const ballOutOfPlay = () => ['restart', 'goal', 'foul', 'card', 'halftime'].incl
 
 // ---------- ciclo ----------
 newGame(); buildPlayers(); updateCamera(0, true);
+// ---------- v22: registro di debug ----------
+// annota pressioni dei tasti (o del dito), leva, azioni del gioco (passaggio/tiro con durata del tasto e velocita'),
+// cambi di situazione e, 4 volte al secondo, posizione e velocita' del pallone. Si scarica come file e si manda in chat.
+var rec, recPrev, recBallT; // niente valore iniziale: newGame() puo' averli gia' preparati
+function recStart() {
+  rec = settings.debugRec ? { app: 'SPOS', version: S.VERSION, started: new Date().toISOString(), platform: settings.platform,
+    input: inputMode(), tapTime: game.cfg.tapTime, gameSpeed: game.cfg.gameSpeed, ballSpeed: game.cfg.ballSpeed,
+    ua: navigator.userAgent, legend: { in: '[t, dx, dz, fire]', ev: '[t, tipo, dettagli]', b: '[t, x, z, altezza, velocita]' },
+    in: [], ev: [], b: [] } : null;
+  recPrev = ''; recBallT = 0;
+  $('recdl').style.display = rec ? '' : 'none';
+}
+function recStep(input) {
+  if (!rec) return;
+  const t = +((game.time || 0)).toFixed(3);
+  const k = `${input.dx},${input.dz},${input.fire ? 1 : 0}`;
+  if (k !== recPrev) { rec.in.push([t, input.dx, input.dz, input.fire ? 1 : 0]); recPrev = k; }
+  for (const e of game.events) {
+    const d = Object.assign({}, e); delete d.type;
+    rec.ev.push([t, e.type, d]);
+  }
+  if (game.mode !== rec.lastMode) { rec.ev.push([t, 'mode', { mode: game.mode, restart: game.restart && game.restart.type }]); rec.lastMode = game.mode; }
+  recBallT -= STEP;
+  if (recBallT <= 0) { recBallT = 0.25; const b = game.ball; rec.b.push([t, +b.x.toFixed(1), +b.z.toFixed(1), +b.y.toFixed(1), +Math.hypot(b.vx, b.vz).toFixed(1)]); }
+  if (rec.in.length + rec.ev.length > 200000) { rec.ev.push([t, 'pieno', {}]); rec = Object.assign(rec, { full: true }); }
+}
+function recDownload() {
+  if (!rec) return;
+  const d = new Date(), pad = n => String(n).padStart(2, '0');
+  const name = `SPOS_registro_${settings.platform}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+  const blob = new Blob([JSON.stringify(Object.assign({}, rec, { score: game.score, minute: S.matchMinute(game) }))], { type: 'application/json' });
+  const file = new File([blob], name, { type: 'application/json' });
+  // sul telefono, se possibile, apre la condivisione (WhatsApp, Drive, Claude...); altrimenti scarica il file
+  if (settings.platform === 'touch' && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: name }).catch(() => {});
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+$('recdl').addEventListener('click', recDownload);
+$('recdl2').addEventListener('click', recDownload);
+
 const STEP = 1 / 60;
 let acc = 0, last = performance.now();
 function frame(now) {
@@ -1148,6 +1195,7 @@ function frame(now) {
     acc += dt;
     while (acc >= STEP && !menuName) {
       S.step(game, input, STEP);
+      recStep(input);
       handleEvents();
       recordFrame();
       if (pendingGoalReplay > 0) { pendingGoalReplay -= STEP * game.cfg.gameSpeed; if (pendingGoalReplay <= 0) { pendingGoalReplay = -1; startReplay(lastClip(6.5), 'goal'); } }
@@ -1167,4 +1215,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 $('ver').textContent = 'SPOS ' + S.VERSION;
 // accesso per i collaudi automatici (non usato dal gioco)
-window.__spos = { get game() { return game; }, get highlights() { return highlights; }, get replay() { return replay; } };
+window.__spos = { get rec() { return rec; }, recDownload, get game() { return game; }, get highlights() { return highlights; }, get replay() { return replay; } };
