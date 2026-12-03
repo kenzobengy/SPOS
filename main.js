@@ -15,12 +15,16 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   offside: false,              // fuorigioco (in SWOS non c'era)
   radarSize: 'normal',         // radar sopra il campo: 'small' | 'normal' | 'large'
   bicycle: false,              // rovesciata (opzione)
+  headerAftertouch: false,     // effetto dopo il colpo di testa (opzione)
+  ballSpeed: 1.0,              // cursore Velocita' palla
   ballControl: 1.0,            // cursore Controllo palla
   playerScale: 1.0,            // cursore Grandezza giocatori
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
 // dalla v19: velocita' di partenza 0,90
-if (!settings.v19) { settings.gameSpeed = 0.9; settings.v19 = true; }
+if (!settings.v19) { settings.v19 = true; }
+// dalla v20: velocita' di gioco di nuovo 1,0 (palla e omini misurati sui video di SWOS)
+if (!settings.v20) { settings.gameSpeed = 1.0; settings.v20 = true; }
 settings.inputBy = Object.assign({ win: 'keyboard', mac: 'keyboard', touch: 'touch' }, settings.inputBy || {});
 // dalla v3: tempi da 2 minuti reali
 if (!settings.v3) { settings.halfSeconds = S.DEFAULTS.halfSeconds; settings.v3 = true; }
@@ -28,7 +32,7 @@ function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringif
 
 let game = null;
 function newGame() {
-  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl });
+  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch });
 }
 
 // ---------- scena ----------
@@ -94,18 +98,38 @@ for (const s of [-1, 1]) {
   if (s < 0) arc(0, gz + 11, 9.15, -Math.PI / 2 - a, -Math.PI / 2 + a);
   else arc(0, gz - 11, 9.15, Math.PI / 2 - a, Math.PI / 2 + a);
 }
-// porte
+// porte (v20): pali e traversa con spessore, rete fitta con profondita' (inclinata verso il fondo), ombra a terra
 const postMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-const netMat = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.35 });
+const netLineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 });
+const goalShadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false });
+function netGrid(pts, a, b, c, d, nu, nv) { // quadrilatero a-b-c-d (a-b in alto, d-c in basso) a maglie
+  const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+  for (let i = 0; i <= nu; i++) { const t = i / nu; pts.push(...lerp(a, b, t), ...lerp(d, c, t)); }
+  for (let j = 0; j <= nv; j++) { const t = j / nv; pts.push(...lerp(a, d, t), ...lerp(b, c, t)); }
+}
 for (const s of [-1, 1]) {
-  const gz = s * HL, gw = S.PITCH.goalW / 2, gh = S.PITCH.goalH;
-  for (const x of [-gw, gw]) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, gh), postMat); p.position.set(x, gh / 2, gz); scene.add(p);
+  const gz = s * HL, gw = S.PITCH.goalW / 2, gh = S.PITCH.goalH, R = 0.09;
+  const DB = 2.0, DT = 1.0; // profondita' della rete in basso e in alto
+  for (const x of [-gw - R, gw + R]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(R, R, gh + R), postMat); p.position.set(x, (gh + R) / 2, gz); scene.add(p);
   }
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, gw * 2), postMat);
-  bar.rotation.z = Math.PI / 2; bar.position.set(0, gh, gz); scene.add(bar);
-  const net = new THREE.Mesh(new THREE.BoxGeometry(gw * 2, gh, 2, 8, 3, 2), netMat);
-  net.position.set(0, gh / 2, gz + s * 1); scene.add(net);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(R, R, gw * 2 + 4 * R), postMat);
+  bar.rotation.z = Math.PI / 2; bar.position.set(0, gh + R / 2, gz); scene.add(bar);
+  // sostegni posteriori sottili
+  for (const x of [-gw, gw]) {
+    const len = Math.hypot(DB - DT, gh), st = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, len), postMat);
+    st.position.set(x, gh / 2, gz + s * (DT + DB) / 2); st.rotation.x = -s * Math.atan2(DB - DT, gh); scene.add(st);
+  }
+  const pts = [];
+  const TL = [-gw, gh, gz + s * DT], TR = [gw, gh, gz + s * DT], BL = [-gw, 0, gz + s * DB], BR = [gw, 0, gz + s * DB];
+  netGrid(pts, TL, TR, BR, BL, 28, 10);                                                         // fondo
+  netGrid(pts, [-gw, gh, gz], [gw, gh, gz], TR, TL, 28, 4);                                      // tetto
+  netGrid(pts, [-gw, gh, gz], TL, BL, [-gw, 0, gz], 5, 10);                                      // lati
+  netGrid(pts, [gw, gh, gz], TR, BR, [gw, 0, gz], 5, 10);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  scene.add(new THREE.LineSegments(geo, netLineMat));
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(gw * 2 + 0.6, DB + 0.6), goalShadowMat);
+  sh.rotation.x = -Math.PI / 2; sh.position.set(0.35, 0.012, gz + s * (DB / 2 + 0.35)); scene.add(sh);
 }
 
 // ---------- stadio: cartelloni e spalti (statici) ----------
@@ -134,22 +158,36 @@ boardRow(L + 2 * BOARD, (m, t) => { m.position.set(-HW - BOARD, 0.5, t); m.rotat
 boardRow(L + 2 * BOARD, (m, t) => { m.position.set(HW + BOARD, 0.5, t); m.rotation.y = -Math.PI / 2; });
 // spalti: piani inclinati con il pubblico disegnato a puntini
 function crowdTexture(seed) {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+  // v20: spettatori con testa e spalle, file ordinate e gradini in ombra, colori meno accesi
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
   const c = cv.getContext('2d'); let r = seed;
   const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
-  const cols = ['#d8262a', '#ffffff', '#2a62d8', '#e0ac69', '#222222', '#ffe94a', '#8d5524', '#c0c0c0'];
-  for (let row = 0; row < 16; row++) {
-    c.fillStyle = row % 2 ? '#3c3c40' : '#4b4b50'; c.fillRect(0, row * 8, 512, 8);
-    for (let i = 0; i < 85; i++) if (rnd() < 0.82) {
-      c.fillStyle = cols[Math.floor(rnd() * cols.length)];
-      c.beginPath(); c.arc(i * 6 + 3, row * 8 + 3.5, 2.6, 0, Math.PI * 2); c.fill();
+  const shirts = ['#b8343a', '#d9d4c8', '#3a5aa8', '#2c2c30', '#c9a640', '#5d7a3a', '#8a4a8a', '#7a7a80', '#a85a2a'];
+  const skins = ['#e8c29a', '#d8a878', '#b88458', '#8a5a3a', '#f0d0b0'];
+  const hairs = ['#2a1a10', '#4a3020', '#1a1a1a', '#8a6a3a', '#5a5a5a'];
+  const RH = 16; // altezza di un gradone
+  for (let row = 0; row < 256 / RH; row++) {
+    const y0 = row * RH;
+    c.fillStyle = '#3a3a3f'; c.fillRect(0, y0, 1024, RH);
+    c.fillStyle = '#2a2a2e'; c.fillRect(0, y0 + RH - 4, 1024, 4);      // ombra del gradino
+    const off = (row % 2) * 6;
+    for (let i = 0; i < 86; i++) {
+      if (rnd() < 0.1) continue;                                        // posto vuoto
+      const x = off + i * 12 + (rnd() - 0.5) * 2;
+      c.fillStyle = shirts[Math.floor(rnd() * shirts.length)];
+      c.beginPath(); c.ellipse(x + 5, y0 + 12, 5.2, 4.2, 0, Math.PI, 0); c.fill(); c.fillRect(x - 0.2, y0 + 12, 10.4, 2);
+      c.fillStyle = skins[Math.floor(rnd() * skins.length)];
+      c.beginPath(); c.arc(x + 5, y0 + 6.5, 3.2, 0, Math.PI * 2); c.fill();
+      c.fillStyle = hairs[Math.floor(rnd() * hairs.length)];
+      c.beginPath(); c.arc(x + 5, y0 + 5.6, 3.2, Math.PI * 1.05, Math.PI * 1.95); c.fill();
+      if (rnd() < 0.08) { c.fillStyle = shirts[Math.floor(rnd() * 3)]; c.fillRect(x - 2, y0 + 1, 14, 3); } // sciarpa alzata
     }
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
 }
 const SD = 17, SLOPE = Math.atan(0.6); // profondita' e pendenza degli spalti
 function stand(width, yaw, x, z, seed) {
-  const tex = crowdTexture(seed); tex.repeat.set(width / 64, 1);
+  const tex = crowdTexture(seed); tex.repeat.set(width / 90, 1);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(width, SD / Math.cos(SLOPE)), new THREE.MeshBasicMaterial({ map: tex }));
   // piano che sale allontanandosi dal campo; yaw lo gira verso il campo
   m.rotation.order = 'YXZ'; m.rotation.y = yaw; m.rotation.x = -Math.PI / 2 + SLOPE;
@@ -183,8 +221,8 @@ function numberTexture(n, color) {
   if (numTex[key]) return numTex[key];
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
   const c = cv.getContext('2d');
-  c.font = 'bold 50px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.6)'; c.strokeText(String(n), 32, 35);
+  c.font = 'bold 56px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.lineWidth = 9; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(String(n), 32, 35);
   c.fillStyle = color; c.fillText(String(n), 32, 35);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   return (numTex[key] = t);
@@ -193,7 +231,7 @@ function numberTexture(n, color) {
 const softShadowTex = (() => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
   const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 4, 32, 32, 31);
-  gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(0.78, 'rgba(0,0,0,.42)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); // ombra netta, stile anni '90
   c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(cv);
 })();
@@ -217,7 +255,7 @@ const GEO = {
   hairLongTop: new THREE.SphereGeometry(0.218, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
   hairLongBack: new THREE.CapsuleGeometry(0.13, 0.12, 4, 10),
   curl: new THREE.SphereGeometry(0.065, 8, 6),
-  number: new THREE.PlaneGeometry(0.3, 0.3),
+  number: new THREE.PlaneGeometry(0.36, 0.36),
   shadow: new THREE.PlaneGeometry(1, 1),
 };
 const matCache = {};
@@ -259,7 +297,7 @@ function makePlayerMesh(p, forceColors) {
     shoulders.push(sh); elbows.push(el);
   }
   mesh(GEO.neck, skin, body, 0, 1.57);
-  const headG = new THREE.Group(); headG.position.y = 1.75; body.add(headG);
+  const headG = new THREE.Group(); headG.position.y = 1.78; headG.scale.setScalar(1.18); body.add(headG); // testa un po' piu' grande: si legge meglio dall'alto
   const head = mesh(GEO.head, skin, headG); head.scale.set(1, 1.08, 1);
   mesh(GEO.ear, skin, headG, -0.198, 0, -0.01); mesh(GEO.ear, skin, headG, 0.198, 0, -0.01);
   mesh(GEO.nose, skin, headG, 0, -0.02, 0.2);
@@ -279,7 +317,7 @@ function makePlayerMesh(p, forceColors) {
       mesh(GEO.curl, hair, headG, x * 0.2, yv * 0.21 + 0.02, z * 0.2 - 0.01);
     }
   }
-  const blob = new THREE.Mesh(GEO.shadow, softShadowMat); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.015; blob.scale.setScalar(1.15);
+  const blob = new THREE.Mesh(GEO.shadow, softShadowMat); blob.rotation.x = -Math.PI / 2; blob.rotation.z = -0.6; blob.position.y = 0.015; blob.scale.set(0.8, 1.3, 1);
   scene.add(blob);
   root.scale.setScalar(playerScale * (settings.playerScale || 1));
   scene.add(root);
@@ -287,11 +325,12 @@ function makePlayerMesh(p, forceColors) {
 }
 function applyPlayerScale() {
   const s = playerScale * (settings.playerScale || 1);
-  for (const m of meshes) { m.root.scale.setScalar(s); m.blob.scale.setScalar(1.15 * s / 1.12); }
+  for (const m of meshes) { m.root.scale.setScalar(s); m.blob.scale.set(0.8 * s / 1.12, 1.3 * s / 1.12, 1); }
   refMesh.root.scale.setScalar(s);
 }
 
 // posa del corpo: corsa, scivolata, a terra, tuffo, colpo di testa
+let throwVis = null;
 function pose(m, o) {
   const amp = Math.min(1, (o.speed || 0) / 4), ph = (o.anim || 0) * 2.2;
   m.body.rotation.set(0.12 * amp, 0, 0);
@@ -330,6 +369,14 @@ function pose(m, o) {
       m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = 0.8; break;
   }
   if (o.holding) { m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -1.2; m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.6; }
+  if (o.throwin) { // rimessa laterale: palla sopra la testa con due mani, poi lancio in avanti
+    const k = o.throwin; // 1 = carica dietro la testa, 0 = braccia in avanti dopo il lancio
+    const sx = -2.7 - 0.5 * k, ex = -0.3 - 0.9 * k;
+    m.shoulders[0].rotation.set(sx, 0, 0.15); m.shoulders[1].rotation.set(sx, 0, -0.15);
+    m.elbows[0].rotation.x = m.elbows[1].rotation.x = ex;
+    m.body.rotation.x = -0.18 * k + 0.12 * (1 - k);
+    m.hips[0].rotation.x = -0.35; m.hips[1].rotation.x = 0.25; m.knees[0].rotation.x = 0.2; m.knees[1].rotation.x = 0.35;
+  }
   if (o.raised) { m.shoulders[1].rotation.set(-2.95, 0, -0.1); m.elbows[1].rotation.x = 0; }
 }
 
@@ -339,7 +386,7 @@ scene.add(ballMesh);
 const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.3, 16), blobMat); ballShadow.rotation.x = -Math.PI / 2; scene.add(ballShadow);
 // indicatore del giocatore controllato
 // rombo bianco sopra il giocatore controllato, come in SWOS
-const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.3), new THREE.MeshBasicMaterial({ color: 0xffffff }));
 marker.scale.set(1, 1.3, 0.4); scene.add(marker);
 
 // arbitro: entra solo per i cartellini, come in SWOS
@@ -390,6 +437,8 @@ const appEl = document.getElementById('app');
 let radarW = 0, radarH = 0, radarTop = 0, gameX = 0, gameW = 0, radarX = 0, radarOverlay = false;
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
+  // v20: scritte e indicatori in proporzione allo schermo (uguali su portatile e 4K)
+  document.documentElement.style.setProperty('--ui', Math.min(2.4, Math.max(1, h / 820)).toFixed(2));
   const landscape = w > h * 1.15;
   const is43 = settings.format === '4:3' && landscape;
   if (is43) {
@@ -450,6 +499,7 @@ document.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click',
   settings[k] = v; saveSettings(); renderOptions(); resize();
   if (game && k === 'offside') game.cfg.offside = v;
   if (game && k === 'bicycle') game.cfg.bicycle = v;
+  if (game && k === 'headerAftertouch') game.cfg.headerAftertouch = v;
 }));
 window.addEventListener('resize', resize); resize();
 
@@ -598,6 +648,7 @@ bindSlider('s_pspeed', 'playerSpeed', v => v.toFixed(1) + ' m/s', v => game.cfg.
 bindSlider('s_curve', 'curve', v => v.toFixed(0), v => game.cfg.curve = v);
 bindSlider('s_zoom', 'zoom', v => v.toFixed(2) + '×');
 bindSlider('s_vscale', 'vScale', v => v.toFixed(2) + '×', v => game.cfg.vScale = v);
+bindSlider('s_bspeed', 'ballSpeed', v => v.toFixed(2) + '×', v => game.cfg.ballSpeed = v);
 bindSlider('s_ctl', 'ballControl', v => v.toFixed(2) + '×', v => game.cfg.ballControl = v);
 bindSlider('s_pscale', 'playerScale', v => v.toFixed(2) + '×', () => applyPlayerScale());
 bindSlider('s_half', 'halfSeconds', v => Math.round(v / 60 * 10) / 10 + ' min', v => game.cfg.halfSeconds = v);
@@ -776,12 +827,15 @@ function drawFrame(g = game) {
     const show = !(p.off && Math.abs(p.x) > HW + 4);
     m.root.visible = m.blob.visible = show;
     m.root.position.set(p.x, 0, p.z);
-    m.blob.position.set(p.x + 0.15, 0.015, p.z + 0.1);
+    m.blob.position.set(p.x + 0.38, 0.015, p.z + 0.3); // ombra spostata in diagonale
     m.root.rotation.set(0, Math.atan2(p.fx, p.fz), 0);
     const att = g.teams[p.team].attack;
     if (p.state === 'dive') m.root.rotation.y = Math.atan2(0, att);
+    let throwin = 0;
+    if (g.mode === 'restart' && g.restart.type === 'throw' && g.restart.taker === p.id) { throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
+    else if (throwVis && throwVis.id === p.id && performance.now() - throwVis.t < 380) throwin = 0.001;
     pose(m, { state: p.state, anim: p.anim, speed: Math.hypot(p.vx, p.vz), diveSide: -Math.sign(p.vx * att || 1),
-      holding: !!(g.gkHold && g.gkHold.id === p.id) });
+      holding: !!(g.gkHold && g.gkHold.id === p.id), throwin });
   });
   const r = g.ref;
   refMesh.root.visible = refMesh.blob.visible = !!r;
@@ -795,6 +849,10 @@ function drawFrame(g = game) {
   }
   const b = g.ball;
   ballMesh.position.set(b.x, b.y + 0.26, b.z);
+  if (g.mode === 'restart' && g.restart.type === 'throw') { // palla tra le mani, sopra la testa
+    const tk = g.players[g.restart.taker], sc = playerScale * (settings.playerScale || 1);
+    ballMesh.position.set(tk.x - tk.fx * 0.12 * sc, 2.2 * sc, tk.z - tk.fz * 0.12 * sc);
+  }
   ballMesh.rotation.x += b.vz * 0.05; ballMesh.rotation.z -= b.vx * 0.05;
   ballShadow.position.set(b.x + b.y * 0.25, 0.016, b.z + b.y * 0.15);
   const ss = Math.max(0.4, 1 - b.y * 0.08); ballShadow.scale.setScalar(ss);

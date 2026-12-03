@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v19';
+export const VERSION = 'v20';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -19,16 +19,19 @@ export const DEFAULTS = {
   gameSpeed: 1.0,
   playerSpeed: 7.4,      // m/s di un giocatore medio
   playerAccel: 50,
-  ballRollDrag: 1.05,
+  ballRollDrag: 0.45,   // v20: misurato sui video di SWOS (prima 1.05)
+  ballRollFric: 1.6,    // m/s al secondo in meno sul prato (ferma le palle lente)
   ballAirDrag: 0.12,
   gravity: 15,
   bounce: 0.45,
   dribblePush: 1.32,
   touchCooldown: 0.12,
-  tapTime: 0.16,
-  maxHold: 0.45,
-  passMin: 10, passMax: 24,
-  shotMin: 20, shotMax: 31,
+  tapTime: 0.1,          // colpetto = passaggio
+  maxHold: 0.35,         // oltre il colpetto: il tiro parte subito e si rinforza finche' tieni premuto
+  passMin: 14, passMax: 30,
+  shotMin: 28, shotMax: 44,   // v20: tiri misurati sui video di SWOS (calcio tipico 28 m/s, punte 40-46)
+  ballSpeed: 1.0,        // cursore Velocita' palla
+  headerAftertouch: false, // effetto dopo il colpo di testa (opzione)
   aftertouchTime: 0.42,
   curve: 24,
   slideSpeed: 8.5, slideTime: 0.95,   // scivolata come SWOS: circa 2,5 m, poi a terra fino a quasi 1 s
@@ -265,7 +268,71 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   }
   g.mode = 'restart'; g.modeT = 0;
   g.restart = { type, team, taker: taker.id };
+  for (const p of g.players) p.rt = null;
+  if (type === 'throw') throwLayout(g, team, taker);
+  if (type === 'corner') cornerLayout(g, team, taker);
   if (team === 0) g.controlled = taker.id;
+}
+
+// destinazioni per i giocatori a palla ferma (p.rt): ci vanno di corsa mentre il battitore si prepara
+function assignNearest(players, slots) {
+  const free = players.slice();
+  for (const sl of slots) {
+    if (!free.length) break;
+    let bi = 0, bd = 1e9;
+    free.forEach((p, i) => { const d = Math.hypot(p.x - sl.x, p.z - sl.z); if (d < bd) { bd = d; bi = i; } });
+    const p = free.splice(bi, 1)[0]; p.rt = { x: clamp(sl.x, -HW + 0.8, HW - 0.8), z: clamp(sl.z, -HL + 0.8, HL - 0.8) };
+    if (sl.mark) sl.markOf = p;
+  }
+}
+// rimessa laterale, come nei video di SWOS: un paio di compagni vicini al battitore per il passaggio corto,
+// in attacco due punte in area ognuna marcata stretta; chi difende marca i compagni vicini dal lato della porta
+function throwLayout(g, team, taker) {
+  const b = g.ball, sx = Math.sign(b.x), a = g.teams[team].attack;
+  const toOpp = (oppGoalZ(g, team) - b.z) * a;          // metri dalla linea di fondo avversaria
+  const zone = toOpp < 35 ? 'att' : toOpp > L - 35 ? 'def' : 'mid';
+  const mates = active(g).filter(p => p.team === team && p.role !== 'GK' && p.id !== taker.id);
+  const opps = active(g).filter(p => p.team !== team && p.role !== 'GK');
+  const P = (inX, dz) => ({ x: b.x - sx * inX, z: b.z + a * dz });   // inX metri dentro il campo, dz verso l'attacco
+  let slots;
+  if (zone === 'att') {
+    const og = oppGoalZ(g, team);
+    slots = [P(10, -1), P(11, -9), P(5, 8),
+      { x: -sx * 2, z: og - a * 11 }, { x: sx * 6, z: og - a * 9 }, { x: 0, z: og - a * 22 }];
+  } else if (zone === 'def') {
+    slots = [P(8, 2), P(11, -8), P(6, 10), P(18, 4)];
+  } else {
+    slots = [P(10, -9), P(13, 3), P(4, 8), P(9, 1)];
+  }
+  assignNearest(mates, slots);
+  // gli altri compagni: posizione tattica spostata verso il lato della rimessa
+  for (const p of mates) if (!p.rt) { const t = tacticalPos(g, p); p.rt = { x: t.x * 0.7 + b.x * 0.3, z: t.z }; }
+  // difesa: marcatura stretta dei compagni vicini, dal lato della propria porta
+  const dg = -g.teams[team === 0 ? 1 : 0].attack; // verso la porta di chi difende
+  const marked = mates.filter(p => p.rt && Math.hypot(p.rt.x - b.x, p.rt.z - b.z) < 16 || (p.rt && zone === 'att' && Math.abs(p.rt.z - oppGoalZ(g, team)) < 13));
+  const mslots = marked.map(p => ({ x: p.rt.x + (p.rt.x > 0 ? -0.6 : 0.6) * 0, z: p.rt.z + dg * 1.4 }));
+  mslots.push({ x: b.x - sx * 9.5, z: b.z + dg * 6 });   // uno che copre lo spazio davanti alla rimessa
+  assignNearest(opps, mslots);
+  for (const p of opps) if (!p.rt) { const t = tacticalPos(g, p); p.rt = { x: t.x * 0.75 + b.x * 0.25, z: t.z }; }
+}
+// calcio d'angolo: 3 attaccanti in area (primo palo, dischetto, secondo palo) ognuno con il marcatore,
+// uno al limite per la respinta, uno corto per lo schema; i difensori restanti sulla linea dell'area
+function cornerLayout(g, team, taker) {
+  const b = g.ball, sx = Math.sign(b.x), og = oppGoalZ(g, team), a = g.teams[team].attack;
+  const mates = active(g).filter(p => p.team === team && p.role !== 'GK' && p.id !== taker.id)
+    .sort((p1, p2) => (p2.sk.hea || 0) - (p1.sk.hea || 0));
+  const opps = active(g).filter(p => p.team !== team && p.role !== 'GK');
+  const slots = [{ x: sx * 2.5, z: og - a * 6 }, { x: 0, z: og - a * 11 }, { x: -sx * 3.5, z: og - a * 8 },
+    { x: -sx * 1, z: og - a * 19 }, { x: b.x - sx * 7, z: og - a * 4 }];
+  // i piu' bravi di testa in area
+  mates.slice(0, 3).forEach((p, i) => p.rt = { x: slots[i].x, z: slots[i].z });
+  assignNearest(mates.filter(p => !p.rt), slots.slice(3));
+  for (const p of mates) if (!p.rt) { const t = tacticalPos(g, p); p.rt = { x: t.x * 0.6, z: t.z }; }
+  const ms = [];
+  for (const p of mates) if (Math.abs(p.rt.z - og) < 21) ms.push({ x: p.rt.x * 0.9, z: p.rt.z + a * 1.0 }); // tra l'uomo e la porta
+  ms.push({ x: sx * 3.6, z: og - a * 1.2 });   // uno sul primo palo
+  assignNearest(opps, ms);
+  for (const p of opps) if (!p.rt) { const t = tacticalPos(g, p); p.rt = { x: t.x * 0.6, z: t.z }; }
 }
 
 function setFreeKick(g, team, x, z) {
@@ -307,8 +374,10 @@ function setPenalty(g, team) {
   };
   // [x, metri dalla linea di porta]: difensori sulla linea dell'area ai lati della lunetta e in cima alla lunetta,
   // attaccanti accanto ma un passo piu' indietro
-  const defSlots = [[-8, 17.0], [8, 17.0], [0, 20.5], [-11.5, 17.0], [11.5, 17.0], [-10, 25], [10, 25]];
-  const attSlots = [[-9.8, 18.2], [9.8, 18.2], [3.6, 21.2], [-4, 27], [4, 27]];
+  // v20, come nei video di SWOS: due difensori sulla linea dell'area ai lati, una riga sulla lunetta
+  // (due difensori e un attaccante), poi una riga larga di attaccanti e due difensori piu' indietro
+  const defSlots = [[-11, 16.8], [11, 16.8], [-3.7, 24], [3.7, 24], [-7.3, 32], [7.3, 32]];
+  const attSlots = [[0, 24.5], [-7.3, 27], [7.3, 27], [-21, 27], [21, 27]];
   def.forEach((p, i) => { if (i < defSlots.length) place(p, defSlots[i][0], defSlots[i][1]); else place(p, -12 + (i - defSlots.length) * 12, 42); });
   att.forEach((p, i) => { if (i < attSlots.length) place(p, attSlots[i][0], attSlots[i][1]); else place(p, -15 + (i - attSlots.length) * 10, 52); });
   const k = active(g).find(p => p.role === 'GK' && p.team !== team);
@@ -377,13 +446,13 @@ function doPending(g) {
 }
 
 // ---------- calci ----------
-function findPassTarget(g, p, dir, maxAngleDeg = 32) {
+function findPassTarget(g, p, dir, maxAngleDeg = 40) {
   let best = null, bestScore = 1e9;
   const cosMax = Math.cos(maxAngleDeg * Math.PI / 180);
   for (const m of active(g)) {
     if (m.team !== p.team || m.id === p.id) continue;
     const dx = m.x - p.x, dz = m.z - p.z, d = len(dx, dz);
-    if (d < 4 || d > 42) continue;
+    if (d < 3 || d > 46) continue;
     const c = (dx * dir.x + dz * dir.z) / d;
     if (c < cosMax) continue;
     const score = d * (1 + (1 - c) * 6);
@@ -401,18 +470,25 @@ function doKick(g, p, kind, power, dirIn, human, target) {
   if (kind === 'pass' || kind === 'throw') {
     const t = target || findPassTarget(g, p, dir);
     if (t) {
-      const d0 = dist2(p, t);
-      const lead = d0 / 18;
-      dir = norm(t.x + t.vx * lead - b.x, (t.z + t.vz * lead * c.vScale - b.z) / c.vScale);
-      speed = clamp(8 + d0 * 0.42, c.passMin, c.passMax);
-    } else speed = 15;
+      // distanza "di volo" (in lunghezza la palla corre vScale volte di piu')
+      const dEff = Math.hypot(t.x - b.x, (t.z - b.z) / c.vScale);
+      const D = c.ballRollDrag;
+      // arriva con circa 12-18 m/s: si frena di D m/s per ogni metro percorso
+      speed = clamp(12 + dEff * (0.2 + D) + dEff * 0.08, c.passMin, c.passMax);
+      const arrive = Math.max(speed - D * dEff, 4);
+      const lead = Math.log(speed / arrive) / D; // tempo di volo
+      const tx = t.x + t.vx * lead, tz = t.z + t.vz * lead * c.vScale;
+      const dEff2 = Math.hypot(tx - b.x, (tz - b.z) / c.vScale);
+      speed = clamp(12 + dEff2 * (0.28 + D), c.passMin, c.passMax);
+      dir = norm(tx - b.x, (tz - b.z) / c.vScale);
+    } else speed = 20;
     // precisione del passaggio
     const ps = sk(p, 'pas');
     dir = rotate(dir, gauss() * (1 - ps) * 0.12);
     speed *= 1 + gauss() * (1 - ps) * 0.08;
-    if (kind === 'throw') { speed = Math.min(speed, 15) * (0.85 + power * 0.4); vy = 3.2; }
+    if (kind === 'throw') { speed = Math.min(speed, 16) * (0.85 + power * 0.4); vy = 3.4; }
   } else if (kind === 'punt') {
-    speed = 24 + power * 6; vy = 9 + power * 3;
+    speed = 26 + power * 8; vy = 9 + power * 3;
   } else if (kind === 'cross') {
     // cross del computer: power = velocita' gia' calcolata per arrivare sul punto voluto
     speed = power; vy = 7.5;
@@ -420,7 +496,7 @@ function doKick(g, p, kind, power, dirIn, human, target) {
   } else {
     const ss = sk(p, 'sho');
     speed = (c.shotMin + power * (c.shotMax - c.shotMin)) * (0.86 + 0.2 * ss);
-    vy = 1.5 + power * 5.5;
+    vy = human ? 4.0 : 1.5 + power * 5.5; // umano: l'altezza la decide l'effetto dopo il calcio
     dir = rotate(dir, gauss() * (1 - ss) * 0.09);
   }
   markOffside(g, p);
@@ -432,10 +508,12 @@ function doKick(g, p, kind, power, dirIn, human, target) {
   else if (kind === 'shot' && rt !== 'corner' && rt !== 'goalkick' && towardGoal(g, p.team, b.x, b.z, dir, 38)) {
     g.stats[p.team].shots++; g.lastShot = { team: p.team };
   }
+  speed *= c.ballSpeed;
   b.vx = dir.x * speed; b.vz = dir.z * speed; b.vy = vy; b.spin = 0;
   if (b.y < 0.05) b.y = 0.05;
   p.cool = 0.3;
-  g.kick = { t: 0, human, team: p.team, dir, perp: { x: -dir.z, z: dir.x } };
+  g.kick = { t: 0, human, team: p.team, dir, perp: { x: -dir.z, z: dir.x }, kind, by: p.id,
+    charge: false, attack: g.teams[p.team].attack, touched: false, ss: sk(p, 'sho') };
   g.lastTouch = { team: p.team, id: p.id };
   g.events.push({ type: 'kick', kind, power });
 }
@@ -473,13 +551,15 @@ function headerHit(g, p) {
   if (!out.x && !out.z) out = p.hdir;
   const hs = sk(p, 'hea');
   out = rotate(out, gauss() * (1 - hs) * 0.12);
-  const sp = clamp(8 + bs * 0.35 + 5 * hs + (p.state === 'dhead' ? 3 : 0), 8, 26);
+  const hold = p.id === g.controlled && p.team === 0 ? clamp((p.headHold || 0) / 0.3, 0, 1) : 0.6;
+  const sp = clamp(8 + bs * 0.35 + 5 * hs + (p.state === 'dhead' ? 3 : 0) + hold * 6, 8, 30) * g.cfg.ballSpeed; p.headHold = 0;
   b.vx = out.x * sp; b.vz = out.z * sp; b.vy = p.state === 'dhead' ? 0.6 : 1.6; b.spin = 0;
   p.headDone = true; p.cool = 0.3;
   g.lastShot = null;
   if (towardGoal(g, p.team, b.x, b.z, out, 25)) { g.stats[p.team].shots++; g.lastShot = { team: p.team }; }
   g.lastTouch = { team: p.team, id: p.id };
-  g.kick = { t: 99, human: false, team: p.team, dir: out, perp: { x: -out.z, z: out.x } };
+  const hu = g.cfg.headerAftertouch && p.id === g.controlled && p.team === 0;
+  g.kick = { t: hu ? 0 : 99, human: hu, team: p.team, dir: out, perp: { x: -out.z, z: out.x }, kind: 'header', attack: g.teams[p.team].attack, touched: false, ss: 0.5 };
   g.events.push({ type: 'header', dive: p.state === 'dhead' });
 }
 function doBicycle(g, p, dir) {
@@ -528,6 +608,7 @@ export function step(g, input, dtReal) {
   g.modeT += dt;
   g.time = (g.time || 0) + dt;
   const inp = { dx: input.dx || 0, dz: input.dz || 0, fire: !!input.fire };
+  g.inp = inp;
 
   if (g.mode === 'fulltime') { g.prevFire = inp.fire; return; }
   if (g.mode === 'halftime') {
@@ -602,8 +683,19 @@ function humanControl(g, inp, dt) {
 
   if (inRestart || holding) {
     p.dvx = p.dvz = 0;
-    if (hasDir) { p.fx = inp.dx; p.fz = inp.dz; }
-    if (inRestart) { p.x = b.x - p.fx * 0.55; p.z = b.z - p.fz * 0.55; }
+    if (hasDir) {
+      let ok = true;
+      if (inRestart) {
+        const t = g.restart.type, a = g.teams[p.team].attack;
+        // direzioni assurde bloccate, come in SWOS
+        if ((t === 'throw' || t === 'corner') && inp.dx * Math.sign(b.x) > 0) ok = false;          // fuori dal campo
+        if (t === 'corner' && inp.dz * Math.sign(b.z) > 0) ok = false;
+        if (t === 'goalkick' && inp.dz * a < 0) ok = false;                                       // verso la propria porta
+        if (t === 'throw' && !inp.dx && !inp.dz) ok = false;
+      }
+      if (ok) { p.fx = inp.dx; p.fz = inp.dz; }
+    }
+    if (inRestart) { const off = g.restart.type === 'throw' ? 0.25 : 0.55; p.x = b.x - p.fx * off; p.z = b.z - p.fz * off; }
   } else if (p.state === 'run' || p.state === 'header') {
     const sp = speedOf(g, p);
     p.dvx = inp.dx * sp; p.dvz = inp.dz * sp;
@@ -620,10 +712,35 @@ function humanControl(g, inp, dt) {
       if (c.bicycle && back && d < 1.8 && b.y < 2.4) doBicycle(g, p, { x: inp.dx, z: inp.dz });
       else startHeader(g, p, hasDir ? { x: inp.dx, z: inp.dz } : oldF, b.y < 1.7);
     }
-    else if (d < 2.4 && b.y < 1.0) g.hold = { on: true, t: 0 };
-    else if (g.mode === 'play') startSlide(g, p, { x: p.fx, z: p.fz });
+    else if (d < 2.4 && b.y < 1.0) g.hold = { on: true, t: 0, dir: { x: p.fx, z: p.fz }, play: true, kicked: false };
+    else if (g.mode === 'play') { startSlide(g, p, { x: p.fx, z: p.fz }); p.slideHold = 0; }
   }
-  if (g.hold.on) {
+  // scivolata: piu' tieni premuto, piu' lontano va la palla
+  if (p.state === 'slide' && inp.fire && p.slideHold !== undefined) p.slideHold += dt;
+  // colpo di testa: tenere premuto da' piu' forza
+  if ((p.state === 'jhead' || p.state === 'dhead') && inp.fire) p.headHold = (p.headHold || 0) + dt;
+  const near = () => dist2(p, b) < 1.4 && b.y < 1.0 && g.mode === 'play';
+  // passaggio o tiro "prenotato": premuto un attimo prima che arrivi la palla (tiro di prima)
+  if (g.tapPend) {
+    g.tapPend.t -= dt;
+    if (g.tapPend.id !== p.id || g.tapPend.t <= 0) g.tapPend = null;
+    else if (near()) { const tp = g.tapPend; g.tapPend = null; doKick(g, p, tp.kind, 0, tp.dir, true); if (tp.kind === 'shot') g.kick.charge = inp.fire; }
+  }
+  if (g.hold.on && g.hold.play) {
+    g.hold.t += dt;
+    if (!g.hold.kicked && g.hold.t >= c.tapTime) {
+      // oltre il colpetto: il tiro parte subito, dritto davanti; finche' tieni premuto si rinforza
+      if (near()) { doKick(g, p, 'shot', 0, g.hold.dir, true); g.kick.charge = true; g.hold.kicked = true; }
+    }
+    if (released) {
+      g.hold.on = false;
+      if (!g.hold.kicked) {
+        const kind = g.hold.t < c.tapTime ? 'pass' : 'shot';
+        if (near()) { doKick(g, p, kind, 0, g.hold.dir, true); }
+        else g.tapPend = { kind, dir: g.hold.dir, t: 0.35, id: p.id };
+      }
+    }
+  } else if (g.hold.on) {
     g.hold.t += dt;
     if (released) {
       g.hold.on = false;
@@ -697,10 +814,15 @@ function aiPlayer(g, p, dt) {
     if (g.restart.taker === p.id) {
       p.dvx = p.dvz = 0;
       p.x = b.x - p.fx * 0.55; p.z = b.z - p.fz * 0.55;
-      if (g.modeT > (g.restart.type === 'penalty' ? 1.6 : 1.1)) aiRestartKick(g, p);
+      const wait = { penalty: 1.6, throw: 1.2, corner: 1.6 }[g.restart.type] || 1.1; // il tempo di piazzarsi
+      let ready = true;
+      if (g.restart.type === 'throw' || g.restart.type === 'corner') // aspetta che i compagni siano in posizione (max 3 s)
+        ready = g.modeT > 3 || active(g).every(q => !q.rt || q.team !== p.team || Math.hypot(q.x - q.rt.x, q.z - q.rt.z) < 4);
+      if (g.modeT > wait && ready) aiRestartKick(g, p);
       return;
     }
     if (p.wall || g.restart.type === 'kickoff') { p.dvx = p.dvz = 0; return; } // al calcio d'inizio tutti fermi nella propria meta'
+    if (p.rt) { goTo(g, p, p.rt.x, p.rt.z, 1.0); return; }
     const t = tacticalPos(g, p); goTo(g, p, t.x, t.z, 0.8); return;
   }
   if (g.mode === 'foul' || g.mode === 'card') { p.dvx *= 0.9; p.dvz *= 0.9; return; }
@@ -751,11 +873,14 @@ function aiWithBall(g, p) {
   const b = g.ball, c = g.cfg;
   const og = oppGoalZ(g, p.team), a = g.teams[p.team].attack;
   const dGoal = Math.hypot(b.x, og - b.z);
-  if (p.aiT <= 0 && p.cool <= 0) {
+  p.progT = (p.progT || 0) + 1 / 60;
+  // v20: la decisione non aspetta la fine del tocco (col dribbling stretto il tocco e' continuo)
+  if (p.aiT <= 0 && dist2(p, b) < 1.4 && b.y < 1.0) {
     p.aiT = 0.25 + rnd() * 0.2;
     const opp = nearestOpponent(g, p);
+    const stuck = p.progT > 1.5;
     const oppAhead = opp.o && ((opp.o.z - p.z) * a > -0.5) && opp.d < 4;
-    if (dGoal < 24 && Math.abs(b.x) < 20 && rnd() < 0.25 + c.aiSkill * 0.5) {
+    if ((dGoal < 24 && Math.abs(b.x) < 20 && rnd() < 0.25 + c.aiSkill * 0.5) || (dGoal < 32 && Math.abs(b.x) < 16 && rnd() < 0.12)) {
       const side = rnd() < 0.5 ? -1 : 1;
       const aim = norm(side * (PITCH.goalW / 2 - 0.9) - b.x, (og - b.z) / c.vScale);
       p.fx = aim.x; p.fz = aim.z;
@@ -764,7 +889,7 @@ function aiWithBall(g, p) {
       return;
     }
     // cross dalla fascia nella trequarti avversaria
-    if ((og - b.z) * a < 28 && Math.abs(b.x) > 14 && rnd() < 0.45) {
+    if ((og - b.z) * a < 28 && Math.abs(b.x) > 14 && (rnd() < 0.45 || (og - b.z) * a < 8 || HW - Math.abs(b.x) < 3)) {
       const tx = (rnd() - 0.5) * 10, tz = og - a * (6 + rnd() * 6);
       const dir = norm(tx - b.x, (tz - b.z) / c.vScale);
       const dist = Math.hypot(tx - b.x, (tz - b.z) / c.vScale);
@@ -773,20 +898,35 @@ function aiWithBall(g, p) {
       doKick(g, p, 'cross', dist / flight * 1.08, dir, false);
       return;
     }
-    if ((oppAhead && rnd() < 0.75) || rnd() < 0.1) {
+    if ((oppAhead && rnd() < 0.45) || rnd() < 0.04 || stuck) {
       const t = bestForwardMate(g, p);
       if (t) {
+        p.progT = 0;
         const d = norm(t.x - p.x, t.z - p.z);
         p.fx = d.x; p.fz = d.z;
         doKick(g, p, 'pass', 0, d, false, t);
         return;
       }
     }
-    const n0 = norm((0 - p.x) * 0.15, og - p.z);
+    // v20: punta all'area di rigore; vicino alla fascia non scappa verso fuori; sul fondo crossa o rientra
+    const toGoalZ = (og - p.z) * a;
+    const aimX = toGoalZ < 30 ? clamp(-p.x, -1, 1) * Math.min(Math.abs(p.x), 12) : -p.x * 0.15;
+    const n0 = norm(aimX * (toGoalZ < 30 ? 0.12 : 1), og - p.z);
     let ax = n0.x, az = n0.z;
     if (opp.o && opp.d < 5) { const away = norm(p.x - opp.o.x, p.z - opp.o.z); ax += away.x * 0.8; az += away.z * 0.3; }
-    const q = quantize8(ax, az);
+    const edge = HW - Math.abs(p.x);
+    if (edge < 6 && Math.sign(ax) === Math.sign(p.x)) ax = -Math.sign(p.x) * 0.5; // niente fuga verso la linea laterale
+    if (toGoalZ < 6 && Math.abs(p.x) > PITCH.goalW) { ax = -Math.sign(p.x); az = 0.15 * a; } // sul fondo: rientra
+    // cambi di direzione a passi di 45 gradi (cosi' non perde palla in dribbling)
+    let q = quantize8(ax, az);
+    if (p.dirX !== undefined && (p.dirX || p.dirZ)) {
+      const cosA = q.x * p.dirX + q.z * p.dirZ;
+      if (cosA < 0.6) { const a0 = Math.atan2(p.dirZ, p.dirX), a1 = Math.atan2(q.z, q.x); let da = a1 - a0; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; const na = a0 + Math.sign(da) * Math.PI / 4; q = quantize8(Math.cos(na), Math.sin(na)); }
+    }
     p.dirX = q.x; p.dirZ = q.z;
+    // anti-blocco: se da troppo tempo non avanza, passa o tira
+    const prog = p.z * a;
+    if (p.progRef === undefined || prog > p.progRef + 2) { p.progRef = prog; p.progT = 0; }
   }
   const q = { x: p.dirX ?? 0, z: p.dirZ ?? a };
   const sp = speedOf(g, p) * 0.95;
@@ -997,8 +1137,10 @@ function ballTouches(g) {
     if (ok) { headerHit(g, p); return; }
   }
   let best = null, bd = 1e9;
+  const kk = g.kick, through = kk && kk.human && g.inp && g.inp.fire && kk.t < 1.5 && !kk.touched && g.mode === 'play';
   for (const p of active(g)) {
     if (p.cool > 0 || p.state === 'down' || p.state === 'dive' || p.state === 'dhead' || p.state === 'jhead' || p.state === 'bike') continue;
+    if (through && p.team === kk.team && p.role !== 'GK') continue; // tasto tenuto: passa tra i compagni
     const d = dist2(p, b);
     if (p.state === 'slide' && p.st < g.cfg.slideTime - g.cfg.slideMove) continue; // a terra: non tocca piu' il pallone
     const r = p.state === 'slide' ? 0.8 + 0.4 * sk(p, 'tac') : 0.75;
@@ -1011,13 +1153,21 @@ function ballTouches(g) {
   const sp = len(p.vx, p.vz);
   const ballSp = Math.hypot(b.vx, b.vz);
   const ctl = sk(p, 'ctl');
+  if (g.kick) g.kick.touched = true;
   if (p.state === 'slide') {
-    b.vx = p.fx * 13; b.vz = p.fz * 13; b.vy = 0.5; b.spin = 0;
+    // scivolata: piu' hai tenuto premuto, piu' lontano; la leva durante la scivolata indirizza la palla
+    let dir = { x: p.fx, z: p.fz }, pw = 13;
+    if (p.id === g.controlled && p.team === 0 && p.slideHold !== undefined) {
+      pw = 8 + clamp(p.slideHold / 0.4, 0, 1) * 16;
+      const i = g.inp || {};
+      if (i.dx || i.dz) dir = norm(p.fx * 0.35 + i.dx, p.fz * 0.35 + i.dz);
+    }
+    b.vx = dir.x * pw * g.cfg.ballSpeed; b.vz = dir.z * pw * g.cfg.ballSpeed; b.vy = 0.5; b.spin = 0;
     p.cool = 0.4; p.slideWonBall = true;
-  } else if (ballSp > 11 && g.lastTouch.id !== p.id && rnd() < (1 - ctl) * 0.45) {
+  } else if (ballSp > 22 && g.lastTouch.id !== p.id && rnd() < (1 - ctl) * 0.35) {
     // stop sbagliato: il pallone rimbalza via
     const r = rotate(norm(b.vx, b.vz), (rnd() - 0.5) * 2.4);
-    b.vx = r.x * ballSp * 0.45; b.vz = r.z * ballSp * 0.45; b.vy = 0.3; b.spin = 0;
+    b.vx = r.x * ballSp * 0.25; b.vz = r.z * ballSp * 0.25; b.vy = 0.3; b.spin = 0;
     p.cool = 0.3;
   } else if (sp > 1.5) {
     // palla al piede come in SWOS: resta a 30-50 cm, la spinta e' appena superiore alla corsa
@@ -1055,12 +1205,28 @@ function moveBall(g, inp, dt) {
   const b = g.ball, c = g.cfg, k = g.kick;
   if (g.gkHold) return;
   k.t += dt;
-  if (k.human && k.t < c.aftertouchTime && (inp.dx || inp.dz)) {
-    const s = inp.dx * k.perp.x + inp.dz * k.perp.z;
-    const f = inp.dx * k.dir.x + inp.dz * k.dir.z;
-    b.spin = s * c.curve;
-    if (f < -0.3) b.vy += 10 * dt;
-    if (f > 0.3 && b.y > 0.2) b.vy -= 10 * dt;
+  // tiro che si rinforza finche' il tasto resta premuto (subito dopo il calcio)
+  const chargeT = c.maxHold - c.tapTime;
+  if (k.human && k.charge && !k.touched) {
+    if (inp.fire && k.t < chargeT) {
+      const sp = Math.hypot(b.vx, b.vz), add = (c.shotMax - c.shotMin) * (0.86 + 0.2 * k.ss) * c.ballSpeed / chargeT * dt;
+      if (sp > 1) { b.vx *= (sp + add) / sp; b.vz *= (sp + add) / sp; }
+    } else if (!inp.fire) k.charge = false;
+  }
+  // effetto dopo il calcio, come SWOS: avanti (verso la porta avversaria) = basso, indietro = alto,
+  // leva al centro = pallonetto (solo tiri e calci tenuti), destra/sinistra = a giro. Prima muovi, piu' effetto.
+  if (k.human && k.t < c.aftertouchTime && !k.touched) {
+    const w = 1 - k.t / c.aftertouchTime;
+    const fwd = inp.dz * k.attack;                        // avanti/indietro rispetto all'attacco
+    const lat = inp.dx * k.perp.x + inp.dz * k.perp.z;    // laterale rispetto al tiro
+    const lofted = k.kind === 'shot' || k.kind === 'punt';
+    if (Math.abs(lat) > 0.5) b.spin = lat * c.curve * (0.6 + 0.6 * w); // solo leva davvero laterale (niente curve involontarie)
+    if (fwd > 0.3) { if (b.y > 0.05 || b.vy > 0) b.vy -= 24 * w * dt; }
+    else if (fwd < -0.3) { b.vy += (lofted ? 48 : 22) * w * dt; }
+    else if (lofted && !inp.dx && !inp.dz) {
+      b.vy += 62 * w * dt;                                 // pallonetto: alto e morbido
+      const f = Math.exp(-2.6 * w * dt); b.vx *= f; b.vz *= f;
+    }
   }
   const moving = Math.hypot(b.vx, b.vz) > 2;
   if (b.spin && moving) { b.vx += k.perp.x * b.spin * dt; b.vz += k.perp.z * b.spin * dt; }
@@ -1075,6 +1241,10 @@ function moveBall(g, inp, dt) {
   }
   const drag = b.y < 0.05 ? c.ballRollDrag : c.ballAirDrag;
   const f = Math.exp(-drag * dt); b.vx *= f; b.vz *= f;
+  if (b.y < 0.05) { // attrito volvente: le palle lente si fermano presto, quelle veloci scorrono
+    const sp = Math.hypot(b.vx, b.vz), nsp = Math.max(0, sp - c.ballRollFric * dt);
+    if (sp > 0) { b.vx *= nsp / sp; b.vz *= nsp / sp; }
+  }
   if (b.y < 0.05 && Math.hypot(b.vx, b.vz) < 0.15) { b.vx = b.vz = 0; }
 
   // barriera: il pallone basso rimbalza sui giocatori della barriera (anche appena calciato)

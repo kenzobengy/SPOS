@@ -6,6 +6,18 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v20
+- Velocità della palla misurata sui video di SWOS: calci tipici 28 m/s, tiri fino a 44, la palla scorre sul prato; velocità di gioco di nuovo 1,0
+- Comandi come SWOS: colpetto = passaggio al compagno più vicino nella direzione indicata; tenuto = tiro immediato che si rinforza finché tieni
+- Effetto dopo il calcio: avanti basso, indietro alto, leva al centro pallonetto, destra/sinistra a giro
+- Tasto tenuto dopo il calcio: la palla passa tra i compagni; tiro di prima premendo un attimo prima
+- Scivolata: più tieni, più lontano; la leva indirizza la palla. Colpo di testa più forte tenendo premuto; effetto opzionale
+- Rimessa laterale con le mani; direzioni assurde bloccate
+- Disposizioni prese da SWOS: rimesse laterali per zona, calci d'angolo, rigori
+- Computer: punta all'area, non scappa sulla fascia, sul fondo crossa o rientra
+- Reti con profondità, pubblico nuovo, scritte e indicatori in proporzione allo schermo, omini con testa più grande e ombra in diagonale
+- Pausa: nuovo cursore "Velocità palla"
+
 ## v19
 - Palla al piede come in SWOS: resta a 30-50 cm; curve fino a 45° sempre tenute, a 90° dipende da controllo e velocità, l'inversione quasi sempre la perde
 - Scivolata come in SWOS: circa 2,5 m, poi a terra fin quasi a 1 s; da terra non tocca più palla né avversari
