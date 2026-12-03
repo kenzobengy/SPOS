@@ -452,8 +452,9 @@ window.addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.key === 'Control') keys.add('Ctrl');
   if (e.key === 'Alt') keys.add('Alt');
-  // scorciatoie del gioco ignorate se premute con Win, Shift o Ctrl (es. Win+Shift+S per lo screenshot di Windows)
-  if (e.metaKey || e.shiftKey || e.ctrlKey || e.key === 'Meta' || e.key === 'OS') return;
+  // scorciatoie del gioco ignorate se premute con Win o Shift (es. Win+Shift+S per lo screenshot di Windows);
+  // Ctrl e Alt no: sono il tasto di tiro
+  if (e.metaKey || e.shiftKey || e.key === 'Meta' || e.key === 'OS') return;
   if (e.code === 'KeyP' || e.code === 'Escape') openPause();
   if (!started) return;
   if (e.code === 'KeyR' && !e.repeat) startReplay(lastClip(), 'manual');
