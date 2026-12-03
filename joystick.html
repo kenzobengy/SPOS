@@ -64,6 +64,11 @@
 // Monitor del joystick per i collaudi di SPOS: pressioni, rilasci, durate e direzioni al millesimo,
 // con un orologio visibile per allineare il registro al video.
 const $ = id => document.getElementById(id);
+// versione leggera: joystick.html?leggero (meno letture e grafica aggiornata meno spesso)
+const LITE = /leggero/.test(location.search);
+let shown = {};
+const setText = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } };
+const setCls = (id, c, on) => { const k = id + c; if (shown[k] !== on) { shown[k] = on; $(id).classList.toggle(c, on); } };
 const t0 = performance.now(), wall0 = Date.now();
 const nowWall = () => wall0 + (performance.now() - t0);
 const fmtClock = ms => { const d = new Date(ms), p = (n, k = 2) => String(n).padStart(k, '0');
@@ -110,8 +115,8 @@ function addLast(txt) { lastList.unshift(txt); lastList = lastList.slice(0, 8); 
 function poll() {
   const now = performance.now();
   const inp = readInput();
-  $('status').className = inp.src ? 'ok' : '';
-  $('status').textContent = inp.src ? `Joystick: ${inp.src.slice(0, 48)}` : 'Nessun joystick: premi un tasto del joystick per attivarlo';
+  setCls('status', 'ok', !!inp.src);
+  setText('status', (inp.src ? `Joystick: ${inp.src.slice(0, 40)}` : 'Nessun joystick: premi un tasto del joystick per attivarlo') + (LITE ? ' · leggero' : ''));
   if (inp.fire !== st.fire) {
     if (inp.fire) { st.fireT = now; const e = event('fire_premuto', { dir: inp.dir || 'centro' }); addLast(`${e.clock}  FIRE ▼  ${ARROW[inp.dir]}`); }
     else { const ms = Math.round(now - st.fireT); const e = event('fire_rilasciato', { durata_ms: ms, dir: inp.dir || 'centro' });
@@ -124,17 +129,21 @@ function poll() {
     if (inp.dir) addLast(`${e.clock}  ${ARROW[inp.dir]}${inp.fire ? '  (fire giù)' : ''}`);
     st.dir = inp.dir; st.dirT = now; hist.push({ t: now, kind: 'dir', dir: inp.dir });
   }
-  // grafica
-  for (const k of Object.keys(DIRS)) $('d-' + k).classList.toggle('on', st.dir === k);
-  $('fire').classList.toggle('on', st.fire);
-  $('fireMs').textContent = st.fire ? `${Math.round(now - st.fireT)} ms` : '—';
-  $('count').textContent = `${log.length} eventi registrati${recording ? '' : ' (pausa)'}`;
 }
-setInterval(poll, 4);  // ~250 letture al secondo, anche quando la finestra non e' quella attiva
+// grafica dei tasti: separata dalle letture, cosi' costa poco
+function paint() {
+  const now = performance.now();
+  for (const k of Object.keys(DIRS)) setCls('d-' + k, 'on', st.dir === k);
+  setCls('fire', 'on', st.fire);
+  setText('fireMs', st.fire ? `${Math.round(now - st.fireT)} ms` : '—');
+  setText('count', `${log.length} eventi registrati${recording ? '' : ' (pausa)'}`);
+}
+setInterval(poll, LITE ? 16 : 4);  // letture: 60 al secondo (leggero) o 250, anche con la finestra non attiva
 
 const cv = $('strip'), cx = cv.getContext('2d');
 function draw() {
-  $('clock').textContent = fmtClock(nowWall());
+  paint();
+  setText('clock', fmtClock(nowWall()));
   const now = performance.now(), W = cv.width, H = cv.height, span = 5000;
   cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
   cx.strokeStyle = '#223'; for (let s = 0; s <= 5; s++) { const x = W - s * W / 5; cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x, H); cx.stroke(); }
@@ -153,9 +162,9 @@ function draw() {
     if (l[0] === 'd') { cx.fillStyle = '#ffe94a'; cx.fillRect(x0, 10, Math.max(2, x1 - x0), 50); cx.fillStyle = '#000'; cx.font = 'bold 34px Arial'; if (x1 - x0 > 30) cx.fillText(ARROW[l[3]], x0 + 4, 48); }
     else { cx.fillStyle = '#ff3b3b'; cx.fillRect(x0, 78, Math.max(3, x1 - x0), 52); }
   }
-  requestAnimationFrame(draw);
+  if (LITE) setTimeout(draw, 40); else requestAnimationFrame(draw); // leggero: 25 aggiornamenti al secondo
 }
-requestAnimationFrame(draw);
+draw();
 
 $('rec').onclick = () => { recording = !recording; $('rec').textContent = recording ? '● REGISTRA: SÌ' : '○ REGISTRA: NO'; $('rec').classList.toggle('rec', recording); };
 $('clr').onclick = () => { log = []; lastList = []; $('last').innerHTML = ''; };
