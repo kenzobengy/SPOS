@@ -17,6 +17,8 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   bicycle: false,              // rovesciata (opzione)
   headerAftertouch: false,     // effetto dopo il colpo di testa (opzione)
   ballSpeed: 1.0,              // cursore Velocita' palla
+  tapDesk: 0.12,               // v21: durata del colpetto con tastiera/joystick
+  tapTouch: 0.2,               // v21: durata del colpetto col dito (il tocco sullo schermo e' piu' lungo)
   ballControl: 1.0,            // cursore Controllo palla
   playerScale: 1.0,            // cursore Grandezza giocatori
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
@@ -25,6 +27,8 @@ try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '
 if (!settings.v19) { settings.v19 = true; }
 // dalla v20: velocita' di gioco di nuovo 1,0 (palla e omini misurati sui video di SWOS)
 if (!settings.v20) { settings.gameSpeed = 1.0; settings.v20 = true; }
+if (settings.tapDesk === undefined) settings.tapDesk = 0.12;
+if (settings.tapTouch === undefined) settings.tapTouch = 0.2;
 settings.inputBy = Object.assign({ win: 'keyboard', mac: 'keyboard', touch: 'touch' }, settings.inputBy || {});
 // dalla v3: tempi da 2 minuti reali
 if (!settings.v3) { settings.halfSeconds = S.DEFAULTS.halfSeconds; settings.v3 = true; }
@@ -33,6 +37,7 @@ function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringif
 let game = null;
 function newGame() {
   game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch });
+  applyTap();
 }
 
 // ---------- scena ----------
@@ -520,6 +525,13 @@ function detectPlatform() {
   return coarse ? 'touch' : 'win';
 }
 // comando attivo: 'keyboard' | 'gamepad' | 'touch' (uno solo alla volta, per evitare conflitti)
+// v21: colpetto diverso fra dito (touch) e tastiera/joystick
+const tapKey = () => (settings.platform === 'touch' && inputMode() === 'touch') ? 'tapTouch' : 'tapDesk';
+function applyTap() {
+  if (!game) return;
+  game.cfg.tapTime = settings[tapKey()];
+  game.cfg.maxHold = game.cfg.tapTime + 0.25;
+}
 const inputMode = () => settings.inputBy[settings.platform] || (settings.platform === 'touch' ? 'touch' : 'keyboard');
 function applyPlatform() {
   document.body.classList.toggle('touch', settings.platform === 'touch' && inputMode() === 'touch');
@@ -590,8 +602,13 @@ function setupTouch() {
     if (l < 14) { touch.dx = touch.dz = 0; return; }
     const q = S.quantize8(dx, dy); touch.dx = q.x; touch.dz = q.z;
   }
-  btn.addEventListener('touchstart', e => { touch.fire = true; btn.classList.add('on'); e.preventDefault(); }, { passive: false });
-  btn.addEventListener('touchend', e => { touch.fire = false; btn.classList.remove('on'); e.preventDefault(); }, { passive: false });
+  let chargeT = null;
+  btn.addEventListener('touchstart', e => {
+    touch.fire = true; btn.classList.add('on'); e.preventDefault();
+    clearTimeout(chargeT); chargeT = setTimeout(() => btn.classList.add('charge'), (settings.tapTouch || 0.2) * 1000); // da qui in poi e' tiro
+  }, { passive: false });
+  const up = e => { touch.fire = false; clearTimeout(chargeT); btn.classList.remove('on', 'charge'); e.preventDefault(); };
+  btn.addEventListener('touchend', up, { passive: false }); btn.addEventListener('touchcancel', up, { passive: false });
 }
 
 let padPausePrev = false;
@@ -648,6 +665,13 @@ bindSlider('s_pspeed', 'playerSpeed', v => v.toFixed(1) + ' m/s', v => game.cfg.
 bindSlider('s_curve', 'curve', v => v.toFixed(0), v => game.cfg.curve = v);
 bindSlider('s_zoom', 'zoom', v => v.toFixed(2) + '×');
 bindSlider('s_vscale', 'vScale', v => v.toFixed(2) + '×', v => game.cfg.vScale = v);
+// cursore Durata colpetto: regola quello del comando in uso (touch oppure tastiera/joystick)
+{
+  const el = $('s_tap'), lab = $('s_tapv');
+  const show = () => { el.value = settings[tapKey()]; lab.textContent = Math.round(settings[tapKey()] * 1000) + ' ms'; $('s_taplab').textContent = tapKey() === 'tapTouch' ? 'Durata colpetto (dito)' : 'Durata colpetto'; };
+  el.addEventListener('input', () => { settings[tapKey()] = +el.value; saveSettings(); applyTap(); show(); });
+  window.__showTap = show; show();
+}
 bindSlider('s_bspeed', 'ballSpeed', v => v.toFixed(2) + '×', v => game.cfg.ballSpeed = v);
 bindSlider('s_ctl', 'ballControl', v => v.toFixed(2) + '×', v => game.cfg.ballControl = v);
 bindSlider('s_pscale', 'playerScale', v => v.toFixed(2) + '×', () => applyPlayerScale());
@@ -702,13 +726,13 @@ function renderInputRow() {
   });
 }
 document.querySelectorAll('[data-in]').forEach(b => b.addEventListener('click', () => {
-  settings.inputBy[settings.platform] = b.dataset.in === 'own' ? (settings.platform === 'touch' ? 'touch' : 'keyboard') : 'gamepad';
+  settings.inputBy[settings.platform] = b.dataset.in === 'own' ? (settings.platform === 'touch' ? 'touch' : 'keyboard') : 'gamepad'; applyTap(); if (window.__showTap) window.__showTap();
   saveSettings(); applyPlatform(); renderOptions();
 }));
 
 // piattaforma: si sceglie solo qui, all'avvio
 document.querySelectorAll('[data-pf]').forEach(b => b.addEventListener('click', () => {
-  settings.platform = b.dataset.pf; applyPlatform(); renderPlatform();
+  settings.platform = b.dataset.pf; applyPlatform(); renderPlatform(); applyTap(); if (window.__showTap) window.__showTap();
   focusIdx.platform = 0; renderFocus();
 }));
 $('infobtn').addEventListener('click', e => { e.stopPropagation(); $('info').classList.toggle('show'); });

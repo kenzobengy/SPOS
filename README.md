@@ -6,6 +6,11 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v21
+- Colpetto separato: col dito (touch) fino a 0,2 s, con tastiera/joystick 0,12 s; cursore "Durata colpetto" in pausa
+- Tasto TIRO touch più grande: diventa giallo quando il tocco si trasforma in tiro
+- Menù compatti e scorrevoli sugli schermi bassi (telefono in orizzontale, browser con barre)
+
 ## v20
 - Velocità della palla misurata sui video di SWOS: calci tipici 28 m/s, tiri fino a 44, la palla scorre sul prato; velocità di gioco di nuovo 1,0
 - Comandi come SWOS: colpetto = passaggio al compagno più vicino nella direzione indicata; tenuto = tiro immediato che si rinforza finché tieni
