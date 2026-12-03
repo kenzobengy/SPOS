@@ -6,6 +6,9 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v17
+- Le scorciatoie del gioco (S, R, H, Spazio, P) non scattano se premute insieme a Win, Shift o Ctrl: Win+Shift+S per lo screenshot di Windows non apre più le statistiche
+
 ## v16
 - Corretto: le squadre apparivano tutte bianche (i colori delle maglie non venivano applicati)
 

@@ -436,6 +436,7 @@ window.addEventListener('keydown', e => {
   if (menuName) {
     // nei menu: frecce, Invio e tasto di tiro (Ctrl o Alt secondo la piattaforma; nella scelta piattaforma entrambi)
     if (e.repeat && !e.code.startsWith('Arrow')) return;
+    if (e.metaKey || e.key === 'Meta' || e.key === 'OS' || (e.shiftKey && e.key !== 'Shift' && !e.code.startsWith('Arrow'))) return;
     const isFire = (e.key === 'Control' && (menuName === 'platform' || settings.platform !== 'mac')) ||
                    (e.key === 'Alt' && (menuName === 'platform' || settings.platform !== 'win'));
     const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', NumpadEnter: 'ok', Escape: 'back' };
@@ -451,6 +452,8 @@ window.addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.key === 'Control') keys.add('Ctrl');
   if (e.key === 'Alt') keys.add('Alt');
+  // scorciatoie del gioco ignorate se premute con Win, Shift o Ctrl (es. Win+Shift+S per lo screenshot di Windows)
+  if (e.metaKey || e.shiftKey || e.ctrlKey || e.key === 'Meta' || e.key === 'OS') return;
   if (e.code === 'KeyP' || e.code === 'Escape') openPause();
   if (!started) return;
   if (e.code === 'KeyR' && !e.repeat) startReplay(lastClip(), 'manual');
