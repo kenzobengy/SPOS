@@ -6,6 +6,9 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v23
+- Cartellone "SENSIBLE PEPPE OF SOCCER" (logo nostro) uno ogni 5 cartelloni, su tutti i lati del campo
+
 ## v22
 - Registro di debug (Opzioni > Collaudo): annota pressioni dei tasti o del dito, leva, ogni calcio con durata del tasto e velocità della palla, situazioni di gioco e posizione del pallone; si scarica dalla pausa o dalle statistiche finali (sul telefono si apre la condivisione)
 

@@ -151,10 +151,30 @@ function adTexture(i) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const adMats = ADS.map((_, i) => new THREE.MeshBasicMaterial({ map: adTexture(i) }));
+// v23: cartellone con il nome del gioco, logo tutto nostro (uno ogni 5 cartelloni)
+function sposBoardTexture() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 56;
+  const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, 0, 56); g.addColorStop(0, '#0d3a1c'); g.addColorStop(1, '#06210f');
+  c.fillStyle = g; c.fillRect(0, 0, 512, 56);
+  c.fillStyle = '#ffe94a'; c.fillRect(0, 0, 512, 4); c.fillRect(0, 52, 512, 4);
+  // pallone stilizzato
+  c.beginPath(); c.arc(34, 28, 15, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
+  c.fillStyle = '#111111'; c.beginPath();
+  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 2 * Math.PI / 5; c.lineTo(34 + 6 * Math.cos(a), 28 + 6 * Math.sin(a)); }
+  c.fill();
+  c.textBaseline = 'middle'; c.font = 'bold 30px Arial';
+  const parts = [['SENSIBLE ', '#ffffff'], ['PEPPE', '#ffe94a'], [' OF SOCCER', '#ffffff']];
+  let w = parts.reduce((t, q) => t + c.measureText(q[0]).width, 0), x = 60 + (452 - w) / 2;
+  for (const [t, col] of parts) { c.lineWidth = 5; c.strokeStyle = '#000'; c.strokeText(t, x, 30); c.fillStyle = col; c.fillText(t, x, 30); x += c.measureText(t).width; }
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; return tx;
+}
+const sposMat = new THREE.MeshBasicMaterial({ map: sposBoardTexture() });
 function boardRow(len, place) {
   const n = Math.ceil(len / 9);
   for (let k = 0; k < n; k++) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 1), adMats[k % adMats.length]);
+    const spos = k % 5 === 2; // uno ogni 5: il cartellone di SPOS
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 1), spos ? sposMat : adMats[k % adMats.length]);
     place(m, -len / 2 + 9 * k + 4.5); scene.add(m);
   }
 }
