@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v18';
+export const VERSION = 'v19';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -31,7 +31,9 @@ export const DEFAULTS = {
   shotMin: 20, shotMax: 31,
   aftertouchTime: 0.42,
   curve: 24,
-  slideSpeed: 10.5, slideTime: 0.55,
+  slideSpeed: 8.5, slideTime: 0.95,   // scivolata come SWOS: circa 2,5 m, poi a terra fino a quasi 1 s
+  slideMove: 0.45,      // secondi in cui scivola; il resto e' a terra
+  ballControl: 1.0,     // regolazione del controllo di palla (cursore)
   aiSkill: 0.6,
   // movimento "alla CRT": in lunghezza si va piu' veloci, cosi' sullo schermo (campo schiacciato a 0.80)
   // i movimenti sembrano uguali in tutte le direzioni, come sul monitor dell'Amiga
@@ -442,7 +444,7 @@ function startSlide(g, p, dir) {
   if (p.state !== 'run' || p.slideCool > 0) return;
   const d = norm(dir.x, dir.z);
   if (d.x || d.z) { p.fx = d.x; p.fz = d.z; }
-  p.state = 'slide'; p.st = g.cfg.slideTime; p.slideCool = 0.9;
+  p.state = 'slide'; p.st = g.cfg.slideTime; p.slideCool = 1.3;
   p.vx = p.fx * g.cfg.slideSpeed; p.vz = p.fz * g.cfg.slideSpeed;
   p.slideWonBall = false;
   g.events.push({ type: 'slide' });
@@ -698,7 +700,7 @@ function aiPlayer(g, p, dt) {
       if (g.modeT > (g.restart.type === 'penalty' ? 1.6 : 1.1)) aiRestartKick(g, p);
       return;
     }
-    if (p.wall) { p.dvx = p.dvz = 0; return; }
+    if (p.wall || g.restart.type === 'kickoff') { p.dvx = p.dvz = 0; return; } // al calcio d'inizio tutti fermi nella propria meta'
     const t = tacticalPos(g, p); goTo(g, p, t.x, t.z, 0.8); return;
   }
   if (g.mode === 'foul' || g.mode === 'card') { p.dvx *= 0.9; p.dvz *= 0.9; return; }
@@ -902,7 +904,9 @@ function movePlayers(g, dt) {
     if (p.off) continue;
     p.cool -= dt; p.slideCool -= dt;
     if (p.state === 'slide') {
-      p.st -= dt; const f = Math.exp(-2.2 * dt); p.vx *= f; p.vz *= f;
+      p.st -= dt;
+      const moving = p.st > c.slideTime - c.slideMove;
+      const f = Math.exp((moving ? -2.2 : -14) * dt); p.vx *= f; p.vz *= f;
       if (p.st <= 0) { p.state = 'run'; }
     } else if (p.state === 'down') {
       p.st -= dt; p.vx *= 0.8; p.vz *= 0.8; if (p.st <= 0) p.state = 'run';
@@ -932,7 +936,7 @@ function movePlayers(g, dt) {
     const dx = b.x - a.x, dz = b.z - a.z, d = len(dx, dz);
     if (d < 0.9 && g.mode === 'play') {
       for (const [s, o] of [[a, b], [b, a]]) {
-        if (s.state === 'slide' && o.team !== s.team && o.state === 'run' && !(g.gkHold && g.gkHold.id === o.id)) {
+        if (s.state === 'slide' && s.st > g.cfg.slideTime - g.cfg.slideMove && o.team !== s.team && o.state === 'run' && !(g.gkHold && g.gkHold.id === o.id)) {
           o.state = 'down'; o.st = 1.0; g.events.push({ type: 'tackled' });
           // fallo se la scivolata non ha preso prima il pallone
           if (!s.slideWonBall) {
@@ -996,6 +1000,7 @@ function ballTouches(g) {
   for (const p of active(g)) {
     if (p.cool > 0 || p.state === 'down' || p.state === 'dive' || p.state === 'dhead' || p.state === 'jhead' || p.state === 'bike') continue;
     const d = dist2(p, b);
+    if (p.state === 'slide' && p.st < g.cfg.slideTime - g.cfg.slideMove) continue; // a terra: non tocca piu' il pallone
     const r = p.state === 'slide' ? 0.8 + 0.4 * sk(p, 'tac') : 0.75;
     if (d < r && b.y < (p.state === 'slide' ? 0.6 : 0.45) && d < bd) { bd = d; best = p; }
   }
@@ -1015,10 +1020,28 @@ function ballTouches(g) {
     b.vx = r.x * ballSp * 0.45; b.vz = r.z * ballSp * 0.45; b.vy = 0.3; b.spin = 0;
     p.cool = 0.3;
   } else if (sp > 1.5) {
-    const push = Math.max(sp * c.dribblePush * (1.12 - 0.17 * ctl), 3);
+    // palla al piede come in SWOS: resta a 30-50 cm, la spinta e' appena superiore alla corsa
+    const cc = clamp(ctl * c.ballControl, 0, 1.3);
+    // curve: fino a 45 gradi si tiene sempre; 90 gradi dipende da controllo e velocita'; inversione quasi sempre persa
+    const dd = p.dribDir;
+    if (dd && g.lastTouch.id === p.id) {
+      const cosA = dd.x * p.fx + dd.z * p.fz;
+      const spF = sp / speedOf(g, p);
+      let keep = 1;
+      if (cosA < -0.5) keep = clamp(0.06 + cc * 0.3 - spF * 0.15, 0, 0.5);          // inversione (circa 180 gradi)
+      else if (cosA < 0.5) keep = clamp(0.35 + cc * 0.65 - spF * 0.25, 0.05, 0.97); // circa 90 gradi
+      if (rnd() > keep) {
+        // la palla continua per la sua strada: il giocatore la lascia indietro
+        p.cool = 0.3; p.dribDir = null;
+        return;
+      }
+    }
+    const near = 0.32 + 0.22 * (1 - Math.min(cc, 1));
+    const push = Math.max(sp * (1.03 + 0.12 * (1 - Math.min(cc, 1))), 2.5);
     b.vx = p.fx * push; b.vz = p.fz * push; b.vy = 0; b.spin = 0;
-    b.x = p.x + p.fx * 0.5; b.z = p.z + p.fz * 0.5;
+    b.x = p.x + p.fx * near; b.z = p.z + p.fz * near;
     p.cool = c.touchCooldown;
+    p.dribDir = { x: p.fx, z: p.fz };
   } else {
     b.vx *= 0.25; b.vz *= 0.25; b.vy = 0; b.spin = 0;
     b.x = p.x + p.fx * 0.45; b.z = p.z + p.fz * 0.45;

@@ -6,6 +6,15 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v19
+- Palla al piede come in SWOS: resta a 30-50 cm; curve fino a 45° sempre tenute, a 90° dipende da controllo e velocità, l'inversione quasi sempre la perde
+- Scivolata come in SWOS: circa 2,5 m, poi a terra fin quasi a 1 s; da terra non tocca più palla né avversari
+- Calcio d'inizio: tutti fermi fino al tocco
+- Omini nuovi: 5 tagli di capelli, orecchie e naso, colletto, fascia sui calzettoni, scarpe, ombra morbida; 10% più piccoli
+- Telecamera 6% più lontana; velocità di partenza 0,90
+- Numeri sulle maglie, rombo bianco e numero sopra il controllato, nome nell'HUD
+- Pausa: nuovi cursori "Controllo palla" e "Grandezza giocatori"
+
 ## v18
 - Le scorciatoie (S, R, H, Spazio, P) funzionano anche tenendo premuto il tiro (Ctrl o Alt); restano escluse solo con Win o Shift
 

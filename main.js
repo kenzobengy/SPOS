@@ -15,8 +15,12 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   offside: false,              // fuorigioco (in SWOS non c'era)
   radarSize: 'normal',         // radar sopra il campo: 'small' | 'normal' | 'large'
   bicycle: false,              // rovesciata (opzione)
+  ballControl: 1.0,            // cursore Controllo palla
+  playerScale: 1.0,            // cursore Grandezza giocatori
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
+// dalla v19: velocita' di partenza 0,90
+if (!settings.v19) { settings.gameSpeed = 0.9; settings.v19 = true; }
 settings.inputBy = Object.assign({ win: 'keyboard', mac: 'keyboard', touch: 'touch' }, settings.inputBy || {});
 // dalla v3: tempi da 2 minuti reali
 if (!settings.v3) { settings.halfSeconds = S.DEFAULTS.halfSeconds; settings.v3 = true; }
@@ -24,7 +28,7 @@ function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringif
 
 let game = null;
 function newGame() {
-  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle });
+  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl });
 }
 
 // ---------- scena ----------
@@ -37,7 +41,7 @@ scene.background = new THREE.Color(0x37373c);
 // il campo appaia schiacciato a 0.80 in altezza (rettangolo perfetto, omini in piedi).
 // Scala come l'originale: in un 4:3 si vedono 46 m di larghezza, quindi l'altezza dello schermo vale 34.5 m.
 const SWOS_TILT = Math.acos(0.80);
-const VIEW_H = 34.5;
+const VIEW_H = 36.6; // v19: circa il 6% piu' lontana, come chiesto e come le misure del video di SWOS
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x335533, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-20, 60, 25); scene.add(sun);
@@ -171,40 +175,61 @@ const HAIR = [0x2b1a0e, 0x5a3a1a, 0xd8b45a, 0x111111, 0x9a4a1a];
 const blobGeo = new THREE.CircleGeometry(0.45, 16);
 const blobMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 });
 
-// omini "stile SWOS, dettaglio moderno": testa un po' grande, corpo compatto e arrotondato,
-// ginocchia e gomiti piegati nella corsa, numero sulla schiena
+// omini "stile SWOS, dettaglio moderno" (v19): testa con orecchie e naso, capelli veri in 5 stili,
+// maglia con colletto, numero sulla schiena, calzettoni con la fascia, scarpe sagomate, ombra morbida
 const numTex = {};
 function numberTexture(n, color) {
   const key = n + color;
   if (numTex[key]) return numTex[key];
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
   const c = cv.getContext('2d');
-  c.font = 'bold 46px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.55)'; c.strokeText(String(n), 32, 35);
+  c.font = 'bold 50px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.6)'; c.strokeText(String(n), 32, 35);
   c.fillStyle = color; c.fillText(String(n), 32, 35);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   return (numTex[key] = t);
 }
+// ombra morbida (sfumata ai bordi)
+const softShadowTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 4, 32, 32, 31);
+  gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(cv);
+})();
+const softShadowMat = new THREE.MeshBasicMaterial({ map: softShadowTex, transparent: true, depthWrite: false });
 const GEO = {
-  thigh: new THREE.CapsuleGeometry(0.085, 0.24, 4, 8),
-  shin: new THREE.CapsuleGeometry(0.07, 0.24, 4, 8),
-  boot: new THREE.BoxGeometry(0.11, 0.08, 0.22),
-  shorts: new THREE.CylinderGeometry(0.2, 0.22, 0.22, 12),
-  torso: new THREE.CapsuleGeometry(0.2, 0.26, 4, 12),
-  upper: new THREE.CapsuleGeometry(0.065, 0.16, 4, 8),
-  fore: new THREE.CapsuleGeometry(0.055, 0.16, 4, 8),
-  neck: new THREE.CylinderGeometry(0.07, 0.08, 0.1, 8),
-  head: new THREE.SphereGeometry(0.2, 16, 12),
-  hairCap: new THREE.SphereGeometry(0.212, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2.1),
-  hairLong: new THREE.SphereGeometry(0.218, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.55),
-  number: new THREE.PlaneGeometry(0.24, 0.24),
+  thigh: new THREE.CapsuleGeometry(0.085, 0.24, 4, 10),
+  shin: new THREE.CapsuleGeometry(0.07, 0.24, 4, 10),
+  band: new THREE.CylinderGeometry(0.078, 0.078, 0.06, 12),
+  boot: new THREE.CapsuleGeometry(0.06, 0.13, 4, 8),
+  shorts: new THREE.CylinderGeometry(0.2, 0.22, 0.22, 16),
+  torso: new THREE.CapsuleGeometry(0.2, 0.26, 6, 16),
+  collar: new THREE.TorusGeometry(0.085, 0.022, 6, 16),
+  upper: new THREE.CapsuleGeometry(0.065, 0.16, 4, 10),
+  fore: new THREE.CapsuleGeometry(0.055, 0.16, 4, 10),
+  neck: new THREE.CylinderGeometry(0.07, 0.08, 0.1, 10),
+  head: new THREE.SphereGeometry(0.2, 20, 16),
+  ear: new THREE.SphereGeometry(0.045, 8, 6),
+  nose: new THREE.SphereGeometry(0.032, 8, 6),
+  hairShort: new THREE.SphereGeometry(0.214, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42),
+  hairBuzz: new THREE.SphereGeometry(0.205, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.4),
+  hairLongTop: new THREE.SphereGeometry(0.218, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+  hairLongBack: new THREE.CapsuleGeometry(0.13, 0.12, 4, 10),
+  curl: new THREE.SphereGeometry(0.065, 8, 6),
+  number: new THREE.PlaneGeometry(0.3, 0.3),
+  shadow: new THREE.PlaneGeometry(1, 1),
 };
 const matCache = {};
 const lam = col => matCache[col] || (matCache[col] = new THREE.MeshLambertMaterial({ color: col }));
+const HAIR_COLORS = [0x2b1a0e, 0x4a2c14, 0x6b4423, 0xc9a35a, 0x151515, 0x8a3a16, 0x3a2a1e];
+const HAIR_STYLES = ['short', 'buzz', 'long', 'curly', 'bald'];
+let playerScale = 1.12; // circa il 10% piu' piccoli della v18, come le proporzioni di SWOS
 
 function makePlayerMesh(p, forceColors) {
   const c = forceColors || (p.role === 'GK' ? GK_COLORS[p.team] : TEAM_COLORS[p.team]);
-  const skin = SKIN[(p.id * 7) % SKIN.length], hair = HAIR[(p.id * 3) % HAIR.length];
+  const skin = SKIN[(p.id * 7) % SKIN.length], hair = HAIR_COLORS[(p.id * 5 + 3) % HAIR_COLORS.length];
+  const style = p.hairStyle || HAIR_STYLES[(p.id * 3 + (p.team ? 2 : 0)) % HAIR_STYLES.length];
   const mesh = (geo, col, parent, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, lam(col)); m.position.set(x, y, z); parent.add(m); return m; };
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
@@ -214,11 +239,13 @@ function makePlayerMesh(p, forceColors) {
     mesh(GEO.thigh, skin, hip, 0, -0.19);
     const knee = new THREE.Group(); knee.position.y = -0.4; hip.add(knee);
     mesh(GEO.shin, c.socks, knee, 0, -0.18);
-    mesh(GEO.boot, 0x151515, knee, 0, -0.41, 0.04);
+    mesh(GEO.band, c.shorts, knee, 0, -0.02);                 // fascia in cima ai calzettoni
+    const boot = mesh(GEO.boot, 0x111111, knee, 0, -0.41, 0.05); boot.rotation.x = Math.PI / 2;
     hips.push(hip); knees.push(knee);
   }
   mesh(GEO.shorts, c.shorts, body, 0, 0.93);
   const torso = mesh(GEO.torso, c.shirt, body, 0, 1.27); torso.scale.set(1.15, 1, 0.8);
+  const collar = mesh(GEO.collar, c.shorts, body, 0, 1.55, 0); collar.rotation.x = Math.PI / 2;
   if (p.num) {
     const num = new THREE.Mesh(GEO.number, new THREE.MeshBasicMaterial({ map: numberTexture(p.num, '#ffffff'), transparent: true }));
     num.position.set(0, 1.3, -0.17); num.rotation.y = Math.PI; body.add(num);
@@ -232,16 +259,36 @@ function makePlayerMesh(p, forceColors) {
     shoulders.push(sh); elbows.push(el);
   }
   mesh(GEO.neck, skin, body, 0, 1.57);
-  const headG = new THREE.Group(); headG.position.y = 1.74; body.add(headG);
-  mesh(GEO.head, skin, headG);
-  const style = (p.id * 5) % 4; // 0 corti, 1 lunghi, 2 rasati, 3 corti
-  if (style !== 2) { const h = mesh(style === 1 ? GEO.hairLong : GEO.hairCap, hair, headG, 0, 0.015, -0.015); h.rotation.x = -0.25; }
-  else { const h = mesh(GEO.hairCap, hair, headG, 0, 0.03, -0.01); h.scale.set(0.98, 0.7, 0.98); }
-  const blob = new THREE.Mesh(blobGeo, blobMat); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.015;
+  const headG = new THREE.Group(); headG.position.y = 1.75; body.add(headG);
+  const head = mesh(GEO.head, skin, headG); head.scale.set(1, 1.08, 1);
+  mesh(GEO.ear, skin, headG, -0.198, 0, -0.01); mesh(GEO.ear, skin, headG, 0.198, 0, -0.01);
+  mesh(GEO.nose, skin, headG, 0, -0.02, 0.2);
+  // capelli: calotta inclinata all'indietro, cosi' la fronte resta scoperta
+  if (style === 'short') { const h = mesh(GEO.hairShort, hair, headG, 0, 0.03, -0.025); h.rotation.x = -0.45; h.scale.set(1.02, 1.0, 1.05); }
+  else if (style === 'buzz') { const h = mesh(GEO.hairBuzz, hair, headG, 0, 0.035, -0.02); h.rotation.x = -0.4; }
+  else if (style === 'long') {
+    const h = mesh(GEO.hairLongTop, hair, headG, 0, 0.02, -0.03); h.rotation.x = -0.5; h.scale.set(1.04, 1.02, 1.06);
+    const back = mesh(GEO.hairLongBack, hair, headG, 0, -0.13, -0.12); back.scale.set(1.45, 1, 0.65);
+  } else if (style === 'curly') {
+    // ricci: ciuffetti distribuiti sulla parte alta della testa
+    for (let i = 0; i < 16; i++) {
+      const yv = 1 - (i + 0.5) / 16 * 1.05; const r = Math.sqrt(Math.max(0, 1 - yv * yv)); const th = i * 2.39996;
+      const x = Math.cos(th) * r, z = Math.sin(th) * r;
+      if (z > 0.55 && yv < 0.55) continue; // niente ricci sulla fronte
+      if (yv < -0.05) continue;
+      mesh(GEO.curl, hair, headG, x * 0.2, yv * 0.21 + 0.02, z * 0.2 - 0.01);
+    }
+  }
+  const blob = new THREE.Mesh(GEO.shadow, softShadowMat); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.015; blob.scale.setScalar(1.15);
   scene.add(blob);
-  root.scale.setScalar(1.25); // un po' piu' grandi del vero, come gli sprite di SWOS
+  root.scale.setScalar(playerScale * (settings.playerScale || 1));
   scene.add(root);
   return { root, body, hips, knees, shoulders, elbows, blob };
+}
+function applyPlayerScale() {
+  const s = playerScale * (settings.playerScale || 1);
+  for (const m of meshes) { m.root.scale.setScalar(s); m.blob.scale.setScalar(1.15 * s / 1.12); }
+  refMesh.root.scale.setScalar(s);
 }
 
 // posa del corpo: corsa, scivolata, a terra, tuffo, colpo di testa
@@ -255,10 +302,10 @@ function pose(m, o) {
   m.shoulders[0].rotation.set(s * 0.7 * amp, 0, 0.08); m.shoulders[1].rotation.set(-s * 0.7 * amp, 0, -0.08);
   m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.25 - 0.55 * amp;
   switch (o.state) {
-    case 'slide':
-      m.body.rotation.x = -1.2; m.body.position.y = 0.32;
-      m.hips[0].rotation.x = -1.25; m.hips[1].rotation.x = -0.45; m.knees[0].rotation.x = 0.1; m.knees[1].rotation.x = 1.1;
-      m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = 0.6; break;
+    case 'slide': // come SWOS: disteso, piedi in avanti, una gamba tesa
+      m.body.rotation.x = -1.42; m.body.position.y = 0.2;
+      m.hips[0].rotation.x = -1.5; m.hips[1].rotation.x = -1.05; m.knees[0].rotation.x = 0.05; m.knees[1].rotation.x = 0.7;
+      m.shoulders[0].rotation.set(0.5, 0, 0.5); m.shoulders[1].rotation.set(0.5, 0, -0.5); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.4; break;
     case 'down':
       m.body.rotation.x = 1.45; m.body.position.y = 0.28;
       m.hips[0].rotation.x = m.hips[1].rotation.x = 0; m.knees[0].rotation.x = 0.3; m.knees[1].rotation.x = 0.6;
@@ -291,8 +338,9 @@ const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), new THRE
 scene.add(ballMesh);
 const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.3, 16), blobMat); ballShadow.rotation.x = -Math.PI / 2; scene.add(ballShadow);
 // indicatore del giocatore controllato
-const marker = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.6, 3), new THREE.MeshBasicMaterial({ color: 0xffff40 }));
-marker.rotation.x = Math.PI; scene.add(marker);
+// rombo bianco sopra il giocatore controllato, come in SWOS
+const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+marker.scale.set(1, 1.3, 0.4); scene.add(marker);
 
 // arbitro: entra solo per i cartellini, come in SWOS
 const refMesh = makePlayerMesh({ id: 3, role: 'REF', team: 0, num: 0 }, { shirt: 0x161616, shorts: 0x161616, socks: 0x161616 });
@@ -550,6 +598,8 @@ bindSlider('s_pspeed', 'playerSpeed', v => v.toFixed(1) + ' m/s', v => game.cfg.
 bindSlider('s_curve', 'curve', v => v.toFixed(0), v => game.cfg.curve = v);
 bindSlider('s_zoom', 'zoom', v => v.toFixed(2) + '×');
 bindSlider('s_vscale', 'vScale', v => v.toFixed(2) + '×', v => game.cfg.vScale = v);
+bindSlider('s_ctl', 'ballControl', v => v.toFixed(2) + '×', v => game.cfg.ballControl = v);
+bindSlider('s_pscale', 'playerScale', v => v.toFixed(2) + '×', () => applyPlayerScale());
 bindSlider('s_half', 'halfSeconds', v => Math.round(v / 60 * 10) / 10 + ' min', v => game.cfg.halfSeconds = v);
 
 let msgT = 0;
@@ -712,10 +762,11 @@ function updateLabel() {
   label.style.display = replay ? 'none' : '';
   if (replay) return;
   const p = game.players[game.controlled];
-  v3.set(p.x, 3.2, p.z).project(camera);
+  v3.set(p.x, 3.25, p.z).project(camera);
   label.style.left = (gameX + (v3.x + 1) / 2 * gameW) + 'px';
   label.style.top = ((1 - v3.y) / 2 * window.innerHeight) + 'px';
-  label.textContent = `${p.num} ${p.name}`;
+  label.textContent = `${p.num}`;
+  $('ctlname').textContent = `${p.num} ${p.name.toUpperCase()}`;
 }
 
 // ---------- disegno ----------
@@ -749,7 +800,8 @@ function drawFrame(g = game) {
   const ss = Math.max(0.4, 1 - b.y * 0.08); ballShadow.scale.setScalar(ss);
   const cp = g.players[g.controlled];
   marker.visible = g.mode !== 'fulltime' && g.mode !== 'replay';
-  marker.position.set(cp.x, 2.9 + Math.sin(performance.now() / 180) * 0.12, cp.z);
+  marker.position.set(cp.x, 2.75 + Math.sin(performance.now() / 180) * 0.08, cp.z);
+  marker.rotation.y = performance.now() / 400;
 }
 
 function handleEvents() {
