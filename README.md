@@ -6,6 +6,13 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v27
+- Ritmo come SWOS: omini a 8,2 m/s, scatti e curve più rapidi, calci piazzati e pause più brevi
+- Rimesse, angoli, rimesse dal fondo e punizioni: il battitore va di corsa al pallone, gli avversari troppo vicini si allontanano camminando (niente più giocatori che compaiono dal nulla)
+- Chi riceve il passaggio va incontro alla traiettoria del pallone
+- Tiri forti a mezz'altezza; leva indietro dopo il tiro: palombella alta anche se la leva arriva un attimo dopo
+- Scivolata nuova: raso terra su un fianco, gamba tesa lungo il prato, in piedi dopo circa 0,75 s
+
 ## v26 (prova)
 - Soglia del colpetto misurata su SWOS: 0,23 s con joystick/tastiera (prima 0,12), 0,25 s col dito; se rilasci prima è passaggio, se tieni oltre parte il tiro
 - Finestra dell'effetto dopo il calcio allungata a 0,5 s

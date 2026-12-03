@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v26';
+export const VERSION = 'v27';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -17,8 +17,8 @@ export const DEFAULTS = {
   periodMinutes: 30,     // minuti di gioco per tempo
   halfSeconds: 120,      // durata reale di un tempo in secondi
   gameSpeed: 1.0,
-  playerSpeed: 7.4,      // m/s di un giocatore medio
-  playerAccel: 50,
+  playerSpeed: 8.2,      // m/s di un giocatore medio (v27: misurato sui video di SWOS)
+  playerAccel: 70,       // v27: scatti e cambi di direzione piu' rapidi
   ballRollDrag: 0.45,   // v20: misurato sui video di SWOS (prima 1.05)
   ballRollFric: 1.6,    // m/s al secondo in meno sul prato (ferma le palle lente)
   ballAirDrag: 0.12,
@@ -34,8 +34,8 @@ export const DEFAULTS = {
   headerAftertouch: false, // effetto dopo il colpo di testa (opzione)
   aftertouchTime: 0.5,   // v26: dal registro del joystick l'effetto si da' fino a ~0,5 s
   curve: 24,
-  slideSpeed: 8.5, slideTime: 0.95,   // scivolata come SWOS: circa 2,5 m, poi a terra fino a quasi 1 s
-  slideMove: 0.45,      // secondi in cui scivola; il resto e' a terra
+  slideSpeed: 9.5, slideTime: 0.75,  // v27: come nei video di SWOS, in piedi dopo circa 0,7 s   // scivolata come SWOS: circa 2,5 m, poi a terra fino a quasi 1 s
+  slideMove: 0.38,      // secondi in cui scivola; il resto e' a terra
   ballControl: 1.0,     // regolazione del controllo di palla (cursore)
   aiSkill: 0.6,
   // movimento "alla CRT": in lunghezza si va piu' veloci, cosi' sullo schermo (campo schiacciato a 0.80)
@@ -259,18 +259,26 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   else if (type === 'freekick' || type === 'penalty') face = norm(-x * 0.3, oppGoalZ(g, team) - z);
   else face = { x: 0, z: a };
   const q = quantize8(face.x, face.z);
-  taker.fx = q.x; taker.fz = q.z;
-  taker.x = x - q.x * 0.55; taker.z = z - q.z * 0.55;
+  const off = type === 'throw' ? 0.25 : 0.55;
+  const tx = x - q.x * off, tz = z - q.z * off;
+  // v27: il battitore va di corsa a prendere il pallone invece di comparire dal nulla
+  // (se e' molto lontano, fuori dall'inquadratura, parte da circa 20 m: non si vede)
+  const walk = type !== 'kickoff' && type !== 'penalty';
+  if (walk) {
+    const d = Math.hypot(taker.x - tx, taker.z - tz);
+    if (d > 16) { taker.x = tx + (taker.x - tx) / d * 16; taker.z = tz + (taker.z - tz) / d * 16; }
+  } else { taker.x = tx; taker.z = tz; taker.fx = q.x; taker.fz = q.z; }
   taker.vx = taker.vz = 0; taker.state = 'run';
-  for (const p of active(g)) if (p.team !== team) {
-    const d = dist2(p, b);
-    if (d < 9.2) { const n = norm(p.x - x || 0.1, p.z - z || 0.1); p.x = x + n.x * 9.3; p.z = z + n.z * 9.3; }
-  }
   g.mode = 'restart'; g.modeT = 0;
-  g.restart = { type, team, taker: taker.id };
+  g.restart = { type, team, taker: taker.id, approach: walk, tx, tz, fx: q.x, fz: q.z, readyT: walk ? 1e9 : 0 };
   for (const p of g.players) p.rt = null;
   if (type === 'throw') throwLayout(g, team, taker);
   if (type === 'corner') cornerLayout(g, team, taker);
+  // gli avversari troppo vicini si allontanano camminando (non vengono spostati di colpo)
+  for (const p of active(g)) if (p.team !== team && !p.rt) {
+    const d = dist2(p, b);
+    if (d < 9.2) { const n = norm(p.x - x || 0.1, p.z - z || 0.1); p.rt = { x: clamp(x + n.x * 9.5, -HW + 0.8, HW - 0.8), z: clamp(z + n.z * 9.5, -HL + 0.8, HL - 0.8) }; }
+  }
   if (team === 0) g.controlled = taker.id;
 }
 
@@ -476,11 +484,12 @@ function doKick(g, p, kind, power, dirIn, human, target) {
       // arriva con circa 12-18 m/s: si frena di D m/s per ogni metro percorso
       speed = clamp(12 + dEff * (0.2 + D) + dEff * 0.08, c.passMin, c.passMax);
       const arrive = Math.max(speed - D * dEff, 4);
-      const lead = Math.log(speed / arrive) / D; // tempo di volo
+      const lead = Math.log(speed / arrive) / D * 0.5; // tempo di volo (meta': il compagno poi va incontro alla palla)
       const tx = t.x + t.vx * lead, tz = t.z + t.vz * lead * c.vScale;
       const dEff2 = Math.hypot(tx - b.x, (tz - b.z) / c.vScale);
       speed = clamp(12 + dEff2 * (0.28 + D), c.passMin, c.passMax);
       dir = norm(tx - b.x, (tz - b.z) / c.vScale);
+      g.passTo = { id: t.id };
     } else speed = 20;
     // precisione del passaggio
     const ps = sk(p, 'pas');
@@ -623,8 +632,8 @@ export function step(g, input, dtReal) {
     }
     g.prevFire = inp.fire; return;
   }
-  if (g.mode === 'goal' && g.modeT > 2.6) setKickoff(g, g.restart.team);
-  if (g.mode === 'foul' && g.modeT > 1.0) {
+  if (g.mode === 'goal' && g.modeT > 2.3) setKickoff(g, g.restart.team);
+  if (g.mode === 'foul' && g.modeT > 0.8) {
     if (g.pending.card) startReferee(g); else doPending(g);
   }
   if (g.mode === 'card') updateReferee(g, dt);
@@ -683,6 +692,7 @@ function humanControl(g, inp, dt) {
 
   if (g.mode === 'goal' || g.mode === 'foul' || g.mode === 'card') { p.dvx = p.dvz = 0; return; }
 
+  if (inRestart && approachTaker(g, p, dt)) { g.prevFireBlock = true; return; }
   if (inRestart || holding) {
     p.dvx = p.dvz = 0;
     if (hasDir) {
@@ -706,7 +716,7 @@ function humanControl(g, inp, dt) {
 
   if (pressed && p.state === 'run') {
     const d = dist2(p, b);
-    if (inRestart) { if (g.modeT > 0.25) g.hold = { on: true, t: 0 }; }
+    if (inRestart) { if (sinceReady(g) > 0.25) g.hold = { on: true, t: 0 }; }
     else if (holding) g.hold = { on: true, t: 0 };
     else if (g.mode === 'play' && b.y >= 0.9 && d < 5) {
       // palla alta: rovesciata (opzione, leva indietro) oppure colpo di testa a tempo
@@ -765,6 +775,22 @@ function humanControl(g, inp, dt) {
   }
 }
 
+// v27: il battitore raggiunge il pallone; finche' non e' arrivato la rimessa non si puo' battere
+function approachTaker(g, p, dt) {
+  const r = g.restart;
+  if (!r || !r.approach || r.taker !== p.id) return false;
+  const dx = r.tx - p.x, dz = r.tz - p.z, d = Math.hypot(dx, dz);
+  if (d < 0.35) {
+    p.x = r.tx; p.z = r.tz; p.fx = r.fx; p.fz = r.fz; p.dvx = p.dvz = 0; p.vx = p.vz = 0;
+    r.approach = false; r.readyT = g.modeT;
+    return false;
+  }
+  const sp = Math.min(speedOf(g, p), d * 6);
+  p.dvx = dx / d * sp; p.dvz = dz / d * sp; p.fx = dx / d; p.fz = dz / d;
+  return true;
+}
+const sinceReady = g => g.restart ? g.modeT - g.restart.readyT : 0;
+
 function afterRestartKick(g, type) {
   g.mode = 'play'; g.restart = null;
   for (const p of g.players) p.wall = false;
@@ -814,13 +840,14 @@ function aiPlayer(g, p, dt) {
 
   if (g.mode === 'restart') {
     if (g.restart.taker === p.id) {
+      if (approachTaker(g, p, dt)) return;
       p.dvx = p.dvz = 0;
-      p.x = b.x - p.fx * 0.55; p.z = b.z - p.fz * 0.55;
-      const wait = { penalty: 1.6, throw: 1.2, corner: 1.6 }[g.restart.type] || 1.1; // il tempo di piazzarsi
+      p.x = g.restart.tx; p.z = g.restart.tz;
+      const wait = { penalty: 1.4, throw: 0.7, corner: 1.0 }[g.restart.type] || 0.8; // v27: in SWOS si batte quasi subito
       let ready = true;
       if (g.restart.type === 'throw' || g.restart.type === 'corner') // aspetta che i compagni siano in posizione (max 3 s)
-        ready = g.modeT > 3 || active(g).every(q => !q.rt || q.team !== p.team || Math.hypot(q.x - q.rt.x, q.z - q.rt.z) < 4);
-      if (g.modeT > wait && ready) aiRestartKick(g, p);
+        ready = sinceReady(g) > 1.2 || active(g).every(q => !q.rt || q.team !== p.team || Math.hypot(q.x - q.rt.x, q.z - q.rt.z) < 4);
+      if (sinceReady(g) > wait && ready) aiRestartKick(g, p);
       return;
     }
     if (p.wall || g.restart.type === 'kickoff') { p.dvx = p.dvz = 0; return; } // al calcio d'inizio tutti fermi nella propria meta'
@@ -835,6 +862,16 @@ function aiPlayer(g, p, dt) {
   const nearBall = dist2(p, b) < 1.2 && b.y < 0.8;
 
   if (nearBall && p.team !== 0) { aiWithBall(g, p); return; }
+  // v27: chi riceve il passaggio va incontro alla traiettoria del pallone
+  if (g.passTo && g.passTo.id === p.id && g.mode === 'play' && g.lastTouch.team === p.team) {
+    const sp = Math.hypot(b.vx, b.vz);
+    if (sp > 3) {
+      const ux = b.vx / sp, uz = b.vz * c.vScale / Math.hypot(b.vx, b.vz * c.vScale) || 0, ux2 = b.vx / Math.hypot(b.vx, b.vz * c.vScale);
+      const ahead = Math.max(0, (p.x - b.x) * ux2 + (p.z - b.z) * uz);
+      goTo(g, p, b.x + ux2 * ahead, b.z + uz * ahead, 1);
+      return;
+    } else g.passTo = null;
+  }
   // palla alta in area (cross, angolo): i due piu' vicini per squadra la vanno ad attaccare
   if (g.aerial && g.aerial.ids.has(p.id) && !(chaser && chaser.id === p.id)) {
     goTo(g, p, g.aerial.x, g.aerial.z, 1);
@@ -1005,8 +1042,9 @@ function aiKeeper(g, k, dt) {
   if (g.mode === 'foul' || g.mode === 'card') { k.dvx = k.dvz = 0; return; }
   if (g.mode === 'restart') {
     if (g.restart.taker === k.id) {
-      k.dvx = k.dvz = 0; k.x = b.x - k.fx * 0.55; k.z = b.z - k.fz * 0.55;
-      if (g.modeT > 1.1) aiRestartKick(g, k);
+      if (approachTaker(g, k, dt)) return;
+      k.dvx = k.dvz = 0; k.x = g.restart.tx; k.z = g.restart.tz;
+      if (sinceReady(g) > 0.9) aiRestartKick(g, k);
       return;
     }
     if (g.restart.type === 'penalty' && g.restart.team !== k.team) { k.dvx = k.dvz = 0; return; }
@@ -1213,6 +1251,7 @@ function moveBall(g, inp, dt) {
     if (inp.fire && k.t < chargeT) {
       const sp = Math.hypot(b.vx, b.vz), add = (c.shotMax - c.shotMin) * (0.86 + 0.2 * k.ss) * c.ballSpeed / chargeT * dt;
       if (sp > 1) { b.vx *= (sp + add) / sp; b.vz *= (sp + add) / sp; }
+      b.vy += 7 * dt / chargeT * (b.y > 0.05 || b.vy > 0 ? 1 : 0); // v27: il tiro forte viaggia a mezz'altezza
     } else if (!inp.fire) k.charge = false;
   }
   // effetto dopo il calcio, come SWOS: avanti (verso la porta avversaria) = basso, indietro = alto,
@@ -1224,9 +1263,9 @@ function moveBall(g, inp, dt) {
     const lofted = k.kind === 'shot' || k.kind === 'punt';
     if (Math.abs(lat) > 0.5) b.spin = lat * c.curve * (0.6 + 0.6 * w); // solo leva davvero laterale (niente curve involontarie)
     if (fwd > 0.3) { if (b.y > 0.05 || b.vy > 0) b.vy -= 24 * w * dt; }
-    else if (fwd < -0.3) { b.vy += (lofted ? 48 : 22) * w * dt; }
+    else if (fwd < -0.3) { b.vy += (lofted ? 38 : 22) * Math.max(w, 0.55) * dt; } // v27: palombella anche con la leva tirata un attimo dopo
     else if (lofted && !inp.dx && !inp.dz) {
-      b.vy += 62 * w * dt;                                 // pallonetto: alto e morbido
+      b.vy += 46 * w * dt;                                 // pallonetto: alto e morbido
       const f = Math.exp(-2.6 * w * dt); b.vx *= f; b.vz *= f;
     }
   }

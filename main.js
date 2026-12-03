@@ -31,6 +31,8 @@ if (!settings.v20) { settings.gameSpeed = 1.0; settings.v20 = true; }
 if (settings.tapDesk === undefined) settings.tapDesk = 0.23;
 if (settings.tapTouch === undefined) settings.tapTouch = 0.25;
 // v26: nuove soglie misurate sul gioco originale
+// v27: omini piu' veloci come in SWOS
+if (!settings.v27) { settings.playerSpeed = S.DEFAULTS.playerSpeed; settings.v27 = true; }
 if (!settings.v26) { settings.tapDesk = 0.23; settings.tapTouch = 0.25; settings.v26 = true; }
 settings.inputBy = Object.assign({ win: 'keyboard', mac: 'keyboard', touch: 'touch' }, settings.inputBy || {});
 // dalla v3: tempi da 2 minuti reali
@@ -370,10 +372,13 @@ function pose(m, o) {
   m.shoulders[0].rotation.set(s * 0.7 * amp, 0, 0.08); m.shoulders[1].rotation.set(-s * 0.7 * amp, 0, -0.08);
   m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.25 - 0.55 * amp;
   switch (o.state) {
-    case 'slide': // come SWOS: disteso, piedi in avanti, una gamba tesa
-      m.body.rotation.x = -1.42; m.body.position.y = 0.2;
-      m.hips[0].rotation.x = -1.5; m.hips[1].rotation.x = -1.05; m.knees[0].rotation.x = 0.05; m.knees[1].rotation.x = 0.7;
-      m.shoulders[0].rotation.set(0.5, 0, 0.5); m.shoulders[1].rotation.set(0.5, 0, -0.5); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.4; break;
+    case 'slide': // v27: raso terra su un fianco, piedi avanti; gamba d'attacco tesa lungo il prato, l'altra piegata sotto
+      m.body.rotation.set(-1.32, 0, 0.5); m.body.position.y = 0.16;
+      m.hips[0].rotation.set(0.05, 0, 0); m.knees[0].rotation.x = 0.0;     // tesa, in linea col corpo = parallela al terreno
+      m.hips[1].rotation.set(-0.35, 0, 0); m.knees[1].rotation.x = 1.5;    // piegata sotto
+      m.shoulders[0].rotation.set(0.9, 0, 0.9); m.elbows[0].rotation.x = -0.2; // braccio a terra dietro
+      m.shoulders[1].rotation.set(-1.9, 0, -0.4); m.elbows[1].rotation.x = -0.5; // braccio in alto per equilibrio
+      break;
     case 'down':
       m.body.rotation.x = 1.45; m.body.position.y = 0.28;
       m.hips[0].rotation.x = m.hips[1].rotation.x = 0; m.knees[0].rotation.x = 0.3; m.knees[1].rotation.x = 0.6;
