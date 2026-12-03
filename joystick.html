@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPOS - Monitor joystick</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b1a0e; color: #fff; font-family: Arial, Helvetica, sans-serif; user-select: none; }
+  .wrap { width: 380px; margin: 0 auto; padding: 10px; }
+  h1 { margin: 0; font-size: 20px; letter-spacing: 3px; color: #ffe94a; text-align: center; }
+  #status { margin: 6px 0 8px; padding: 6px 8px; border-radius: 6px; font-size: 13px; text-align: center; background: #5a1a1a; }
+  #status.ok { background: #1d5a2a; }
+  #clock { font: bold 34px "Courier New", monospace; text-align: center; letter-spacing: 1px; background: #000; border-radius: 8px; padding: 6px 0; }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+  #pad { position: relative; width: 170px; height: 170px; flex: none; }
+  .dir { position: absolute; width: 50px; height: 50px; border-radius: 10px; background: #1f3524; border: 2px solid #3d5c43; display: flex; align-items: center; justify-content: center; font-size: 26px; color: #6d8a72; }
+  .dir.on { background: #ffe94a; color: #000; border-color: #fff; }
+  #center { position: absolute; left: 60px; top: 60px; width: 50px; height: 50px; border-radius: 50%; background: #13261a; border: 2px solid #3d5c43; }
+  #fire { width: 170px; height: 170px; border-radius: 50%; background: #3a1414; border: 4px solid #6a2a2a; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; }
+  #fire.on { background: #ff3b3b; border-color: #fff; }
+  #fire .t { font-size: 22px; font-weight: bold; letter-spacing: 2px; }
+  #fireMs { font: bold 30px "Courier New", monospace; margin-top: 4px; }
+  #strip { width: 100%; height: 70px; background: #000; border-radius: 8px; margin-top: 10px; display: block; }
+  .legend { font-size: 11px; color: #9bb; margin-top: 2px; text-align: center; }
+  #last { margin-top: 8px; background: #000; border-radius: 8px; padding: 6px 8px; font: 15px "Courier New", monospace; height: 150px; overflow: hidden; }
+  #last div { white-space: nowrap; }
+  .btns { display: flex; gap: 6px; margin-top: 8px; }
+  button { flex: 1; padding: 9px 4px; border-radius: 6px; border: 2px solid #ffe94a; background: #1d3a22; color: #fff; font-weight: bold; font-size: 13px; cursor: pointer; }
+  button.rec { background: #8a1c1c; }
+  #count { font-size: 12px; color: #9bb; text-align: center; margin-top: 4px; }
+  .help { font-size: 11px; color: #8aa; margin-top: 6px; line-height: 1.35; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MONITOR JOYSTICK</h1>
+  <div id="status">Nessun joystick: premi un tasto del joystick per attivarlo</div>
+  <div id="clock">00:00:00.000</div>
+  <div class="row">
+    <div id="pad">
+      <div class="dir" id="d-ul" style="left:0;top:0">↖</div>
+      <div class="dir" id="d-u" style="left:60px;top:0">↑</div>
+      <div class="dir" id="d-ur" style="left:120px;top:0">↗</div>
+      <div class="dir" id="d-l" style="left:0;top:60px">←</div>
+      <div id="center"></div>
+      <div class="dir" id="d-r" style="left:120px;top:60px">→</div>
+      <div class="dir" id="d-dl" style="left:0;top:120px">↙</div>
+      <div class="dir" id="d-d" style="left:60px;top:120px">↓</div>
+      <div class="dir" id="d-dr" style="left:120px;top:120px">↘</div>
+    </div>
+    <div id="fire"><div class="t">FIRE</div><div id="fireMs">—</div></div>
+  </div>
+  <canvas id="strip" width="720" height="140"></canvas>
+  <div class="legend">ultimi 5 secondi · rosso = fire tenuto · giallo = direzione</div>
+  <div id="last"></div>
+  <div class="btns"><button id="rec" class="rec">● REGISTRA: SÌ</button><button id="dl">SCARICA FILE</button><button id="clr">AZZERA</button></div>
+  <div id="count"></div>
+  <div class="help">Apri questa pagina in Chrome accanto al gioco e lasciala visibile (non ridotta a icona).
+    Il joystick viene letto anche mentre giochi in un'altra finestra. Senza joystick: frecce + spazio (con la pagina selezionata).
+    A fine prova premi SCARICA FILE e mandalo in chat insieme al video.</div>
+</div>
+<script>
+// Monitor del joystick per i collaudi di SPOS: pressioni, rilasci, durate e direzioni al millesimo,
+// con un orologio visibile per allineare il registro al video.
+const $ = id => document.getElementById(id);
+const t0 = performance.now(), wall0 = Date.now();
+const nowWall = () => wall0 + (performance.now() - t0);
+const fmtClock = ms => { const d = new Date(ms), p = (n, k = 2) => String(n).padStart(k, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`; };
+const DIRS = { 'u': [0, -1], 'ur': [1, -1], 'r': [1, 0], 'dr': [1, 1], 'd': [0, 1], 'dl': [-1, 1], 'l': [-1, 0], 'ul': [-1, -1] };
+const ARROW = { '': '·', u: '↑', ur: '↗', r: '→', dr: '↘', d: '↓', dl: '↙', l: '←', ul: '↖' };
+let recording = true, log = [], hist = [], lastList = [];
+let st = { dir: '', fire: false, fireT: 0, dirT: 0 }, padName = '';
+const keys = new Set();
+addEventListener('keydown', e => { if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) { keys.add(e.key); e.preventDefault(); } });
+addEventListener('keyup', e => keys.delete(e.key));
+addEventListener('gamepadconnected', e => { padName = e.gamepad.id; });
+
+function readInput() {
+  let x = 0, y = 0, fire = false, src = '';
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const gp of pads) {
+    if (!gp) continue;
+    src = gp.id;
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    if (ax < -0.5) x = -1; else if (ax > 0.5) x = 1;
+    if (ay < -0.5) y = -1; else if (ay > 0.5) y = 1;
+    const b = i => gp.buttons[i] && gp.buttons[i].pressed;
+    if (b(12)) y = -1; if (b(13)) y = 1; if (b(14)) x = -1; if (b(15)) x = 1; // croce digitale
+    for (let i = 0; i < Math.min(gp.buttons.length, 12); i++) if (b(i)) fire = true;
+    break;
+  }
+  if (keys.has('ArrowLeft')) x = -1; if (keys.has('ArrowRight')) x = 1;
+  if (keys.has('ArrowUp')) y = -1; if (keys.has('ArrowDown')) y = 1;
+  if (keys.has(' ')) fire = true;
+  let dir = '';
+  for (const [k, v] of Object.entries(DIRS)) if (v[0] === x && v[1] === y) dir = k;
+  return { dir, fire, src };
+}
+
+function event(type, extra) {
+  const t = performance.now() - t0, w = nowWall();
+  const e = Object.assign({ t: +(t / 1000).toFixed(3), clock: fmtClock(w), type }, extra);
+  if (recording) log.push(e);
+  return e;
+}
+function addLast(txt) { lastList.unshift(txt); lastList = lastList.slice(0, 8); $('last').innerHTML = lastList.map(s => `<div>${s}</div>`).join(''); }
+
+function poll() {
+  const now = performance.now();
+  const inp = readInput();
+  $('status').className = inp.src ? 'ok' : '';
+  $('status').textContent = inp.src ? `Joystick: ${inp.src.slice(0, 48)}` : 'Nessun joystick: premi un tasto del joystick per attivarlo';
+  if (inp.fire !== st.fire) {
+    if (inp.fire) { st.fireT = now; const e = event('fire_premuto', { dir: inp.dir || 'centro' }); addLast(`${e.clock}  FIRE ▼  ${ARROW[inp.dir]}`); }
+    else { const ms = Math.round(now - st.fireT); const e = event('fire_rilasciato', { durata_ms: ms, dir: inp.dir || 'centro' });
+      addLast(`${e.clock}  FIRE ▲  ${ms} ms ${ms < 120 ? '(colpetto)' : ''}`); }
+    st.fire = inp.fire; hist.push({ t: now, kind: 'fire', on: inp.fire });
+  }
+  if (inp.dir !== st.dir) {
+    const held = Math.round(now - st.dirT);
+    const e = event('direzione', { da: st.dir || 'centro', a: inp.dir || 'centro', tenuta_ms: held, fire: inp.fire });
+    if (inp.dir) addLast(`${e.clock}  ${ARROW[inp.dir]}${inp.fire ? '  (fire giù)' : ''}`);
+    st.dir = inp.dir; st.dirT = now; hist.push({ t: now, kind: 'dir', dir: inp.dir });
+  }
+  // grafica
+  for (const k of Object.keys(DIRS)) $('d-' + k).classList.toggle('on', st.dir === k);
+  $('fire').classList.toggle('on', st.fire);
+  $('fireMs').textContent = st.fire ? `${Math.round(now - st.fireT)} ms` : '—';
+  $('count').textContent = `${log.length} eventi registrati${recording ? '' : ' (pausa)'}`;
+}
+setInterval(poll, 4);  // ~250 letture al secondo, anche quando la finestra non e' quella attiva
+
+const cv = $('strip'), cx = cv.getContext('2d');
+function draw() {
+  $('clock').textContent = fmtClock(nowWall());
+  const now = performance.now(), W = cv.width, H = cv.height, span = 5000;
+  cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
+  cx.strokeStyle = '#223'; for (let s = 0; s <= 5; s++) { const x = W - s * W / 5; cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x, H); cx.stroke(); }
+  hist = hist.filter(h => now - h.t < span + 2000);
+  const X = t => W - (now - t) / span * W;
+  // direzione (corsia alta) e fire (corsia bassa)
+  let dOn = null, dStart = 0, fOn = false, fStart = 0;
+  const lanes = [];
+  for (const h of hist) {
+    if (h.kind === 'dir') { if (dOn) lanes.push(['d', dStart, h.t, dOn]); dOn = h.dir; dStart = h.t; }
+    else { if (fOn) lanes.push(['f', fStart, h.t]); fOn = h.on; fStart = h.t; }
+  }
+  if (dOn) lanes.push(['d', dStart, now, dOn]); if (fOn) lanes.push(['f', fStart, now]);
+  for (const l of lanes) {
+    const x0 = Math.max(0, X(l[1])), x1 = X(l[2]); if (x1 < 0) continue;
+    if (l[0] === 'd') { cx.fillStyle = '#ffe94a'; cx.fillRect(x0, 10, Math.max(2, x1 - x0), 50); cx.fillStyle = '#000'; cx.font = 'bold 34px Arial'; if (x1 - x0 > 30) cx.fillText(ARROW[l[3]], x0 + 4, 48); }
+    else { cx.fillStyle = '#ff3b3b'; cx.fillRect(x0, 78, Math.max(3, x1 - x0), 52); }
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+$('rec').onclick = () => { recording = !recording; $('rec').textContent = recording ? '● REGISTRA: SÌ' : '○ REGISTRA: NO'; $('rec').classList.toggle('rec', recording); };
+$('clr').onclick = () => { log = []; lastList = []; $('last').innerHTML = ''; };
+$('dl').onclick = () => {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const name = `SPOS_joystick_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`;
+  const data = { app: 'SPOS monitor joystick', avvio: fmtClock(wall0), data: d.toISOString(), joystick: padName, eventi: log };
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+  a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+};
+</script>
+</body>
+</html>
