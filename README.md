@@ -6,6 +6,14 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v30
+- Opzioni riordinate in sottomenu: Comandi, Schermo, Gioco, Realismo, Collaudo (Esc/Indietro torna alla lista).
+- Nuovo menu **Realismo**:
+  - Fuorigioco (spostato qui).
+  - Retropassaggio: il portiere non può prendere con le mani un passaggio volontario di un compagno (le rimesse laterali e i colpi di testa restano validi).
+  - Portiere: se non rilancia entro 6 secondi mette la palla a terra e la gioca coi piedi (facoltativo).
+  - Recupero calcolato sul tempo perso (gol, cartellini, falli), annunciato a fine tempo oppure a sorpresa (l'orologio resta fermo al minuto regolamentare).
+
 ## v29
 - Barriera che resta al suo posto nelle punizioni; rigori e calcio d'inizio dopo il gol anche loro con la dissolvenza
 - Dissolvenza un po' più lunga (circa 1,3 s)

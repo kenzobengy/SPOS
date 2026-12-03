@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v29';
+export const VERSION = 'v30';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -32,6 +32,10 @@ export const DEFAULTS = {
   shotMin: 28, shotMax: 44,   // v20: tiri misurati sui video di SWOS (calcio tipico 28 m/s, punte 40-46)
   ballSpeed: 1.0,        // cursore Velocita' palla
   headerAftertouch: false, // effetto dopo il colpo di testa (opzione)
+  backpass: true,        // v30: retropassaggio: niente presa con le mani su passaggio di piede del compagno
+  gkHoldLimit: false,    // v30: palla in mano al massimo 6 s, poi a terra
+  stoppage: false,       // v30: recupero calcolato sul tempo perso
+  stoppageShow: true,    // v30: minuti di recupero annunciati (false = a sorpresa)
   aftertouchTime: 0.5,   // v26: dal registro del joystick l'effetto si da' fino a ~0,5 s
   curve: 24,
   slideSpeed: 9.5, slideTime: 0.75,  // v27: come nei video di SWOS, in piedi dopo circa 0,7 s   // scivolata come SWOS: circa 2,5 m, poi a terra fino a quasi 1 s
@@ -522,6 +526,7 @@ function doKick(g, p, kind, power, dirIn, human, target) {
     g.stats[p.team].shots++; g.lastShot = { team: p.team };
   }
   speed *= c.ballSpeed;
+  g.lastKickBy = { team: p.team, id: p.id, kind };
   // v22: evento per il registro di debug
   g.events.push({ type: 'kickInfo', kind, human: !!human, id: p.id, team: p.team, speed: +speed.toFixed(1), vy: +vy.toFixed(1), holdT: human && g.hold ? +g.hold.t.toFixed(3) : null, target: target ? target.id : null });
   b.vx = dir.x * speed; b.vz = dir.z * speed; b.vy = vy; b.spin = 0;
@@ -573,6 +578,7 @@ function headerHit(g, p) {
   g.lastShot = null;
   if (towardGoal(g, p.team, b.x, b.z, out, 25)) { g.stats[p.team].shots++; g.lastShot = { team: p.team }; }
   g.lastTouch = { team: p.team, id: p.id };
+  g.lastKickBy = { team: p.team, id: p.id, kind: 'header' };
   const hu = g.cfg.headerAftertouch && p.id === g.controlled && p.team === 0;
   g.kick = { t: hu ? 0 : 99, human: hu, team: p.team, dir: out, perp: { x: -out.z, z: out.x }, kind: 'header', attack: g.teams[p.team].attack, touched: false, ss: 0.5 };
   g.events.push({ type: 'header', dive: p.state === 'dhead' });
@@ -645,7 +651,22 @@ export function step(g, input, dtReal) {
 
   if (g.mode === 'play' || g.mode === 'restart') {
     g.clock += dt;
-    if (g.clock >= g.cfg.halfSeconds && g.mode === 'play') {
+    // v30: recupero: allo scadere si annunciano i minuti in base al tempo perso nel tempo appena giocato
+    if (g.cfg.stoppage && g.clock >= g.cfg.halfSeconds && g.extra == null) {
+      const ps = g.periodStart || { goals: 0, cards: 0, fouls: 0 };
+      const goals = g.score[0] + g.score[1] - ps.goals;
+      const cards = g.stats[0].yellow + g.stats[1].yellow + g.stats[0].red + g.stats[1].red - ps.cards;
+      const fouls = g.stats[0].fouls + g.stats[1].fouls - ps.fouls;
+      // come nel calcio di oggi (su 45'): circa 1' di base, 45" per gol, 30" per cartellino, 10" per fallo
+      const scale = g.cfg.periodMinutes / 45;
+      const lost = (1 + goals * 0.75 + cards * 0.5 + fouls * 0.17) * scale + rnd() * 0.8 * scale;
+      g.extra = Math.max(1, Math.min(Math.ceil(8 * scale), Math.round(lost)));
+      g.events.push({ type: 'stoppage', minutes: g.extra, show: g.cfg.stoppageShow });
+    }
+    const endClock = g.cfg.halfSeconds * (1 + (g.extra || 0) / g.cfg.periodMinutes);
+    if (g.clock >= endClock && g.mode === 'play') {
+      g.extra = null;
+      g.periodStart = { goals: g.score[0] + g.score[1], cards: g.stats[0].yellow + g.stats[1].yellow + g.stats[0].red + g.stats[1].red, fouls: g.stats[0].fouls + g.stats[1].fouls };
       if (g.half < g.cfg.periods) { g.mode = 'halftime'; g.modeT = 0; g.events.push({ type: 'halftime', half: g.half }); }
       else { g.mode = 'fulltime'; g.modeT = 0; g.events.push({ type: 'fulltime' }); }
       g.prevFire = inp.fire; return;
@@ -693,7 +714,8 @@ function humanControl(g, inp, dt) {
   const released = !inp.fire && g.prevFire;
   const hasDir = inp.dx !== 0 || inp.dz !== 0;
   const inRestart = g.mode === 'restart' && g.restart.taker === p.id;
-  const holding = g.gkHold && g.gkHold.id === p.id;
+  let holding = g.gkHold && g.gkHold.id === p.id;
+  if (holding) { g.gkHold.t += dt; if (dropBall(g, p)) holding = false; } // v30: tempo massimo con la palla in mano
 
   if (g.mode === 'goal' || g.mode === 'foul' || g.mode === 'card') { p.dvx = p.dvz = 0; return; }
 
@@ -1036,6 +1058,16 @@ function aiRestartKick(g, p) {
 
 // v29: bravura del portiere (0..1) dalle abilita' della squadra
 const gkSkill = k => clamp((sk(k, 'tac') + sk(k, 'ctl')) / 2, 0, 1);
+// v30: tempo scaduto: il portiere mette la palla a terra e la gioca coi piedi come un giocatore normale
+function dropBall(g, k) {
+  if (!g.cfg.gkHoldLimit || !g.gkHold || g.gkHold.id !== k.id || g.gkHold.t < 6) return false;
+  const b = g.ball;
+  g.gkHold = null; b.y = 0; b.vx = k.fx * 2; b.vz = k.fz * 2; b.vy = 0;
+  k.cool = 0.2; g.lastTouch = { team: k.team, id: k.id };
+  g.lastKickBy = { team: k.team, id: k.id, kind: 'drop' };
+  g.events.push({ type: 'gkDrop' });
+  return true;
+}
 function aiKeeper(g, k, dt) {
   const b = g.ball, c = g.cfg;
   const a = g.teams[k.team].attack;
@@ -1043,6 +1075,7 @@ function aiKeeper(g, k, dt) {
   if (g.gkHold && g.gkHold.id === k.id) {
     k.dvx = k.dvz = 0;
     g.gkHold.t += dt;
+    if (dropBall(g, k)) return;
     if (k.team === 1 && g.gkHold.t > 1.3) {
       const t = bestForwardMate(g, k);
       g.gkHold = null; b.y = 0.8;
@@ -1168,6 +1201,8 @@ function ballTouches(g) {
     if (dist2(k, b) < reach && b.y < 2.6 + 0.3 * ks) {
       const sp = Math.hypot(b.vx, b.vz);
       if (g.lastTouch.team === k.team && sp < 10) continue;
+      // v30: retropassaggio (passaggio di piede del compagno): il portiere non puo' prenderla con le mani, la gioca coi piedi
+      if (c.backpass && g.lastTouch.team === k.team && g.lastTouch.id !== k.id && g.lastKickBy && g.lastKickBy.team === k.team && g.lastKickBy.kind !== 'throw' && g.lastKickBy.kind !== 'header') continue;
       // v29: in tuffo non e' garantito: dipende dalla bravura del portiere e dalla potenza del tiro
       if (k.state === 'dive' && !k.diveTried) {
         k.diveTried = true;
@@ -1380,4 +1415,11 @@ export function matchMinute(g) {
   const pm = g.cfg.periodMinutes;
   const m = Math.min(pm, Math.floor(g.clock / g.cfg.halfSeconds * pm));
   return (g.half - 1) * pm + m;
+}
+// v30: minuto con il recupero: "30+2" se annunciato, fermo a "30" se a sorpresa
+export function matchClockText(g) {
+  const pm = g.cfg.periodMinutes, base = g.half * pm;
+  const over = Math.floor(g.clock / g.cfg.halfSeconds * pm) - pm;
+  if (g.extra != null && over >= 0) return g.cfg.stoppageShow ? `${base}+${Math.min(over + 1, g.extra)}` : `${base}`;
+  return `${matchMinute(g)}`;
 }

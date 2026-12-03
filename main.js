@@ -18,6 +18,10 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   headerAftertouch: false,     // effetto dopo il colpo di testa (opzione)
   ballSpeed: 1.0,              // cursore Velocita' palla
   pixel: 'off',                // v29: filtro pixel (off, light, amiga)
+  backpass: true,              // v30: regola del retropassaggio
+  gkHoldLimit: false,          // v30: il portiere tiene la palla in mano al massimo 6 s
+  stoppage: true,              // v30: recupero
+  stoppageShow: true,          // v30: recupero annunciato
   tapDesk: 0.23,               // v26: soglia misurata su SWOS (colpetti fino a ~250 ms, tiri da ~300 ms)
   tapTouch: 0.25,              // v26: col dito un filo di piu'
   debugRec: false,             // v22: registro di debug (tasti e azioni)               // v21: durata del colpetto col dito (il tocco sullo schermo e' piu' lungo)
@@ -42,7 +46,7 @@ function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringif
 
 let game = null;
 function newGame() {
-  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch });
+  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow });
   applyTap();
   if (typeof recStart === 'function') recStart();
 }
@@ -545,6 +549,7 @@ function renderOptions() {
   });
   document.getElementById('framerow').classList.toggle('off', settings.format !== '4:3');
   document.getElementById('radarrow').classList.toggle('off', settings.format === '4:3');
+  document.getElementById('stoprow').classList.toggle('off', !settings.stoppage);
   if (typeof renderInputRow === 'function') renderInputRow();
   if (typeof renderFocus === 'function') renderFocus();
 }
@@ -555,6 +560,7 @@ document.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click',
   if (game && k === 'offside') game.cfg.offside = v;
   if (game && k === 'bicycle') game.cfg.bicycle = v;
   if (game && k === 'headerAftertouch') game.cfg.headerAftertouch = v;
+  if (game && ['backpass', 'gkHoldLimit', 'stoppage', 'stoppageShow'].includes(k)) game.cfg[k] = v;
   if (game && k === 'debugRec') { if (v && !rec) recStart(); if (!v) { rec = null; $('recdl').style.display = 'none'; } }
 }));
 window.addEventListener('resize', resize); resize();
@@ -742,8 +748,18 @@ const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'fre
 
 function navItems() {
   if (!menuName) return [];
-  return [...document.querySelectorAll('#' + menuName + ' .nav')].filter(el => !el.classList.contains('off'));
+  return [...document.querySelectorAll('#' + menuName + ' .nav')].filter(el => !el.classList.contains('off') && !el.closest('.hidden'));
 }
+// v30: opzioni divise in sottomenu
+let optSub = null;
+function openOptSub(name) {
+  optSub = name;
+  $('optlist').classList.toggle('hidden', !!name);
+  document.querySelectorAll('#options .sub').forEach(d => d.classList.toggle('hidden', d.dataset.sub !== name));
+  $('optclose').textContent = name ? 'Indietro' : 'Chiudi';
+  focusIdx.options = 0; renderFocus();
+}
+document.querySelectorAll('.optsub').forEach(b => b.addEventListener('click', () => openOptSub(b.dataset.open)));
 function renderFocus() {
   document.querySelectorAll('.nav.focus').forEach(el => el.classList.remove('focus'));
   const items = navItems(); if (!items.length) return;
@@ -756,7 +772,7 @@ function showMenu(name) {
   menuName = name;
   if (name === 'platform') renderPlatform();
   if (name === 'menu') renderMenu();
-  if (name === 'options') renderOptions();
+  if (name === 'options') { renderOptions(); if (typeof openOptSub === 'function') { optSub = null; $('optlist').classList.remove('hidden'); document.querySelectorAll('#options .sub').forEach(d => d.classList.add('hidden')); $('optclose').textContent = 'Chiudi'; } }
   renderFocus();
 }
 function renderPlatform() {
@@ -792,7 +808,7 @@ $('pfgo').addEventListener('click', () => { saveSettings(); initAudio(); showMen
 // menu principale
 $('play').addEventListener('click', startGame);
 $('optmenu').addEventListener('click', () => { optionsReturn = 'menu'; showMenu('options'); });
-$('optclose').addEventListener('click', () => { if (optionsReturn === 'pause') showMenu('pause'); else showMenu('menu'); });
+$('optclose').addEventListener('click', () => { if (optSub) { openOptSub(null); return; } if (optionsReturn === 'pause') showMenu('pause'); else showMenu('menu'); });
 
 // pausa
 function openPause() { if (!started || menuName) return; focusIdx.pause = 0; showMenu('pause'); }
@@ -877,7 +893,7 @@ applyPlatform(); showMenu('platform');
 
 function hud() {
   const g = game;
-  $('score').textContent = `${S.matchMinute(g)} mins.`;
+  $('score').textContent = `${S.matchClockText(g)} mins.`;
   $('clock').textContent = `${g.teams[0].name} ${g.score[0]} - ${g.score[1]} ${g.teams[1].name}  ·  ${g.half}°T ${g.teams[0].level}`;
 }
 
@@ -972,6 +988,8 @@ function handleEvents() {
     else if (e.type === 'foul') { message(e.penalty ? 'RIGORE!' : 'FALLO!', 1.4); whistle('short'); }
     else if (e.type === 'card') { const p = game.players[e.player]; message(e.card === 'yellow' ? `AMMONITO  ${p.name}` : (e.second ? `SECONDO GIALLO · ESPULSO  ${p.name}` : `ESPULSO  ${p.name}`), 2); }
     else if (e.type === 'fulltime') whistleEnd(), message(`FINALE  ${game.teams[0].name} ${game.score[0]} - ${game.score[1]} ${game.teams[1].name}`, 999);
+    else if (e.type === 'stoppage') { if (e.show) message(`RECUPERO  +${e.minutes}'`, 2.2); }
+    else if (e.type === 'gkDrop') message('IL PORTIERE METTE LA PALLA A TERRA', 1.4);
     else if (e.type === 'post') message('PALO!', 1);
     else if (e.type === 'bar') message('TRAVERSA!', 1);
   }
