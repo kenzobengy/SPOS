@@ -1211,6 +1211,14 @@ function recDownload() {
 $('recdl').addEventListener('click', recDownload);
 $('recdl2').addEventListener('click', recDownload);
 
+// v28: dissolvenza delle rimesse (nero tra l'uscita del pallone e la scena gia' pronta)
+function fadeLevel() {
+  const r = game && game.restart;
+  if (!game || game.mode !== 'restart' || !r || !r.fade) return 0;
+  const t = game.modeT, F = S.FADE;
+  if (t < F.start || t >= F.end) return 0;
+  return t < F.black ? (t - F.start) / (F.black - F.start) : 1 - (t - F.black) / (F.end - F.black);
+}
 const STEP = 1 / 60;
 let acc = 0, last = performance.now();
 function frame(now) {
@@ -1234,8 +1242,9 @@ function frame(now) {
   const view = replay ? replayView() : game;
   drawFrame(view);
   if (replay && replay.cam !== 'swos') { updateReplayCam(view, dt); renderer.render(scene, pcam); }
-  else { updateCamera(dt, false, view.ball); renderer.render(scene, camera); }
+  else { updateCamera(dt, fadeLevel() > 0.95, view.ball); renderer.render(scene, camera); } // a schermo nero la telecamera salta sul pallone
   hud(); updateLabel(); drawRadar();
+  $('fade').style.opacity = replay ? 0 : fadeLevel().toFixed(3);
   drawBlur();
   requestAnimationFrame(frame);
 }

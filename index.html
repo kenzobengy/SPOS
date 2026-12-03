@@ -50,6 +50,7 @@
   #platform .sub, #menu .sub { margin: 2px 0 6px; font-style: italic; opacity: .85; }
   /* formato 4:3 e cornici */
   #blurbg { position: fixed; inset: 0; width: 100%; height: 100%; display: none; }
+  #fade { position: fixed; left: var(--gx, 0); top: 0; width: var(--gw, 100%); height: 100%; background: #000; opacity: 0; pointer-events: none; z-index: 3; }
   body.frame-blur #blurbg { display: block; }
   body.frame-black { background: #000; }
   #frame { position: fixed; inset: 0; display: none; }
@@ -129,6 +130,7 @@
 </head>
 <body>
 <canvas id="blurbg"></canvas>
+<div id="fade"></div>
 <div id="frame"></div>
 <div id="app"></div>
 <div id="glass"></div>

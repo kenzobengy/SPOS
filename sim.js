@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v27';
+export const VERSION = 'v28';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -263,21 +263,22 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   const tx = x - q.x * off, tz = z - q.z * off;
   // v27: il battitore va di corsa a prendere il pallone invece di comparire dal nulla
   // (se e' molto lontano, fuori dall'inquadratura, parte da circa 20 m: non si vede)
-  const walk = type !== 'kickoff' && type !== 'penalty';
-  if (walk) {
-    const d = Math.hypot(taker.x - tx, taker.z - tz);
-    if (d > 16) { taker.x = tx + (taker.x - tx) / d * 16; taker.z = tz + (taker.z - tz) / d * 16; }
-  } else { taker.x = tx; taker.z = tz; taker.fx = q.x; taker.fz = q.z; }
+  // v28: rimesse, angoli, rimesse dal fondo e punizioni con dissolvenza rapida: i giocatori si fermano,
+  // lo schermo va al nero, tutti vengono messi al loro posto e la scena torna gia' pronta
+  const fade = type !== 'kickoff' && type !== 'penalty';
+  if (!fade) { taker.x = tx; taker.z = tz; taker.fx = q.x; taker.fz = q.z; }
   taker.vx = taker.vz = 0; taker.state = 'run';
   g.mode = 'restart'; g.modeT = 0;
-  g.restart = { type, team, taker: taker.id, approach: walk, tx, tz, fx: q.x, fz: q.z, readyT: walk ? 1e9 : 0 };
+  g.restart = { type, team, taker: taker.id, fade, placed: !fade, tx, tz, fx: q.x, fz: q.z, readyT: fade ? FADE.ready : 0 };
   for (const p of g.players) p.rt = null;
   if (type === 'throw') throwLayout(g, team, taker);
   if (type === 'corner') cornerLayout(g, team, taker);
-  // gli avversari troppo vicini si allontanano camminando (non vengono spostati di colpo)
-  for (const p of active(g)) if (p.team !== team && !p.rt) {
-    const d = dist2(p, b);
-    if (d < 9.2) { const n = norm(p.x - x || 0.1, p.z - z || 0.1); p.rt = { x: clamp(x + n.x * 9.5, -HW + 0.8, HW - 0.8), z: clamp(z + n.z * 9.5, -HL + 0.8, HL - 0.8) }; }
+  if (fade) for (const p of active(g)) if (!p.rt && p.id !== taker.id && p.role !== 'GK') { const t = tacticalPos(g, p); p.rt = { x: t.x, z: t.z }; }
+  // gli avversari troppo vicini vanno a distanza regolamentare
+  const minD = type === 'throw' ? 2.2 : 9.3; // regolamento: 2 m nella rimessa laterale, 9,15 m negli altri casi
+  for (const p of active(g)) if (p.team !== team && p.role !== 'GK') {
+    const px = p.rt ? p.rt.x : p.x, pz = p.rt ? p.rt.z : p.z, d = Math.hypot(px - x, pz - z);
+    if (d < minD) { const n = norm(px - x || 0.1, pz - z || 0.1); p.rt = { x: clamp(x + n.x * (minD + 0.2), -HW + 0.8, HW - 0.8), z: clamp(z + n.z * (minD + 0.2), -HL + 0.8, HL - 0.8) }; }
   }
   if (team === 0) g.controlled = taker.id;
 }
@@ -617,6 +618,7 @@ export function step(g, input, dtReal) {
   const dt = dtReal * g.cfg.gameSpeed;
   g.events = [];
   g.modeT += dt;
+  if (g.mode === 'restart' && g.restart.fade && !g.restart.placed && g.modeT >= FADE.black) placeRestart(g);
   g.time = (g.time || 0) + dt;
   const inp = { dx: input.dx || 0, dz: input.dz || 0, fire: !!input.fire };
   g.inp = inp;
@@ -776,18 +778,23 @@ function humanControl(g, inp, dt) {
 }
 
 // v27: il battitore raggiunge il pallone; finche' non e' arrivato la rimessa non si puo' battere
+// tempi della dissolvenza (secondi dall'uscita del pallone): fermi, nero, scena pronta
+export const FADE = { start: 0.4, black: 0.62, end: 0.85, ready: 0.85 };
+// finche' la scena non e' pronta nessuno batte; prima della dissolvenza i giocatori rallentano e si fermano
 function approachTaker(g, p, dt) {
   const r = g.restart;
-  if (!r || !r.approach || r.taker !== p.id) return false;
-  const dx = r.tx - p.x, dz = r.tz - p.z, d = Math.hypot(dx, dz);
-  if (d < 0.35) {
-    p.x = r.tx; p.z = r.tz; p.fx = r.fx; p.fz = r.fz; p.dvx = p.dvz = 0; p.vx = p.vz = 0;
-    r.approach = false; r.readyT = g.modeT;
-    return false;
-  }
-  const sp = Math.min(speedOf(g, p), d * 6);
-  p.dvx = dx / d * sp; p.dvz = dz / d * sp; p.fx = dx / d; p.fz = dz / d;
+  if (!r || !r.fade || g.modeT >= r.readyT) return false;
+  p.dvx *= 0.85; p.dvz *= 0.85;
   return true;
+}
+function placeRestart(g) {
+  const r = g.restart, b = g.ball;
+  for (const p of active(g)) {
+    if (p.id === r.taker) { p.x = r.tx; p.z = r.tz; p.fx = r.fx; p.fz = r.fz; }
+    else if (p.rt) { p.x = p.rt.x; p.z = p.rt.z; const f = norm(b.x - p.x, b.z - p.z); p.fx = f.x; p.fz = f.z; }
+    p.vx = p.vz = p.dvx = p.dvz = 0; if (p.state !== 'down') p.state = 'run';
+  }
+  r.placed = true;
 }
 const sinceReady = g => g.restart ? g.modeT - g.restart.readyT : 0;
 
@@ -843,10 +850,10 @@ function aiPlayer(g, p, dt) {
       if (approachTaker(g, p, dt)) return;
       p.dvx = p.dvz = 0;
       p.x = g.restart.tx; p.z = g.restart.tz;
-      const wait = { penalty: 1.4, throw: 0.7, corner: 1.0 }[g.restart.type] || 0.8; // v27: in SWOS si batte quasi subito
+      const wait = { penalty: 1.4, throw: 0.6, corner: 0.8 }[g.restart.type] || 0.6; // dopo la dissolvenza
       let ready = true;
       if (g.restart.type === 'throw' || g.restart.type === 'corner') // aspetta che i compagni siano in posizione (max 3 s)
-        ready = sinceReady(g) > 1.2 || active(g).every(q => !q.rt || q.team !== p.team || Math.hypot(q.x - q.rt.x, q.z - q.rt.z) < 4);
+        ready = sinceReady(g) > 2.5 || active(g).every(q => !q.rt || q.team !== p.team || Math.hypot(q.x - q.rt.x, q.z - q.rt.z) < 4);
       if (sinceReady(g) > wait && ready) aiRestartKick(g, p);
       return;
     }

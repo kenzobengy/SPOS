@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v28
+- Rimesse laterali, angoli, rimesse dal fondo e punizioni con dissolvenza rapida: i giocatori si fermano, schermo nero per un attimo, la scena torna con tutti già al loro posto
+- Il computer batte solo con i compagni in posizione; avversari a distanza regolamentare (2 m nella rimessa laterale, 9,15 m negli altri casi)
+
 ## v27
 - Ritmo come SWOS: omini a 8,2 m/s, scatti e curve più rapidi, calci piazzati e pause più brevi
 - Rimesse, angoli, rimesse dal fondo e punizioni: il battitore va di corsa al pallone, gli avversari troppo vicini si allontanano camminando (niente più giocatori che compaiono dal nulla)
