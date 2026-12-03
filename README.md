@@ -6,6 +6,16 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v29
+- Barriera che resta al suo posto nelle punizioni; rigori e calcio d'inizio dopo il gol anche loro con la dissolvenza
+- Dissolvenza un po' più lunga (circa 1,3 s)
+- Calcio d'inizio: avversari appena fuori dal cerchio, come in SWOS
+- Rimessa dal fondo dall'angolo dell'area piccola; il portiere con la palla in mano rinvia da dove si trova
+- Portiere più forte e legato al livello della squadra (tuffi mirati sul pallone, portata maggiore)
+- Scivolata col busto sollevato, gamba tesa verso il pallone e sbuffi d'erba
+- Omini "chunky": arti e busto più robusti, testa più grande, colori pieni, contorno scuro, ombra più marcata
+- Nuova opzione Filtro pixel: spento, leggero, Amiga
+
 ## v28
 - Rimesse laterali, angoli, rimesse dal fondo e punizioni con dissolvenza rapida: i giocatori si fermano, schermo nero per un attimo, la scena torna con tutti già al loro posto
 - Il computer batte solo con i compagni in posizione; avversari a distanza regolamentare (2 m nella rimessa laterale, 9,15 m negli altri casi)
