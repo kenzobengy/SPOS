@@ -303,7 +303,7 @@ refMesh.root.visible = refMesh.blob.visible = false;
 let meshes = [];
 function buildPlayers() {
   for (const m of meshes) { scene.remove(m.root); scene.remove(m.blob); }
-  meshes = game.players.map(makePlayerMesh);
+  meshes = game.players.map(p => makePlayerMesh(p)); // attenzione: map passa anche l'indice, che finiva al posto dei colori
 }
 
 // ---------- telecamera dall'alto ----------
