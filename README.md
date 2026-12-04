@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v59
+- Vista da dietro (inquadrature TV) solo sui calci piazzati di chi gioca: punizioni, rimesse dal fondo, rimesse del portiere con la palla in mano. Quelli del computer restano in vista laterale, tranne i rigori del computer, che si vedono da dietro per guidare bene il portiere.
+- Tolta l'attesa in più del computer aggiunta nella v58.
+
 ## v58
 - Con le inquadrature TV, la vista da dietro si vede anche sui calci piazzati del computer (punizioni, rimesse dal fondo, rigori, portiere con la palla in mano): il computer aspetta circa un secondo in più prima di battere.
 

@@ -783,6 +783,7 @@ function updateCamera(dt, snap, ballIn) {
 
 // v51: telecamera TV (PES/FIFA): sta sulla linea laterale (lato x positivo), alta, segue la palla in lunghezza
 const tvc = { z: 0, x: 0, off: 0, init: false };
+// v59: solo sui calci piazzati di chi gioca (quelli del computer restano in vista laterale), tranne i rigori del computer
 // v54: punizioni vicino all'area e rigori: telecamera dietro chi batte (FIFA/PES); resta per tutto il tiro
 // (anche durante l'effetto) e torna laterale quando la palla la tocca un altro, esce, entra o dopo 2,5 s
 const spc = { on: false, gz: 0, taker: -1, t: 0 };
@@ -791,11 +792,11 @@ function setPieceCam(g) {
     const r = g.restart, gz = g.teams[r.team].attack * HL;
     // v55: punizioni dalla meta' campo avversaria in poi (in SWOS da li' si puo' tirare in porta)
     const near = r.type === 'penalty' || r.type === 'goalkick' || (r.type === 'freekick' && g.ball.z * g.teams[r.team].attack > 0);
-    if (near) { spc.on = true; spc.gz = gz; spc.taker = r.taker; spc.t = 0; spc.pen = r.type === 'penalty'; spc.gk = r.type === 'goalkick'; spc.endT = null; return true; }
+    if (near && (r.team === 0 || r.type === 'penalty')) { spc.on = true; spc.gz = gz; spc.taker = r.taker; spc.t = 0; spc.pen = r.type === 'penalty'; spc.gk = r.type === 'goalkick'; spc.endT = null; return true; }
     spc.on = false; return false;
   }
   // v57: rimessa del portiere con la palla in mano: vista da dietro anche qui (FIFA/PES)
-  if (g.gkHold && g.mode === 'play') { const k = g.players[g.gkHold.id]; spc.on = true; spc.gz = g.teams[k.team].attack * HL; spc.taker = k.id; spc.t = 0; spc.pen = false; spc.gk = true; spc.hold = true; spc.endT = null; return true; }
+  if (g.gkHold && g.mode === 'play' && g.players[g.gkHold.id].team === 0) { const k = g.players[g.gkHold.id]; spc.on = true; spc.gz = g.teams[k.team].attack * HL; spc.taker = k.id; spc.t = 0; spc.pen = false; spc.gk = true; spc.hold = true; spc.endT = null; return true; }
   spc.hold = false;
   if (!spc.on) return false;
   if (g.mode !== 'play' && !(spc.pen && g.mode === 'goal' && spc.t < 4)) { spc.on = false; return false; }
@@ -1936,7 +1937,6 @@ function frame(now) {
   else if (!document.body.classList.contains('portrait')) {
     acc += dt;
     while (acc >= STEP && !menuName) {
-      game.cfg.behindCam = tvMode(); // v58: il computer aspetta un attimo sulle punizioni/rimesse/rigori per farti vedere la vista da dietro
       S.step(game, input, STEP);
       recStep(input);
       handleEvents();
