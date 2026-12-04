@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v56';
+export const VERSION = 'v57';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -479,7 +479,8 @@ function checkOffside(g, p) {
 
 // ---------- calci d'inizio e palle inattive ----------
 function setKickoff(g, team) {
-  g.ref = null;
+  g.ref = null; g.hero = null;
+  for (const p of g.players) p.mood = null;
   const pos = {};
   for (const p of g.players) {
     p.wall = false;
@@ -918,6 +919,39 @@ function computeAerial(g) {
 }
 
 // ---------- ciclo principale ----------
+// ---------- v57: esultanza dopo il gol e a fine partita ----------
+export const CELEB_T = 6.0, FT_CELEB = 4.5;
+// winner = squadra che festeggia (-1 = pareggio), hero = chi ha segnato (corre verso la bandierina)
+function setMoods(g, winner, hero) {
+  g.ftMood = g.mode === 'fulltime';
+  g.hero = hero ? hero.id : null;
+  const losers = active(g).filter(p => p.team !== winner && winner >= 0);
+  const kneel = new Set(losers.filter(p => p.role !== 'GK').sort(() => rnd() - 0.5).slice(0, 2).map(p => p.id));
+  for (const p of g.players) {
+    if (p.off) { p.mood = null; continue; }
+    if (winner < 0) p.mood = null;
+    else if (p.team === winner) p.mood = 'cheer';
+    else p.mood = (kneel.has(p.id) || (p.role === 'GK' && rnd() < 0.5)) ? 'kneel' : 'sad';
+    p.moodT = rnd() * 0.6;
+  }
+  if (hero) { const end = Math.sign(g.ball.z) || 1; g.heroTo = { x: (Math.sign(hero.x) || 1) * (HW - 3), z: end * (HL - 3) }; }
+}
+function moodMove(g, p, dt, heroPos) {
+  p.state = p.state === 'down' ? 'down' : 'run';
+  let tx = p.x, tz = p.z, sp = 0;
+  if (p.mood === 'cheer') {
+    if (p.id === g.hero && g.heroTo) { tx = g.heroTo.x; tz = g.heroTo.z; sp = 0.95; }
+    else if (heroPos && p.role !== 'GK') { const a = p.id * 2.4; tx = heroPos.x + Math.cos(a) * 1.6; tz = heroPos.z + Math.sin(a) * 1.6; sp = 0.9; }
+  } else if (p.mood === 'sad') { const t = tacticalPos(g, p); tx = t.x; tz = t.z; sp = 0.25; }
+  const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+  if (sp && d > 0.6) goTo(g, p, tx, tz, sp); else { p.dvx = p.dvz = 0; }
+}
+function celebrate(g, p, dt) {
+  if (p.off) return;
+  const hero = g.hero != null ? g.players[g.hero] : null;
+  moodMove(g, p, dt, hero && hero.mood === 'cheer' ? { x: hero.x, z: hero.z } : null);
+}
+
 // ---------- v51: panchina e sostituzioni come in SWOS (5 in panchina, 3 cambi) ----------
 function makeBench(g) {
   g.bench = [0, 1].map(t => BENCH_NAMES[t].map((name, i) => {
@@ -1003,7 +1037,12 @@ export function step(g, input, dtReal) {
   if (g.cfg.pkGuide && inp.dx && ((g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && g.restart.team === 1) ||
       (g.mode === 'play' && ((g.kick && g.kick.penalty && g.kick.team === 1 && !g.kick.touched) || g.penLive)))) g.pkSide = Math.sign(inp.dx);
 
-  if (g.mode === 'fulltime') { if (g.modeT < WALK_OFF + 2) walkTeams(g, dt, p => TUNNEL); g.prevFire = inp.fire; return; }
+  if (g.mode === 'fulltime') {
+    // v57: a fine partita prima si festeggia (o si piange), poi si esce
+    if (g.modeT < FT_CELEB) { if (!g.ftMood) setMoods(g, g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1), null); for (const p of g.players) if (!p.off) moodMove(g, p, dt, null); }
+    else { for (const p of g.players) p.mood = null; if (g.modeT < FT_CELEB + WALK_OFF + 2) walkTeams(g, dt, p => TUNNEL); }
+    g.prevFire = inp.fire; return;
+  }
   if (g.mode === 'halftime') {
     // v51: come in SWOS: al fischio le squadre escono verso il tunnel, poi rientrano a campi invertiti
     if (g.modeT < WALK_OFF) walkTeams(g, dt, p => TUNNEL);
@@ -1025,7 +1064,7 @@ export function step(g, input, dtReal) {
     }
     g.prevFire = inp.fire; return;
   }
-  if (g.mode === 'goal' && g.modeT > 2.3) setKickoff(g, g.restart.team);
+  if (g.mode === 'goal' && g.modeT > CELEB_T) setKickoff(g, g.restart.team);
   if (g.mode === 'foul' && g.modeT > 0.8) {
     if (g.pending.card) startReferee(g); else doPending(g);
   }
@@ -1060,6 +1099,7 @@ export function step(g, input, dtReal) {
   humanControl(g, inp, dt);
   for (const p of g.players) {
     if (p.off) continue;
+    if (g.mode === 'goal') { celebrate(g, p, dt); continue; }   // v57: esultanza e tristezza dopo il gol
     if (p.team === 0 && p.id === g.controlled) continue;
     if (p.role === 'GK') aiKeeper(g, p, dt); else aiPlayer(g, p, dt);
   }
@@ -2170,6 +2210,9 @@ function checkBallOut(g) {
       g.restart = { type: 'kickoff', team: 1 - scorer, taker: -1 };
       g.hold.on = false;
       g.events.push({ type: 'goal', team: scorer, by: g.lastTouch.id });
+      { const lt = g.players[g.lastTouch.id], lk = g.lastKickBy && g.players[g.lastKickBy.id];
+        const hero = lt && lt.team === scorer ? lt : (lk && lk.team === scorer ? lk : active(g).filter(q => q.team === scorer && q.role !== 'GK').sort((a2, b2) => dist2(a2, b) - dist2(b2, b))[0]);
+        setMoods(g, scorer, hero); }
       return;
     }
     const defending = g.teams[0].attack === -end ? 0 : 1;

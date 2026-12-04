@@ -137,26 +137,71 @@ const flat = (w, h, color, x, z, y = 0.01) => {
   m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); scene.add(m); return m;
 };
 
-// prato a scacchi come in SWOS (quadri 6.8 x 5.25 m), fino ai cartelloni
+// v57: prato con i 5 disegni del taglio dell'erba di SWOS (ricavati dai campi dei dischi Amiga e ridisegnati)
+// e i colori di ogni tipo di campo (palette originali: 3 verdi per campo); il disegno cambia a ogni partita
 const GRASS_M = 3; // metri di prato oltre le linee
-let grassMesh = null;
-{
-  const pxm = 4, cw = (W + 2 * GRASS_M) * pxm, ch = (L + 2 * GRASS_M) * pxm;
-  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
-  const cx = cv.getContext('2d');
-  for (let i = -1; i < 11; i++) for (let j = -1; j < 21; j++) {
-    cx.fillStyle = (i + j) % 2 ? '#5aa33c' : '#4f9636';
-    cx.fillRect((GRASS_M + i * 6.8) * pxm, (GRASS_M + j * 5.25) * pxm, 6.8 * pxm + 1, 5.25 * pxm + 1);
+let grassMesh = null, outerGrass = null;
+const SW_GRASS = { // [colore 0, colore 7, colore 9] in 12 bit come sull'Amiga
+  GHIACCIATO: [0x996, 0x896, 0x796], FANGOSO: [0x750, 0x650, 0x550], BAGNATO: [0x390, 0x790, 0x390], MORBIDO: [0x370, 0x770, 0x370],
+  NORMALE: [0x790, 0x690, 0x990], SECCO: [0x990, 0x890, 0x790], DURO: [0x970, 0x870, 0x770] };
+const c12 = v => [((v >> 8) & 15) * 17, ((v >> 4) & 15) * 17, (v & 15) * 17];
+// disegni (in pixel del campo di SWOS, 509 x 640 tra le linee): strisce verticali, orizzontali, rombi, scacchi, diagonali
+const SW_DESIGNS = [
+  (X, Y) => (Math.floor(X / 32) & 1) === 0,
+  (X, Y) => (Math.floor((Y + 12) / 32) & 1) === 1,
+  (X, Y) => ((Math.floor((X + Y + 32) / 64) + Math.floor((X - Y + 8 + 10000) / 64)) & 1) === 0,
+  (X, Y) => ((Math.floor((X + 12) / 32) + Math.floor((Y + 12) / 32)) & 1) === 0,
+  (X, Y) => (Math.floor((X + Y + 16) / 48) & 1) === 0,
+];
+let pitchDesign = 0;
+function makeGrassTexture(type, design) {
+  const pal = (SW_GRASS[type] || SW_GRASS.NORMALE).map(c12), [c0, c7, c9] = pal;
+  // mescola come il "puntinato" dell'Amiga (57% colore principale, 18% l'altro, 25% il terzo) ma liscio, in alta qualita'
+  const mix = (a, b) => [0, 1, 2].map(k => Math.round(a[k] * 0.57 + b[k] * 0.18 + c7[k] * 0.25));
+  const dark = mix(c9, c0), light = mix(c0, c9);
+  const k = 4, ex = GRASS_M / (W / 509), ey = GRASS_M / (L / 640);      // pixel di SWOS oltre le linee
+  const pw = Math.round((509 + 2 * ex) * k), ph = Math.round((640 + 2 * ey) * k);
+  const cv = document.createElement('canvas'); cv.width = pw; cv.height = ph;
+  const c = cv.getContext('2d'), f = SW_DESIGNS[design] || SW_DESIGNS[0];
+  const img = c.createImageData(pw, ph), d = img.data;
+  let seed = 12345 + design * 77; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let y = 0; y < ph; y++) {
+    const Y = y / k - ey;
+    for (let x = 0; x < pw; x++) {
+      const X = x / k - ex, col = f(X, Y) ? dark : light, n = (rnd() - 0.5) * 14, o = (y * pw + x) * 4;
+      d[o] = col[0] + n; d[o + 1] = col[1] + n; d[o + 2] = col[2] + n * 0.5; d[o + 3] = 255;
+    }
   }
-  const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(W + 2 * GRASS_M, L + 2 * GRASS_M), new THREE.MeshLambertMaterial({ map: tex }));
+  c.putImageData(img, 0, 0);
+  // v57: brina sul ghiacciato (chiazze bianche, piu' fitte ai bordi), pozzanghere scure su bagnato e fangoso
+  if (type === 'GHIACCIATO' || type === 'BAGNATO' || type === 'FANGOSO') {
+    const frost = type === 'GHIACCIATO', N = frost ? 260 : type === 'FANGOSO' ? 90 : 45;
+    for (let i = 0; i < N; i++) {
+      let x = rnd() * pw, y = rnd() * ph;
+      if (frost && rnd() < 0.6) { if (rnd() < 0.5) x = rnd() < 0.5 ? rnd() * pw * 0.12 : pw - rnd() * pw * 0.12; else y = rnd() < 0.5 ? rnd() * ph * 0.1 : ph - rnd() * ph * 0.1; }
+      const r = (frost ? 20 + rnd() * 70 : 25 + rnd() * 90) * k / 4;
+      const gr = c.createRadialGradient(x, y, 0, x, y, r);
+      if (frost) { gr.addColorStop(0, 'rgba(240,248,255,.35)'); gr.addColorStop(1, 'rgba(240,248,255,0)'); }
+      else { gr.addColorStop(0, type === 'FANGOSO' ? 'rgba(70,50,20,.35)' : 'rgba(20,50,40,.3)'); gr.addColorStop(0.7, 'rgba(120,150,170,.08)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); }
+      c.fillStyle = gr; c.beginPath(); c.ellipse(x, y, r, r * (0.5 + rnd() * 0.5), rnd() * 3, 0, Math.PI * 2); c.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  return { tex, base: (c0[0] << 16) | (c0[1] << 8) | c0[2] };
+}
+{
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(W + 2 * GRASS_M, L + 2 * GRASS_M), new THREE.MeshLambertMaterial({ color: 0xffffff }));
   m.rotation.x = -Math.PI / 2; m.position.y = 0.005; scene.add(m);
   grassMesh = m; m.receiveShadow = true;
 }
-// v51: colore del prato secondo il campo di SWOS
+// v57: prato del campo scelto, con un disegno a caso a ogni partita
 function applyPitchLook() {
-  const T = { GHIACCIATO: 0xcfe6ff, FANGOSO: 0xa89464, BAGNATO: 0x8cbf9c, MORBIDO: 0xe2f5d6, NORMALE: 0xffffff, SECCO: 0xeadc98, DURO: 0xd9cf8a };
-  if (grassMesh && game) grassMesh.material.color.setHex(T[game.cfg.pitchType] || 0xffffff);
+  if (!grassMesh || !game) return;
+  pitchDesign = Math.floor(Math.random() * SW_DESIGNS.length);
+  const g = makeGrassTexture(game.cfg.pitchType, pitchDesign);
+  if (grassMesh.material.map) grassMesh.material.map.dispose();
+  grassMesh.material.map = g.tex; grassMesh.material.color.setHex(0xffffff); grassMesh.material.needsUpdate = true;
+  if (outerGrass) outerGrass.material.color.setHex(g.base);
 }
 // linee
 const lineMat = new THREE.MeshBasicMaterial({ color: 0xf4f4f4 });
@@ -308,7 +353,7 @@ stand(L + 10, -Math.PI / 2, HW + 18 + SD / 2, 0, 37);
 stand(L + 10, Math.PI / 2, -HW - 18 - SD / 2, 0, 41);
 { // prato oltre le linee laterali (lo spazio in piu' a fianco del radar)
   const m = new THREE.Mesh(new THREE.PlaneGeometry(W + 36, L + 10), new THREE.MeshLambertMaterial({ color: 0x4a8f33 }));
-  m.rotation.x = -Math.PI / 2; m.position.y = 0.002; m.receiveShadow = true; scene.add(m);
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.002; m.receiveShadow = true; scene.add(m); outerGrass = m;
 }
 
 // ---------- giocatori: omini "alla Sensible" ----------
@@ -489,7 +534,7 @@ function pose(m, o) {
   const J = POSE_J(m);
   const prev = m.pp ? m.pp : null;
   poseTarget(m, o);
-  const special = o.state !== 'run' || (m.lastState && m.lastState !== 'run') || o.holding || o.throwin || o.raised;
+  const special = o.state !== 'run' || (m.lastState && m.lastState !== 'run') || o.holding || o.throwin || o.raised || o.mood;
   if (prev && special) {
     const rate = o.state === 'dive' || o.state === 'slide' ? 22 : 13, k = 1 - Math.exp(-rate * poseDt);
     J.forEach((r, i) => { r.x = prev[i][0] + (r.x - prev[i][0]) * k; r.y = prev[i][1] + (r.y - prev[i][1]) * k; r.z = prev[i][2] + (r.z - prev[i][2]) * k; });
@@ -543,6 +588,18 @@ function poseTarget(m, o) {
       m.body.rotation.x = -2.2; m.body.position.y = 1.0;
       m.hips[0].rotation.x = -2.1; m.hips[1].rotation.x = -0.7; m.knees[0].rotation.x = 0.1; m.knees[1].rotation.x = 1.0;
       m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = 0.8; break;
+  }
+  // v57: esultanza (braccia al cielo e saltelli), tristezza (testa giu'), in ginocchio
+  if (o.mood === 'cheer') {
+    const t = (game ? game.time || 0 : 0) * 7 + (o.ph || 0);
+    m.shoulders[0].rotation.set(-2.9, 0, 0.35); m.shoulders[1].rotation.set(-2.9, 0, -0.35); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.2;
+    if ((o.speed || 0) < 1) { m.body.position.y = Math.abs(Math.sin(t)) * 0.28; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.3 + Math.abs(Math.cos(t)) * 0.3; }
+  } else if (o.mood === 'sad') {
+    m.body.rotation.x = 0.38; m.shoulders[0].rotation.set(0.15, 0, 0.05); m.shoulders[1].rotation.set(0.15, 0, -0.05); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.1;
+  } else if (o.mood === 'kneel') {
+    m.body.position.y = -0.4; m.body.rotation.x = 0.3;
+    m.hips[0].rotation.x = m.hips[1].rotation.x = -0.15; m.knees[0].rotation.x = m.knees[1].rotation.x = 1.55;
+    m.shoulders[0].rotation.set(-1.5, 0, 0.35); m.shoulders[1].rotation.set(-1.5, 0, -0.35); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -1.9; // mani sul viso
   }
   if (o.holding) { m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -1.2; m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.6; }
   if (o.throwin) { // rimessa laterale: palla sopra la testa con due mani, poi lancio in avanti
@@ -640,8 +697,32 @@ function setupWeather() {
   }
   WX.obj.frustumCulled = false; WX.obj.renderOrder = 900; scene.add(WX.obj);
 }
+// v57: dall'alto la pioggia e la neve in 3D non si vedono: si disegnano sopra lo schermo
+const wxCv = (() => { const c = document.createElement('canvas'); c.id = 'wxover'; Object.assign(c.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 5 }); document.body.appendChild(c); return c; })();
+const WXS = [];
+function drawWeatherOverlay(dt) {
+  const on = WX.kind && camera === orthoCam && !replay, c = wxCv.getContext('2d');
+  const w = wxCv.width = Math.round(window.innerWidth / 2), h = wxCv.height = Math.round(window.innerHeight / 2);
+  wxCv.style.width = window.innerWidth + 'px'; wxCv.style.height = window.innerHeight + 'px';
+  c.clearRect(0, 0, w, h);
+  if (!on) return;
+  const snow = WX.kind === 'snow', n = snow ? 220 : WX.kind === 'heavy' ? 340 : 170;
+  while (WXS.length < n) WXS.push({ x: Math.random() * w, y: Math.random() * h, s: 0.5 + Math.random(), p: Math.random() * 6 });
+  WXS.length = n;
+  if (snow) c.fillStyle = 'rgba(255,255,255,.9)'; else { c.strokeStyle = WX.kind === 'heavy' ? 'rgba(210,225,240,.55)' : 'rgba(210,225,240,.42)'; c.lineWidth = 1; c.beginPath(); }
+  for (const f of WXS) {
+    if (snow) { f.y += dt * 28 * f.s; f.x += dt * (10 + Math.sin(f.p + f.y / 30) * 14); }
+    else { f.y += dt * 520 * f.s; f.x -= dt * 120 * f.s; }
+    if (f.y > h) { f.y -= h; f.x = Math.random() * w; } if (f.x < 0) f.x += w; if (f.x > w) f.x -= w;
+    if (snow) { c.beginPath(); c.arc(f.x, f.y, 0.8 + f.s * 1.2, 0, Math.PI * 2); c.fill(); }
+    else { c.moveTo(f.x, f.y); c.lineTo(f.x + 4 * f.s, f.y - 16 * f.s); }
+  }
+  if (!snow) c.stroke();
+}
 function updateWeather(dt, cx, cz) {
+  drawWeatherOverlay(dt);
   if (!WX.obj) return;
+  WX.obj.visible = camera !== orthoCam;
   WX.obj.position.set(cx, 0, cz);
   const P = WX.pos, n = WX.n, tm = performance.now() / 1000;
   if (WX.kind === 'snow') {
@@ -709,10 +790,13 @@ function setPieceCam(g) {
   if (g.mode === 'restart' && g.restart && g.restart.placed !== false) {
     const r = g.restart, gz = g.teams[r.team].attack * HL;
     // v55: punizioni dalla meta' campo avversaria in poi (in SWOS da li' si puo' tirare in porta)
-    const near = r.type === 'penalty' || (r.type === 'freekick' && g.ball.z * g.teams[r.team].attack > 0);
-    if (near) { spc.on = true; spc.gz = gz; spc.taker = r.taker; spc.t = 0; spc.pen = r.type === 'penalty'; spc.endT = null; return true; }
+    const near = r.type === 'penalty' || r.type === 'goalkick' || (r.type === 'freekick' && g.ball.z * g.teams[r.team].attack > 0);
+    if (near) { spc.on = true; spc.gz = gz; spc.taker = r.taker; spc.t = 0; spc.pen = r.type === 'penalty'; spc.gk = r.type === 'goalkick'; spc.endT = null; return true; }
     spc.on = false; return false;
   }
+  // v57: rimessa del portiere con la palla in mano: vista da dietro anche qui (FIFA/PES)
+  if (g.gkHold && g.mode === 'play') { const k = g.players[g.gkHold.id]; spc.on = true; spc.gz = g.teams[k.team].attack * HL; spc.taker = k.id; spc.t = 0; spc.pen = false; spc.gk = true; spc.hold = true; spc.endT = null; return true; }
+  spc.hold = false;
   if (!spc.on) return false;
   if (g.mode !== 'play' && !(spc.pen && g.mode === 'goal' && spc.t < 4)) { spc.on = false; return false; }
   const other = g.lastTouch && g.lastTouch.id !== spc.taker;
@@ -729,12 +813,13 @@ function updateTvCamera(dt, snap, b) {
     const w0 = renderer.domElement.clientWidth || 1, h0 = renderer.domElement.clientHeight || 1;
     tvCam.aspect = w0 / h0; tvCam.fov = 40; tvCam.updateProjectionMatrix();
     // v56: sulla linea palla-porta, dietro la palla; piu' la punizione e' lontana, piu' la telecamera sale e arretra
-    if (game.mode === 'restart' || !spc.cp) {
-      const bx = b.x, bz = b.z, gx = 0, gz = spc.gz;
+    if (game.mode === 'restart' || !spc.cp || spc.hold) {
+      const bx = b.x, bz = b.z, gx = spc.gk ? bx * 0.5 : 0, gz = spc.gz;
       const d = Math.hypot(gx - bx, gz - bz) || 1, ux = (gx - bx) / d, uz = (gz - bz) / d;
-      const back = 9 + d * 0.16, up = 3.6 + d * 0.11;
+      // portiere: dietro di lui, non troppo lontano (dietro c'e' la porta e la tribuna), sguardo verso il centrocampo
+      const back = spc.gk ? 10 : 9 + d * 0.16, up = spc.gk ? 6.5 : 4.2 + d * 0.13, ahead = spc.gk ? 30 : d * 0.45;   // v57: un po' piu' alta
       spc.cp = new THREE.Vector3(bx - ux * back, up, bz - uz * back);
-      spc.lk0 = new THREE.Vector3(bx + ux * d * 0.45, 0.8, bz + uz * d * 0.45);
+      spc.lk0 = new THREE.Vector3(bx + ux * ahead, 0.8, bz + uz * ahead);
     }
     // durante il tiro la telecamera resta ferma e segue la palla con lo sguardo
     const look = game.mode === 'restart' ? spc.lk0 : spc.lk0.clone().lerp(new THREE.Vector3(b.x, Math.max(0.5, b.y), b.z), 0.6);
@@ -748,7 +833,7 @@ function updateTvCamera(dt, snap, b) {
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   const far = settings.camera === 'tvfar';
   // v52: piu' stretta sull'azione, come PES/FIFA; segue la palla anche in larghezza e anticipa dove va il gioco
-  const back = far ? 78 : 50, up = far ? 44 : 26, fov = (far ? 18.7 : 21.5) / (settings.zoom || 1); // v55: TV lontana ~15% piu' vicina // v54: vicina un pelo piu' larga, lontana un po' piu' stretta
+  const back = far ? 78 : 50, up = far ? 50 : 31, fov = (far ? 18.7 : 21.5) / (settings.zoom || 1); // v57: un po' piu' alta: piu' campo, meno fondo // v55: TV lontana ~15% piu' vicina // v54: vicina un pelo piu' larga, lontana un po' piu' stretta
   tvCam.aspect = w / h; tvCam.fov = fov; tvCam.updateProjectionMatrix();
   const k = snap || !tvc.init ? 1 : 1 - Math.exp(-3 * dt); tvc.init = true;
   const lead = 0.55;
@@ -759,12 +844,13 @@ function updateTvCamera(dt, snap, b) {
   const wantOff = (far ? 6 : 4.5) + (radarOverlay && radarH ? 2 : 0);
   tvc.off += (wantOff - tvc.off) * (snap ? 1 : 1 - Math.exp(-2 * dt));
   tvCam.position.set(HW + back, up, tvc.z * 0.94);
+  tvc.off = Math.min(tvc.off, HW - (far ? 12 : 9) - tvc.x); // v57: mai mirare oltre la linea laterale vicina (meno fondo, piu' campo)
   tvCam.lookAt(tvc.x + tvc.off, 0, tvc.z);
   // se la palla scende comunque sotto il bordo alto del radar, la telecamera la riporta su
   if (radarOverlay && radarH) {
     tvCam.updateMatrixWorld(); const pv = new THREE.Vector3(b.x, 0, b.z).project(tvCam);
     const py = (1 - pv.y) / 2 * h;
-    if (py > radarTop - 30) { tvc.off += (py - radarTop + 30) / h * 10; tvCam.lookAt(tvc.x + tvc.off, 0, tvc.z); }
+    if (py > radarTop - 30) { tvc.off = Math.min(tvc.off + (py - radarTop + 30) / h * 10, HW - (far ? 12 : 9) - tvc.x + 3); tvCam.lookAt(tvc.x + tvc.off, 0, tvc.z); }
   }
   const dist = Math.hypot(back + HW - tvc.x, up);
   cam.len = 2 * dist * Math.tan(THREE.MathUtils.degToRad(fov) / 2) * (w / h); cam.viewW = W; cam.x = 0; cam.z = tvc.z;
@@ -1349,7 +1435,7 @@ function drawFrame(g = game) {
     if (g.mode === 'restart' && g.restart.type === 'throw' && g.restart.taker === p.id) { throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
     else if (throwVis && throwVis.id === p.id && performance.now() - throwVis.t < 380) throwin = 0.001;
     const writhe = p.state === 'down' && p.hurt > 0 ? (Math.floor((g.time || 0) * 1000 / 280) % 2) : null; // v36: l'infortunato si contorce
-    const extra = { diveSide: diving ? -dsx * att : -Math.sign(p.vx * att || 1), holding: !diving && !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe };
+    const extra = { diveSide: diving ? -dsx * att : -Math.sign(p.vx * att || 1), holding: !diving && !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe, mood: p.mood, ph: p.id * 1.3 };
     if (settings.sprites === 'swos' && sprites[i]) {
       m.root.visible = false;
       if (show) updateSprite(sprites[i], p.x, p.z, p.fx, p.fz, p.state, p.anim, Math.hypot(p.vx, p.vz), { ...extra, diveSide: Math.sign(p.vx) || 1 });
@@ -1410,7 +1496,7 @@ function drawFrame(g = game) {
 
 function handleEvents() {
   for (const e of game.events) {
-    if (e.type === 'goal') { const p = game.players[e.by]; message(p && p.team !== e.team ? `AUTOGOAL!  ${p.name}` : `GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); pendingGoalReplay = 1.5; }
+    if (e.type === 'goal') { const p = game.players[e.by]; message(p && p.team !== e.team ? `AUTOGOAL!  ${p.name}` : `GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); pendingGoalReplay = 4.2; } // v57: prima l'esultanza, poi il replay
     else if (e.type === 'bicycle') message('ROVESCIATA!', 1.2);
     else if (e.type === 'halftime') { message(`FINE ${e.half}° TEMPO`, 3); whistle('short'); whistle('long', 0.5); if (rec) { recDownload(true); recStart(); } } // v38: un registro per ogni tempo
     else if (e.type === 'secondhalf') { message('2° TEMPO', 2.4); }
@@ -1866,7 +1952,11 @@ function frame(now) {
   outlineMat.visible = !camBehind(); // v56: niente contorno scuro nella vista da dietro (da vicino si vedeva a pezzi)
   drawFrame(view);
   if (replay && replay.cam !== 'swos') { updateReplayCam(view, dt); renderer.render(scene, pcam); }
-  else { updateCamera(dt, fadeLevel() > 0.95, replay ? view.ball : S.shownBall(game)); renderer.render(scene, camera); } // a schermo nero la telecamera salta sul pallone
+  else {
+    let tgt = replay ? view.ball : S.shownBall(game);
+    if (!replay && game.mode === 'goal' && game.hero != null && game.modeT > 0.8) { const h = game.players[game.hero]; tgt = { x: h.x, y: 0, z: h.z, vx: 0, vz: 0 }; } // v57: la telecamera segue chi esulta
+    updateCamera(dt, fadeLevel() > 0.95, tgt); renderer.render(scene, camera);
+  } // a schermo nero la telecamera salta sul pallone
   hud(); updateLabel(); drawRadar();
   $('fade').style.opacity = replay ? 0 : fadeLevel().toFixed(3);
   drawBlur();
