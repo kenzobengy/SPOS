@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v32
+- Sul cellulare la visuale parte un 20% più vicina (omini più grandi).
+- Il cursore Zoom ora funziona anche sui telefoni (prima il limite di larghezza del campo lo annullava).
+
 ## v31
 - Opzioni → Collaudo → **Omini**: 3D SPOS oppure sprite pixel art in stile SWOS (grafica originale SPOS, stesse proporzioni e animazioni: 8 direzioni, corsa a 4 passi, scivolata, tuffo, colpo di testa, rimessa). Serve a confrontare il gioco con l'originale.
 - Pulsante **tutto schermo** in alto a destra (entra/esci); sul cellulare prova anche a bloccare lo schermo in orizzontale.

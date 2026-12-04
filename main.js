@@ -480,7 +480,9 @@ function updateCamera(dt, snap, ballIn) {
   const b = ballIn || game.ball;
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   // su schermi molto larghi (telefoni) la vista non supera la larghezza del campo + 2.5 m per lato
-  const viewH = Math.min(VIEW_H / settings.zoom, (W + 5) * h / w), viewW = viewH * w / h;
+  // v31: lo zoom vale anche sui telefoni (prima il limite di larghezza lo annullava) e sul cellulare si parte un 20% piu' vicini
+  const touchZoom = settings.platform === 'touch' || (settings.platform == null && matchMedia('(pointer: coarse)').matches) ? 1.2 : 1;
+  const viewH = Math.min(VIEW_H, (W + 5) * h / w) / (settings.zoom * touchZoom), viewW = viewH * w / h;
   const len = viewH / Math.cos(SWOS_TILT); // metri di campo visibili in lunghezza
   camera.left = -viewW / 2; camera.right = viewW / 2; camera.top = viewH / 2; camera.bottom = -viewH / 2;
   camera.updateProjectionMatrix();
