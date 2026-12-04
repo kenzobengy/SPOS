@@ -31,6 +31,12 @@
   .bnp { display: flex; width: 100%; justify-content: space-between; gap: 8px; margin: 2px 0; padding: 4px 8px; font-size: calc(13px * var(--ui, 1)); }
   .bnp.pick { background: #ffe94a; color: #000; }
   .bnp.used { opacity: .35; }
+  /* v70: finestrella del cambio (pixel) */
+  #cutbox { position: fixed; left: 50%; top: 9%; transform: translateX(-50%) scale(.9); z-index: 6; display: none; background: #000; border: 3px solid #ffe94a; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s, transform .25s; }
+  #cutbox.show { display: block; opacity: 1; transform: translateX(-50%) scale(1); }
+  #cutbox canvas { display: block; width: min(528px, 70vw); aspect-ratio: 176 / 110; image-rendering: pixelated; }
+  #cutbox .cutcap { display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px; font: bold calc(14px * var(--ui, 1)) monospace; background: #111; }
+  #cutbox .out { color: #ff4040; } #cutbox .in { color: #40ff70; }
   /* v62: schermata prima della partita e radar nell'angolo nella vista da dietro */
   .prematch { max-width: 680px; }
   .pitchrow button { color: #fff; text-shadow: 1px 1px 0 #000; border: 2px solid rgba(255,255,255,.25); }

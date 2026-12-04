@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v69';
+export const VERSION = 'v70';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -920,7 +920,7 @@ function computeAerial(g) {
 
 // ---------- ciclo principale ----------
 // ---------- v57: esultanza dopo il gol e a fine partita ----------
-export const CELEB_T = 6.0, FT_CELEB = 4.5;
+export const CELEB_T = 6.0, FT_CELEB = 6.0;
 // winner = squadra che festeggia (-1 = pareggio), hero = chi ha segnato (corre verso la bandierina)
 function setMoods(g, winner, hero) {
   g.ftMood = g.mode === 'fulltime';
@@ -974,6 +974,37 @@ export function requestSub(g, team, outId, benchIdx) {
   if (g.mode !== 'play') applySubs(g);
   return true;
 }
+// v70: sequenza del cambio: chi esce raggiunge la linea a meta' campo, cinque con chi entra, poi uno va in panchina e l'altro entra
+export const SUB_LINE = { x: -(HW + 0.25), zIn: 0.62, zOut: -0.62 };
+function updateSubSeq(g, dt, input) {
+  const S = g.subSeq, it = S.list[S.i];
+  if (!it) { g.subSeq = null; for (const p of g.players) p.five = false; return true; }
+  const p = g.players[it.pid], L = it.L;
+  const skip = input.fire && !g.prevFire;
+  S.t += dt;
+  g.subBoard = { t: 0, team: it.team, pairs: [[it.outNum, it.inNum]] };
+  if (S.phase === 'start') {
+    for (const q of g.players) { q.vx = q.vz = 0; q.dvx = q.dvz = 0; if (q.state !== 'down') q.state = 'run'; }
+    p.x = SUB_LINE.x - 0.3; p.z = SUB_LINE.zIn; p.fx = 0; p.fz = -1; p.vx = p.vz = 0;
+    L.stage = 'line'; S.phase = 'walk'; S.t = 0;
+  }
+  if (S.phase === 'walk') {
+    const dx = SUB_LINE.x - L.x, dz = SUB_LINE.zOut - L.z, d = Math.hypot(dx, dz);
+    if (d < 0.15 || S.t > 3.2 || skip) { L.x = SUB_LINE.x; L.z = SUB_LINE.zOut; L.fx = 0; L.fz = 1; S.phase = 'five'; S.t = 0; g.events.push({ type: 'five', team: it.team, outName: it.outName, inName: it.inName }); }
+    else { const v = Math.min(d / dt, 7.5); L.x += dx / d * v * dt; L.z += dz / d * v * dt; L.fx = dx / d; L.fz = dz / d; L.anim += dt * 7.5 * 1.6; }
+    // se arriva da lontano (fuori quadro) lo si porta vicino alla linea
+    if (S.phase === 'walk' && S.t > 0.6 && d > 14) { const k = 12 / d; L.x = SUB_LINE.x - dx * k; L.z = SUB_LINE.zOut - dz * k; }
+  } else if (S.phase === 'five') {
+    L.five = p.five = S.t > 0.15 && S.t < 1.0; L.fx = 0; L.fz = 1; p.fx = 0; p.fz = -1;
+    if (S.t > 1.45 || skip) {
+      L.five = p.five = false; L.stage = null; L.tx = L.bx; L.tz = L.bz;
+      p.x = SUB_LINE.x + 1.6; p.z = SUB_LINE.zIn + 0.6;
+      S.i++; S.phase = 'start'; S.t = 0;
+      if (skip) { for (let j = S.i; j < S.list.length; j++) { const o = S.list[j]; o.L.stage = null; const pp = g.players[o.pid]; pp.x = SUB_LINE.x + 1.6; pp.z = (j - S.i) * 1.2; } S.i = S.list.length; }
+    }
+  }
+  return false;
+}
 function applySubs(g) {
   if (!g.subQueue || !g.subQueue.length) return;
   for (const q of g.subQueue) {
@@ -983,7 +1014,11 @@ function applySubs(g) {
     // v61: chi esce cammina fino alla sua panchina e si siede; chi entra parte dalla panchina
     const bz = BENCH.z[q.team];
     g.leavers = g.leavers || [];
-    g.leavers.push({ k: (g.leaverK = (g.leaverK || 0) + 1), team: q.team, role: p.role, num: old.num, lk: old.lk, x: p.x, z: p.z, fx: 0, fz: 1, anim: 0, tx: BENCH.x - 0.4, tz: bz + (q.benchIdx - 2) * 1.3 });
+    const L = { k: (g.leaverK = (g.leaverK || 0) + 1), team: q.team, role: p.role, num: old.num, lk: old.lk, x: p.x, z: p.z, fx: 0, fz: 1, anim: 0, tx: BENCH.x - 0.4, tz: bz + (q.benchIdx - 2) * 1.3, stage: 'wait', bx: BENCH.x - 0.4, bz: bz + (q.benchIdx - 2) * 1.3 };
+    g.leavers.push(L);
+    // v70: prima di uscire si battono il cinque a bordo campo, davanti al quarto uomo con la lavagnetta
+    g.subSeq = g.subSeq || { list: [], i: 0, phase: 'start', t: 0 };
+    g.subSeq.list.push({ L, pid: p.id, team: q.team, outNum: old.num, outName: old.name, inNum: b.num, inName: b.name });
     p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id;
     p.injured = false; p.hurt = 0; p.yellow = 0; if (p.state === 'down') p.state = 'run';
     b.used = true; b.name = old.name; b.num = old.num; b.sk = old.sk; b.lk = old.lk; b.out = true;
@@ -1040,11 +1075,13 @@ export function step(g, input, dtReal) {
   g.time = (g.time || 0) + dt;
   if (g.subBoard) { g.subBoard.t += dt; if (g.subBoard.t > 4) g.subBoard = null; }
   if (g.leavers && g.leavers.length) for (const L of g.leavers) {   // v61: chi esce cammina verso la panchina
+    if (L.stage) continue;   // v70: aspetta il suo turno per il cinque
     const dx = L.tx - L.x, dz = L.tz - L.z, d = Math.hypot(dx, dz);
     if (d < 0.2) { L.done = true; continue; }
     const v = Math.min(d / dt, 4.2); L.x += dx / d * v * dt; L.z += dz / d * v * dt; L.fx = dx / d; L.fz = dz / d; L.anim += dt * 4.2 * 1.6;
   }
   if (g.leavers) g.leavers = g.leavers.filter(L => !L.done);
+  if (g.subSeq) { const done = updateSubSeq(g, dt, input); g.modeT -= dt; g.time -= dt; if (!done) { g.prevFire = !!input.fire; return; } }
   if (g.mode === 'play') for (const p of g.players) if (p.enterTo) p.enterTo = null;
   const inp = { dx: input.dx || 0, dz: input.dz || 0, fire: !!input.fire };
   g.inp = inp;
@@ -1055,7 +1092,7 @@ export function step(g, input, dtReal) {
   if (g.mode === 'fulltime') {
     // v57: a fine partita prima si festeggia (o si piange), poi si esce
     if (g.modeT < FT_CELEB) { if (!g.ftMood) setMoods(g, g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1), null); for (const p of g.players) if (!p.off) moodMove(g, p, dt, null); }
-    else { for (const p of g.players) p.mood = null; if (g.modeT < FT_CELEB + WALK_OFF + 2) walkTeams(g, dt, p => TUNNEL); }
+    else { for (const p of g.players) if (p.mood === 'kneel') p.mood = 'sad'; if (g.modeT < FT_CELEB + WALK_OFF + 2) walkTeams(g, dt, p => TUNNEL); } // v70: escono continuando a festeggiare o a testa bassa
     g.prevFire = inp.fire; return;
   }
   if (g.mode === 'halftime') {

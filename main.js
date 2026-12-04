@@ -434,6 +434,30 @@ const GEO = {
 };
 const matCache = {};
 const lam = col => matCache[col] || (matCache[col] = new THREE.MeshToonMaterial({ color: col })); // v29: colori pieni
+// ---------- v70: finestrella del cambio: primo piano a pixel dei due che si battono il cinque e del quarto uomo con la lavagnetta ----------
+const cutCam = new THREE.PerspectiveCamera(34, 16 / 10, 0.3, 400);
+const cutRT = new THREE.WebGLRenderTarget(176, 110);
+const cutBox = document.createElement('div'); cutBox.id = 'cutbox';
+cutBox.innerHTML = '<canvas width="176" height="110"></canvas><div class="cutcap"><span class="out"></span><span class="in"></span></div>';
+document.body.appendChild(cutBox);
+const cutCv = cutBox.querySelector('canvas'), cutCtx = cutCv.getContext('2d'), cutImg = cutCtx.createImageData(176, 110), cutBuf = new Uint8Array(176 * 110 * 4);
+let cutKey = '';
+function drawCutscene() {
+  const sq = game && !replay && game.subSeq, it = sq && sq.list[sq.i];
+  const on = !!it && settings.sprites !== 'swos';
+  cutBox.classList.toggle('show', on);
+  if (!on) return;
+  const key = it.outNum + '-' + it.inNum;
+  if (key !== cutKey) { cutKey = key; cutBox.querySelector('.out').textContent = `⬅ ${it.outNum} ${it.outName}`; cutBox.querySelector('.in').textContent = `${it.inNum} ${it.inName} ➡`; }
+  const lx = S.SUB_LINE.x, sc = playerScale * (settings.playerScale || 1);
+  cutCam.position.set(lx + 5.2 * sc, 1.55 * sc, 0.4); cutCam.lookAt(lx - 0.5, 1.15 * sc, 0);
+  renderer.setRenderTarget(cutRT); renderer.render(scene, cutCam); renderer.setRenderTarget(null);
+  renderer.readRenderTargetPixels(cutRT, 0, 0, 176, 110, cutBuf);
+  const d = cutImg.data;
+  for (let y = 0; y < 110; y++) d.set(cutBuf.subarray((109 - y) * 176 * 4, (110 - y) * 176 * 4), y * 176 * 4);
+  cutCtx.putImageData(cutImg, 0, 0);
+}
+
 // ---------- v62: stadio grande (ispirato a San Siro), fari, orario della partita ----------
 let bigStad = null; const lampMats = [], glows = [], bigLamps = [];
 function spiralTexture() {
@@ -808,7 +832,13 @@ function poseTarget(m, o) {
 }
 
 // ---------- pallone ----------
-const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+// v70: pallone classico bianco con le pezze nere (si vede anche sulla neve) e un po' luminoso: al tramonto non diventa arancione
+const ballTex = (() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const c = cv.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 64); c.fillStyle = '#151515';
+  const pent = (x, y, r) => { c.beginPath(); for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; c.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); } c.fill(); };
+  for (const [x, y] of [[16, 14], [48, 14], [80, 14], [112, 14], [0, 40], [32, 40], [64, 40], [96, 40], [128, 40], [16, 62], [48, 62], [80, 62], [112, 62]]) pent(x, y, 7);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), new THREE.MeshLambertMaterial({ map: ballTex, color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.35 }));
 ballMesh.castShadow = true;
 scene.add(ballMesh);
 const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.3, 16), blobMat); ballShadow.rotation.x = -Math.PI / 2; scene.add(ballShadow);
@@ -893,7 +923,8 @@ function drawBench(g) {
     let m = leaverMesh.get(L.k);
     if (!m) { m = makePlayerMesh({ id: 0, look: L.lk, role: L.role, team: L.team, num: L.num }); m.blob.visible = false; leaverMesh.set(L.k, m); }
     m.root.visible = !sw; m.root.position.set(L.x, 0, L.z); m.root.rotation.set(0, Math.atan2(L.fx, L.fz), 0);
-    pose(m, { state: 'run', anim: L.anim, speed: 4.2 });
+    const moving = Math.hypot(L.tx - L.x, L.tz - L.z) > 0.25 && !(g.subSeq && L.stage === 'line' && g.subSeq.phase === 'five');
+    pose(m, { state: 'run', anim: L.anim, speed: moving ? 4.2 : 0, raised: !!L.five });
   }
   for (const [k, m] of leaverMesh) if (!alive.has(k)) { scene.remove(m.root); scene.remove(m.blob); leaverMesh.delete(k); }
   // quarto uomo con la tabella luminosa
@@ -1747,7 +1778,7 @@ function drawFrame(g = game) {
     if (g.mode === 'restart' && g.restart.type === 'throw' && g.restart.taker === p.id) { throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
     else if (throwVis && throwVis.id === p.id && performance.now() - throwVis.t < 380) throwin = 0.001;
     const writhe = p.state === 'down' && p.hurt > 0 ? (Math.floor((g.time || 0) * 1000 / 280) % 2) : null; // v36: l'infortunato si contorce
-    const extra = { diveSide: diving ? -dsx * att : -Math.sign(p.vx * att || 1), holding: !diving && !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe, mood: p.mood, ph: p.id * 1.3 };
+    const extra = { diveSide: diving ? -dsx * att : -Math.sign(p.vx * att || 1), holding: !diving && !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe, mood: p.mood, ph: p.id * 1.3, raised: !!p.five };
     if (settings.sprites === 'swos' && sprites[i]) {
       m.root.visible = false;
       if (show) updateSprite(sprites[i], p.x, p.z, p.fx, p.fz, p.state, p.anim, Math.hypot(p.vx, p.vz), { ...extra, diveSide: Math.sign(p.vx) || 1 });
@@ -1819,6 +1850,7 @@ function handleEvents() {
     else if (e.type === 'dive') A.sDive();
     else if (e.type === 'post' || e.type === 'bar') { A.sPost(); A.crowdOoh(); }
     else if (e.type === 'goal') { A.sNet(); A.crowdGoal(); }
+    else if (e.type === 'five') { setTimeout(() => A.sSave(true), 380); A.crowdCheer(); }
     else if (e.type === 'foul') A.crowdBoo();
     else if (e.type === 'card' && e.card !== 'yellow') A.crowdBoo();
     else if (e.type === 'out' && game.time - lastShotT < 2 && Math.abs(game.ball.z) > S.PITCH.L / 2 - 1 && Math.abs(game.ball.x) < 14) A.crowdOoh();
@@ -2253,7 +2285,7 @@ function fadeLevel() {
 }
 const STEP = 1 / 60;
 let acc = 0, last = performance.now();
-let frameErr = null;
+let frameErr = null, ftFirePrev = true;
 function frame(now) { // v63: un errore non blocca piu' il gioco: si segnala e si va avanti
   try { frameBody(now); } catch (err) {
     console.error(err);
@@ -2282,7 +2314,11 @@ function frameBody(now) {
     }
   }
   // v63: le statistiche finali si aprono appena possibile dopo il fischio (prima un timer poteva saltarle)
-  if (game && game.mode === 'fulltime' && game.modeT > 2.6 && !menuName && !replay && !noteOpen) openStats(true); // v67: se le statistiche finali si chiudono, si riaprono
+  // v70: dopo il fischio si festeggia (o si piange) e si esce dal campo; le statistiche arrivano dopo (fire per vederle subito)
+  if (game && game.mode === 'fulltime' && !menuName && !replay && !noteOpen) {
+    const inF = input.fire; if (inF && !ftFirePrev && game.modeT > 1.2) game.ftSkip = true; ftFirePrev = inF;
+    if (game.modeT > S.FT_CELEB + S.WALK_OFF + 1.5 || game.ftSkip) openStats(true);
+  }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show'); placeMessage(); }
   const view = replay ? replayView() : game;
   { const wb = replay ? view.ball : game.ball; updateWeather((menuName || noteOpen) ? 0 : dt, wb.x, wb.z); }
@@ -2293,11 +2329,16 @@ function frameBody(now) {
   else {
     let tgt = replay ? view.ball : S.shownBall(game);
     if (!replay && game.mode === 'goal' && game.hero != null && game.modeT > 0.8) { const h = game.players[game.hero]; tgt = { x: h.x, y: 0, z: h.z, vx: 0, vz: 0 }; } // v57: la telecamera segue chi esulta
+    if (!replay && game.mode === 'fulltime') { // v70: a fine partita la telecamera segue i giocatori (festa, poi uscita verso il tunnel)
+      let cx = 0, cz = 0, n = 0; for (const p of game.players) if (!p.off && p.role !== 'GK') { cx += p.x; cz += p.z; n++; }
+      if (n) tgt = { x: cx / n, y: 0, z: cz / n, vx: 0, vz: 0 };
+    }
     updateCamera(dt, fadeLevel() > 0.95, tgt); stadiumCull(camera); renderer.render(scene, camera);
   } // a schermo nero la telecamera salta sul pallone
   if (audio && game) { const b = game.ball, ex = Math.max(0, Math.min(1, 1 - (S.PITCH.L / 2 - Math.abs(b.z)) / 32)); A.crowdTick(dt, game.mode === 'play' ? ex * ex : 0.1, !!menuName || !!replay || !started); }
   document.body.classList.toggle('radarcorner', camBehind()); // v62: nella vista da dietro il radar va nell'angolo
   updateFlashes((menuName || noteOpen) ? 0 : dt);
+  drawCutscene();
   hud(); updateLabel(); drawRadar();
   $('fade').style.opacity = replay ? 0 : fadeLevel().toFixed(3);
   drawBlur();

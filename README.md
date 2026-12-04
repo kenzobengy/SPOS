@@ -6,6 +6,11 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v70
+- Cambio: chi esce raggiunge la linea a metà campo, dove lo aspetta chi entra davanti al quarto uomo con la lavagnetta luminosa; si battono il cinque (con applauso), poi uno va in panchina e l'altro entra. Una finestrella a pixel mostra il primo piano con i nomi (rosso esce, verde entra). Fire per saltare. Vale anche per i cambi del computer.
+- Pallone bianco con le pezze nere e un po' luminoso: si vede sulla neve e al tramonto non diventa arancione.
+- Fine partita: chi vince festeggia e chi perde è triste (qualcuno in ginocchio) per circa 6 secondi, poi escono verso il tunnel continuando a festeggiare o a testa bassa; la telecamera li segue. Le statistiche arrivano dopo (fire per vederle subito).
+
 ## v69
 - Pubblico solo con brusii: tolte le urla e le voci sintetiche (gol, "ohh", fischi, cori). Restano il brusio di fondo, il boato del gol fatto di rumore, gli applausi e i battimani. In attesa dei suoni veri.
 
