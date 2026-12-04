@@ -6,6 +6,9 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v71
+- Sera: i flash e i telefoni sugli spalti sono lampi tondi e piccoli (prima quadrati); tolti quelli sugli spalti alle spalle della telecamera TV (nello stadio grande restavano sospesi davanti al campo) e nella vista dall'alto.
+
 ## v70
 - Cambio: chi esce raggiunge la linea a metà campo, dove lo aspetta chi entra davanti al quarto uomo con la lavagnetta luminosa; si battono il cinque (con applauso), poi uno va in panchina e l'altro entra. Una finestrella a pixel mostra il primo piano con i nomi (rosso esce, verde entra). Fire per saltare. Vale anche per i cambi del computer.
 - Pallone bianco con le pezze nere e un po' luminoso: si vede sulla neve e al tramonto non diventa arancione.

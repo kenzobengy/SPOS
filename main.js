@@ -574,18 +574,21 @@ for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
 }
 // flash e telefoni sugli spalti di sera
 let flashPts = null;
+const flashTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 32; const c = cv.getContext('2d'), g = c.createRadialGradient(16, 16, 0, 16, 16, 16);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(cv); })();
 function buildFlashes() {
   if (flashPts) { scene.remove(flashPts); flashPts = null; }
   const list = settings.stadium === 'big' && bigStad ? bigStad.children.filter(m => m.isMesh && m.material.map && m.geometry.type === 'PlaneGeometry' && m.geometry.parameters.height > 10) : smallStad;
   const pos = [], col = [], v = new THREE.Vector3();
-  for (const m of list) { m.updateMatrixWorld(true); const { width, height } = m.geometry.parameters;
+  for (const m of list) { if (m.userData.near || m.position.x > HW + 5) continue; // v71: niente lampi sugli spalti alle spalle della telecamera TV (finivano sospesi davanti al campo)
+    m.updateMatrixWorld(true); const { width, height } = m.geometry.parameters;
     for (let i = 0; i < 160; i++) { v.set((Math.random() - 0.5) * width, (Math.random() - 0.5) * height, 0.3).applyMatrix4(m.matrixWorld); pos.push(v.x, v.y, v.z); col.push(0, 0, 0); } }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  flashPts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.9, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  flashPts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.45, map: flashTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); // v71: lampi tondi e piccoli
   flashPts.userData.t = new Float32Array(pos.length / 3); scene.add(flashPts);
 }
 function updateFlashes(dt) {
-  if (!flashPts) return; flashPts.visible = settings.tod === 'night';
+  if (!flashPts) return; flashPts.visible = settings.tod === 'night' && !(camera === orthoCam && !replay);
   if (!flashPts.visible || !dt) return;
   const c = flashPts.geometry.attributes.color, T = flashPts.userData.t, n = T.length;
   for (let i = 0; i < n; i++) {
