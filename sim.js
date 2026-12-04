@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v44';
+export const VERSION = 'v45';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -43,7 +43,7 @@ export const DEFAULTS = {
   stoppageShow: true,    // v30: minuti di recupero annunciati (false = a sorpresa)
   aftertouchTime: 0.5,   // v26: dal registro del joystick l'effetto si da' fino a ~0,5 s
   curve: 24,
-  slideSpeed: 9.5, slideTime: 0.75,  // v27: come nei video di SWOS, in piedi dopo circa 0,7 s   // scivolata come SWOS: circa 2,5 m, poi a terra fino a quasi 1 s
+  slideSpeed: 23.2, slideDecel: 62, slideTime: 0.75, // v45: scivolata di SWOS (1792, frenata 96/fotogramma)  // v27: come nei video di SWOS, in piedi dopo circa 0,7 s   // scivolata come SWOS: circa 2,5 m, poi a terra fino a quasi 1 s
   slideMove: 0.38,      // secondi in cui scivola; il resto e' a terra
   ballControl: 1.0,     // regolazione del controllo di palla (cursore)
   aiSkill: 0.6,
@@ -73,6 +73,26 @@ const FORMATION = [
   { role: 'FW', x: -0.18, d: 0.62 }, { role: 'FW', x: 0.18, d: 0.66 },
 ];
 
+// ---------- v44: valori di SWOS ----------
+const SW_U = 0.1336;                 // metri per unita' di SWOS
+const SW_V = 0.012945;               // m/s per unita' di velocita' di SWOS
+const SW_Z = 3.4 / 15;               // metri di altezza per unita' (traversa a 15)
+const SW_DZ = 50 * SW_Z;             // m/s per unita'/fotogramma in altezza
+const SW_SKILL = s => clamp(Math.round(s * 7), 0, 7);
+const SW_PASS_INC = [0, 48, 96, 144, 192, 256, 320, 384];
+const SW_KICK_INC = [-384, -270, -162, -54, 54, 162, 270, 384];
+const SW_FIN_INC = [-288, -160, -32, 96, 224, 352, 480, 608];
+const SW_SPIN_MULT = [5, 4, 3, 2, 2, 2, 2, 1, 1, 1];
+const SW_KICK_SPIN = [-32, 0, 32, 0, 0, -23, 23, 0, 0, -32, 0, 32, 23, 0, 0, 23, 32, 0, -32, 0, 0, 23, -23, 0, 0, 32, 0, -32, -23, 0, 0, -23];
+const SW_PASS_SPIN = [-16, 0, 16, 0, 0, -11, 11, 0, 0, -16, 0, 16, 11, 0, 0, 11, 16, 0, -16, 0, 0, 11, -11, 0, 0, 16, 0, -16, -11, 0, 0, -11];
+// direzione a 8 come SWOS: 0 su (verso -z sullo schermo), 1 su-destra, 2 destra... in senso orario; -1 = leva al centro
+function dir8(x, z) { if (!x && !z) return -1; return ((Math.round(Math.atan2(x, -z) / (Math.PI / 4)) % 8) + 8) % 8; }
+// velocita' del passaggio di SWOS in base alla distanza dal compagno (in unita' di SWOS)
+function swPassSpeed(dm) {
+  const d = dm / SW_U, d2 = d * d;
+  const sp = d2 < 2500 ? 1536 : d2 < 10000 ? 1664 : d2 < 22500 ? 1792 : d2 < 40000 ? 1877 : d2 < 62500 ? 1962 : d2 < 90000 ? 2048 : d2 < 122500 ? 2133 : 2218;
+  return sp;
+}
 const NAMES = [
   ['Ferri', 'Bassi', 'Conti', 'Galli', 'Riva', 'Moretti', 'Sala', 'Testa', 'Longo', 'Villa', 'Marini'],
   ['Hale', 'Brook', 'Dunn', 'Foster', 'Grant', 'Kemp', 'Lowe', 'Marsh', 'Price', 'Shaw', 'Webb'],
@@ -173,7 +193,9 @@ export function setTeamLevel(g, team, level) {
 
 const ownGoalZ = (g, team) => -g.teams[team].attack * HL;
 const oppGoalZ = (g, team) => g.teams[team].attack * HL;
-const speedOf = (g, p) => g.cfg.playerSpeed * (0.86 + 0.24 * sk(p, 'spd')) * (p.injured ? 0.88 : 1); // v34: l'infortunato corre il 12% piu' piano
+// v45: velocita' vera di SWOS: 928..1250 secondo l'abilita' (12..16,2 m/s); il cursore "velocita' giocatori" la scala (8,2 = 100%)
+const speedOf = (g, p) => (928 + 46 * SW_SKILL(sk(p, 'spd'))) * SW_V * (g.cfg.playerSpeed / 8.2) * (p.injured ? 0.88 : 1)
+  * (g.dribbler === p.id ? 0.875 : 1); // SWOS: con la palla al piede si va il 12,5% piu' piano
 
 function homePos(g, p, squeeze = 1) {
   const a = g.teams[p.team].attack;
@@ -516,8 +538,8 @@ function findPassTarget(g, p, dir, maxAngleDeg = 40) {
   const cosMax = Math.cos(maxAngleDeg * Math.PI / 180);
   for (const m of active(g)) {
     if (m.team !== p.team || m.id === p.id) continue;
-    const dx = m.x - p.x, dz = m.z - p.z, d = len(dx, dz);
-    if (d < 3 || d > 46) continue;
+    const dx = m.x - p.x, dz = (m.z - p.z) / g.cfg.vScale, d = len(dx, dz); // v45: angolo misurato come lo vede la palla
+    if (d < 3 || d > 60) continue;
     const c = (dx * dir.x + dz * dir.z) / d;
     if (c < cosMax) continue;
     const score = d * (1 + (1 - c) * 6);
@@ -526,26 +548,6 @@ function findPassTarget(g, p, dir, maxAngleDeg = 40) {
   return best;
 }
 
-// ---------- v44: valori di SWOS ----------
-const SW_U = 0.1336;                 // metri per unita' di SWOS
-const SW_V = 0.012945;               // m/s per unita' di velocita' di SWOS
-const SW_Z = 3.4 / 15;               // metri di altezza per unita' (traversa a 15)
-const SW_DZ = 50 * SW_Z;             // m/s per unita'/fotogramma in altezza
-const SW_SKILL = s => clamp(Math.round(s * 7), 0, 7);
-const SW_PASS_INC = [0, 48, 96, 144, 192, 256, 320, 384];
-const SW_KICK_INC = [-384, -270, -162, -54, 54, 162, 270, 384];
-const SW_FIN_INC = [-288, -160, -32, 96, 224, 352, 480, 608];
-const SW_SPIN_MULT = [5, 4, 3, 2, 2, 2, 2, 1, 1, 1];
-const SW_KICK_SPIN = [-32, 0, 32, 0, 0, -23, 23, 0, 0, -32, 0, 32, 23, 0, 0, 23, 32, 0, -32, 0, 0, 23, -23, 0, 0, 32, 0, -32, -23, 0, 0, -23];
-const SW_PASS_SPIN = [-16, 0, 16, 0, 0, -11, 11, 0, 0, -16, 0, 16, 11, 0, 0, 11, 16, 0, -16, 0, 0, 11, -11, 0, 0, 16, 0, -16, -11, 0, 0, -11];
-// direzione a 8 come SWOS: 0 su (verso -z sullo schermo), 1 su-destra, 2 destra... in senso orario; -1 = leva al centro
-function dir8(x, z) { if (!x && !z) return -1; return ((Math.round(Math.atan2(x, -z) / (Math.PI / 4)) % 8) + 8) % 8; }
-// velocita' del passaggio di SWOS in base alla distanza dal compagno (in unita' di SWOS)
-function swPassSpeed(dm) {
-  const d = dm / SW_U, d2 = d * d;
-  const sp = d2 < 2500 ? 1536 : d2 < 10000 ? 1664 : d2 < 22500 ? 1792 : d2 < 40000 ? 1877 : d2 < 62500 ? 1962 : d2 < 90000 ? 2048 : d2 < 122500 ? 2133 : 2218;
-  return sp;
-}
 // kind: 'pass' | 'shot' | 'throw' | 'punt'
 function doKick(g, p, kind, power, dirIn, human, target) {
   const b = g.ball, c = g.cfg;
@@ -796,7 +798,7 @@ function selectControlled(g) {
     if (inBox) {
       const dk = Math.hypot(gk.x - px, gk.z - pz);
       let other = 1e9; for (const p of active(g)) if (p.team === 0 && p.role !== 'GK') other = Math.min(other, Math.hypot(p.x - px, p.z - pz));
-      if (g.lastTouch.id === gk.id || dk < other) { g.controlled = gk.id; return; }
+      if (g.lastTouch.id === gk.id && dist2(gk, b) < 1.5) { g.controlled = gk.id; return; } // v45: prima ci va da solo
     }
   }
   let best = null, bd = 1e9;
@@ -1117,7 +1119,7 @@ function aiWithBall(g, p) {
   const og = oppGoalZ(g, p.team), a = g.teams[p.team].attack;
   const dGoal = Math.hypot(b.x, og - b.z);
   // v43: se la palla non e' ancora al piede ci si va sopra (prima il giocatore "dribblava" a vuoto e restava fermo a 1 m)
-  if (dist2(p, b) > 0.7 && g.lastTouch.id !== p.id) { goTo(g, p, b.x + b.vx * 0.1, b.z + b.vz * 0.1 * c.vScale, 1); return; }
+  if (dist2(p, b) > 0.7 && (g.lastTouch.id !== p.id || Math.hypot(b.vx, b.vz) < 2)) { goTo(g, p, b.x + b.vx * 0.1, b.z + b.vz * 0.1 * c.vScale, 1); return; }
   p.progT = (p.progT || 0) + 1 / 60;
   // v20: la decisione non aspetta la fine del tocco (col dribbling stretto il tocco e' continuo)
   if (p.aiT <= 0 && dist2(p, b) < 1.4 && b.y < 1.0) {
@@ -1309,7 +1311,7 @@ function aiKeeper(g, k, dt) {
         // il portiere reagisce dopo un attimo e si butta solo quando la palla e' vicina, cosi' vede anche la curva
         const react = g.kick.t > 0.14 + 0.14 * (1 - ks);
         // v43: prima si sposta sulla traiettoria; si tuffa solo all'ultimo e solo se col passo non ci arriva
-        const step = speedOf(g, k) * 0.2 * t * 0.9 + 0.7;
+        const step = speedOf(g, k) * 0.11 * t * 0.9 + 0.7;
         if (Math.abs(tx - k.x) > step && react && t < 0.32 + 0.08 * ks) {
           const s = Math.sign(tx - k.x);
           // v29: tuffo piu' rapido e lungo, un po' in avanti verso il pallone
@@ -1317,7 +1319,7 @@ function aiKeeper(g, k, dt) {
           g.events.push({ type: 'dive' });
           return;
         }
-        goTo(g, k, tx, z0 + a * 0.8, react ? 0.2 : 0.15); // v43: si sposta a passi verso la traiettoria
+        goTo(g, k, tx, z0 + a * 0.8, react ? 0.11 : 0.08); // v43: si sposta a passi verso la traiettoria
         return;
       }
     }
@@ -1340,7 +1342,8 @@ function movePlayers(g, dt) {
     if (p.state === 'slide') {
       p.st -= dt;
       const moving = p.st > c.slideTime - c.slideMove;
-      const f = Math.exp((moving ? -2.2 : -14) * dt); p.vx *= f; p.vz *= f;
+      if (moving) { const sp = Math.hypot(p.vx, p.vz), ns = Math.max(0, sp - c.slideDecel * dt); if (sp > 0) { p.vx *= ns / sp; p.vz *= ns / sp; } }
+      else { const f = Math.exp(-14 * dt); p.vx *= f; p.vz *= f; }
       if (p.st <= 0) { p.state = 'run'; }
     } else if (p.state === 'down') {
       p.st -= dt; p.vx *= 0.8; p.vz *= 0.8; if (p.st <= 0) { p.state = 'run'; p.hurt = 0; }

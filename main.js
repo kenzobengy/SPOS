@@ -795,8 +795,8 @@ function placeMessage() {
   else { const hurt = g.players.find(p => p.hurt > 0 && p.state === 'down'); if (hurt) { fx = hurt.x; fz = hurt.z; } }
   v3.set(fx, 1, fz).project(camera);
   const y = (1 - v3.y) / 2; // 0 = in alto, 1 = in basso
-  if (!msgLow && y < 0.45) msgLow = true; else if (msgLow && y > 0.55) msgLow = false;
-  $('msg').style.top = msgLow ? '76%' : '22%';
+  // v45: i messaggi (ammonizioni, espulsioni, infortuni...) stanno in alto al centro, allineati con le icone
+  $('msg').style.top = '30px';
 }
 
 // ---------- menu navigabili ----------
