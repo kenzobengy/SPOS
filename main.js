@@ -600,7 +600,7 @@ function applyTod() {
     night:  { hemi: [0x7484b4, 0x101810, 0.6], sun: [0xffffff, 0, -34, 58, 30], sky: [0x02040c, 0x0b1834, 0x1d2c4a], crowd: 0x9a9eb8, pano: 0x2a3048, lamp: 0xffffff, flood: 0.62, glow: 1 },
   }[tod];
   hemi.color.setHex(T.hemi[0]); hemi.groundColor.setHex(T.hemi[1]); hemi.intensity = T.hemi[2];
-  sun.color.setHex(T.sun[0]); sun.intensity = T.sun[1]; sun.position.set(T.sun[2], T.sun[3], T.sun[4]); sun.castShadow = T.sun[1] > 0;
+  sun.color.setHex(T.sun[0]); sun.intensity = T.sun[1] * (WX.kind === 'heavy' ? 0.55 : WX.kind ? 0.72 : 1); sun.position.set(T.sun[2], T.sun[3], T.sun[4]); sun.castShadow = T.sun[1] > 0;
   sun.shadow.camera.far = 400; sun.shadow.camera.updateProjectionMatrix();
   setSky(...T.sky); scene.background = new THREE.Color(T.sky[1]);
   for (const m of crowdMats) m.color.setHex(T.crowd);
@@ -957,6 +957,8 @@ function rebuildPlayer(id) {
 // v56: meteo (invenzione nostra, in SWOS non c'era): pioggerella sul campo bagnato, pioggia forte sul fangoso,
 // neve sul ghiacciato; le gocce cadono in un volume che segue l'azione
 const WX = { obj: null, kind: null, pos: null, n: 0 };
+const flakeTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 32; const c = cv.getContext('2d'), g = c.createRadialGradient(16, 16, 0, 16, 16, 16);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(cv); })();
 function setupWeather() {
   if (WX.obj) { scene.remove(WX.obj); WX.obj.geometry.dispose(); WX.obj = null; }
   const t = game && game.cfg.pitchType;
@@ -964,13 +966,14 @@ function setupWeather() {
   WX.kind = kind;
   sun.intensity = kind === 'heavy' ? 0.75 : kind ? 1.0 : 1.4;
   if (!kind) return;
-  const n = kind === 'heavy' ? 4200 : kind === 'rain' ? 1800 : 2200, geo = new THREE.BufferGeometry();
+  const n = kind === 'heavy' ? 4200 : kind === 'rain' ? 1800 : 3200, geo = new THREE.BufferGeometry();
   WX.n = n;
   if (kind === 'snow') {
     WX.pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { WX.pos[i * 3] = (Math.random() - 0.5) * 110; WX.pos[i * 3 + 1] = Math.random() * 32; WX.pos[i * 3 + 2] = (Math.random() - 0.5) * 110; }
+    for (let i = 0; i < n; i++) { WX.pos[i * 3] = (Math.random() - 0.5) * 120; WX.pos[i * 3 + 1] = Math.random() * 32; WX.pos[i * 3 + 2] = (Math.random() - 0.5) * 150; }
     geo.setAttribute('position', new THREE.BufferAttribute(WX.pos, 3));
-    WX.obj = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.28, transparent: true, opacity: 0.9, depthWrite: false }));
+    // v66: fiocchi tondi e sfumati (prima quadrati: vicino alla telecamera sembravano quadrati fermi in aria)
+    WX.obj = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.17, map: flakeTex, transparent: true, opacity: 0.85, depthWrite: false, alphaTest: 0.02 }));
   } else {
     WX.pos = new Float32Array(n * 6);
     for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 110, y = Math.random() * 32, z = (Math.random() - 0.5) * 110; WX.pos.set([x, y, z, x + 0.12, y + 0.9, z + 0.05], i * 6); }
@@ -1005,10 +1008,10 @@ function updateWeather(dt, cx, cz) {
   drawWeatherOverlay(dt);
   if (!WX.obj) return;
   WX.obj.visible = camera !== orthoCam;
-  WX.obj.position.set(cx, 0, cz);
+  if (WX.kind !== 'snow') WX.obj.position.set(cx, 0, cz); // la neve resta ferma sul campo: non scivola piu' insieme all'azione
   const P = WX.pos, n = WX.n, tm = performance.now() / 1000;
   if (WX.kind === 'snow') {
-    for (let i = 0; i < n; i++) { const k = i * 3; P[k + 1] -= dt * (1.2 + (i % 5) * 0.15); P[k] += Math.sin(tm * 0.8 + i) * dt * 0.4; if (P[k + 1] < 0) P[k + 1] += 32; }
+    for (let i = 0; i < n; i++) { const k = i * 3; P[k + 1] -= dt * (1.2 + (i % 5) * 0.15); P[k] += Math.sin(tm * 0.8 + i) * dt * 0.4; if (P[k + 1] < 0) { P[k + 1] += 32; P[k] = (Math.random() - 0.5) * 120; P[k + 2] = (Math.random() - 0.5) * 150; } }
   } else {
     const v = WX.kind === 'heavy' ? 26 : 19;
     for (let i = 0; i < n; i++) { const k = i * 6; P[k + 1] -= v * dt; P[k + 4] -= v * dt; P[k] -= v * dt * 0.12; P[k + 3] -= v * dt * 0.12;

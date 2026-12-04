@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v66
+- Neve nelle inquadrature TV: fiocchi tondi e sfumati (prima erano quadrati, e quelli vicini alla telecamera sembravano quadrati fermi in aria); la neve cade su tutto il campo e non scivola più insieme all'azione.
+- Pioggia e neve tornano a scurire un po' il sole anche con il nuovo orario.
+
 ## v65
 - Gol: boato del pubblico molto più forte e lungo, "aaah" che sale, urla singole, fischietti e applausi lunghi.
 - Durante la partita qualche urletto dagli spalti ogni tanto, di più quando l'azione si scalda.
