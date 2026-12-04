@@ -19,12 +19,18 @@
   td, th { border-bottom: 1px solid #2e5a27; padding: 5px 6px; text-align: left; vertical-align: top; }
   th { color: #ffe94a; }
   .muted { opacity: .75; font-size: 13px; }
+  #cerca { width: 100%; box-sizing: border-box; padding: 10px 12px; font-size: 17px; border-radius: 8px; border: 2px solid #ffe94a; background: #0b1a0a; color: #fff; margin: 8px 0 2px; }
+  .nascosto { display: none !important; }
+  mark { background: #ffe94a; color: #10260e; border-radius: 2px; }
+  #nessuno { color: #ffb0a0; margin: 6px 0; }
 </style>
 </head>
 <body>
 <main>
 <h1>SPOS · GUIDA</h1>
 <div class="muted">Confronto SPOS / SWOS: cosa registrare e come. Pagina fissa, sempre a questo indirizzo.</div>
+<input id="cerca" type="search" placeholder="Cerca… (es. palombella, OBS, rosetta, fps)" autocomplete="off">
+<div id="nessuno" class="nascosto">Nessun risultato.</div>
 <nav><a href="./">▶ Gioca a SPOS</a><a href="#come">Come registrare</a><a href="#parole">Le nostre parole</a><a href="#prove">Le prove</a><a href="#spos">Impostazioni SPOS</a><a href="#obs">OBS</a><a href="#amiberry">Amiberry</a><a href="#joystick">Monitor joystick</a></nav>
 
 <h2 id="come">Come registrare</h2>
@@ -115,5 +121,29 @@
 </ul>
 <p class="muted">Pagina aggiornata con SPOS v35.</p>
 </main>
+<script>
+// ricerca: mostra solo le righe che contengono le parole scritte, con le sezioni che le contengono
+const q = document.getElementById('cerca'), main = document.querySelector('main');
+const righe = [...main.querySelectorAll('li, tr, .box, p')].filter(e => !e.closest('nav'));
+const orig = new Map(righe.map(e => [e, e.innerHTML]));
+q.addEventListener('input', () => {
+  const t = q.value.trim().toLowerCase();
+  let trovati = 0;
+  for (const e of righe) {
+    e.innerHTML = orig.get(e);
+    if (!t) { e.classList.remove('nascosto'); continue; }
+    const ok = e.textContent.toLowerCase().includes(t) || e.tagName === 'TR' && e.querySelector('th');
+    e.classList.toggle('nascosto', !ok);
+    if (ok && !e.querySelector('th')) { trovati++; e.innerHTML = e.innerHTML.replace(new RegExp('(' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?![^<]*>)', 'gi'), '<mark>$1</mark>'); }
+  }
+  for (const h of main.querySelectorAll('h2, h3')) {
+    let n = h.nextElementSibling, vis = !t;
+    while (n && !/^H[23]$/.test(n.tagName)) { if ([...n.querySelectorAll('li, tr:not(:first-child), p'), n].some(x => righe.includes(x) && !x.classList.contains('nascosto') && !x.querySelector('th'))) vis = true; n = n.nextElementSibling; }
+    h.classList.toggle('nascosto', !vis);
+    let m = h.nextElementSibling; while (m && !/^H[23]$/.test(m.tagName)) { m.classList.toggle('nascosto', !vis); m = m.nextElementSibling; }
+  }
+  document.getElementById('nessuno').classList.toggle('nascosto', !t || trovati > 0);
+});
+</script>
 </body>
 </html>
