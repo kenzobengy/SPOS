@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPOS · Guida al confronto con SWOS</title>
+<style>
+  body { margin: 0; background: #10260e; color: #e8f5e0; font: 16px/1.5 system-ui, -apple-system, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 16px 60px; }
+  h1 { color: #ffe94a; letter-spacing: 3px; font-size: 26px; margin: 6px 0 2px; }
+  h2 { color: #ffe94a; font-size: 19px; margin: 28px 0 6px; border-bottom: 1px solid #4c9c40; padding-bottom: 4px; }
+  h3 { color: #cfe8c8; font-size: 16px; margin: 16px 0 4px; }
+  a { color: #ffe94a; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  nav a { background: #183a15; border: 1px solid #4c9c40; border-radius: 6px; padding: 5px 10px; text-decoration: none; font-size: 14px; }
+  li { margin: 3px 0; }
+  .box { background: #183a15; border-left: 4px solid #ffe94a; padding: 8px 12px; border-radius: 4px; margin: 10px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td, th { border-bottom: 1px solid #2e5a27; padding: 5px 6px; text-align: left; vertical-align: top; }
+  th { color: #ffe94a; }
+  .muted { opacity: .75; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+<h1>SPOS · GUIDA</h1>
+<div class="muted">Confronto SPOS / SWOS: cosa registrare e come. Pagina fissa, sempre a questo indirizzo.</div>
+<nav><a href="./">▶ Gioca a SPOS</a><a href="#come">Come registrare</a><a href="#prove">Le prove</a><a href="#spos">Impostazioni SPOS</a><a href="#obs">OBS</a><a href="#amiberry">Amiberry</a><a href="#joystick">Monitor joystick</a></nav>
+
+<h2 id="come">Come registrare</h2>
+<ul>
+  <li><b>OBS su entrambi i giochi</b>, con il <b><a href="joystick.html">monitor del joystick</a></b> aperto accanto al gioco e catturato in OBS: così vedo levetta e fuoco in ogni istante.</li>
+  <li><b>Joystick in modalità GAMEPAD</b>: collegalo <b>senza premere niente</b> (se tieni premuto FIRE all'accensione diventa tastiera e il monitor non lo vede).</li>
+  <li>Su SPOS: Opzioni → Comandi → <b>Gamepad</b>. Su Amiberry: porta joystick 1 (Port 1) = il gamepad “Arduino Leonardo”.</li>
+  <li><b>Su SPOS attiva il registro di debug</b> (Opzioni → Collaudo → Registro di debug → Sì). A fine prova: pausa → <b>Scarica registro</b>, e mandalo insieme al video. Contiene tasti e azioni con i tempi esatti.</li>
+  <li><b>Una clip breve per ogni prova</b> (20–40 secondi), con il nome della prova nel file: <code>SWOS_tiri.mp4</code>, <code>SPOS_tiri.mp4</code>.</li>
+  <li>Stessa prova, stesso modo di giocarla nei due giochi.</li>
+</ul>
+
+<h2 id="prove">Le prove (uguali nei due giochi)</h2>
+<div class="box">Si parte da <b>1, 2, 3, 4</b>: sono il cuore del gioco.</div>
+<table>
+  <tr><th>#</th><th>Prova</th><th>Cosa fare</th><th>Cosa misuro</th></tr>
+  <tr><td>1</td><td>Corsa</td><td>Giocatore senza palla attraversa il campo in verticale, poi in orizzontale</td><td>Velocità, accelerazione</td></tr>
+  <tr><td>2</td><td>Conduzione</td><td>Corsa con la palla, curve a 90°, inversioni a 180°</td><td>Quanto la palla resta attaccata, raggio di curva</td></tr>
+  <tr><td>3</td><td>Passaggi corti</td><td>Colpetti in varie direzioni, passaggi di prima</td><td>Velocità della palla, scelta del compagno, cambio controllo</td></tr>
+  <tr><td>4</td><td>Tiri</td><td>Tiro tenuto, effetto avanti / indietro / laterale, pallonetto dal limite</td><td>Forza, altezza, curva, tempi dell'effetto</td></tr>
+  <tr><td>5</td><td>Scivolate</td><td>Scivolate a vuoto e sull'avversario</td><td>Lunghezza, durata, rialzarsi</td></tr>
+  <tr><td>6</td><td>Colpi di testa</td><td>Cross dal fondo, colpo di testa in area</td><td>Salto, tuffo di testa, direzione</td></tr>
+  <tr><td>7</td><td>Palle ferme</td><td>Rimessa laterale, angolo, rimessa dal fondo, portiere che para e rinvia</td><td>Schieramenti, tempi, movimenti dei giocatori</td></tr>
+  <tr><td>8</td><td>Portiere</td><td>Tiri da varie distanze</td><td>Tuffi, parate, respinte</td></tr>
+</table>
+
+<h2 id="spos">Impostazioni di SPOS per il confronto</h2>
+<ul>
+  <li>Opzioni → Schermo → <b>Formato 4:3 originale</b></li>
+  <li>Opzioni → Schermo → <b>Filtro pixel: Amiga</b></li>
+  <li>Opzioni → Collaudo → <b>Omini: Stile SWOS</b></li>
+  <li>Opzioni → Collaudo → <b>Registro di debug: Sì</b></li>
+  <li>Opzioni → Comandi → <b>Gamepad</b></li>
+  <li>Realismo: fuorigioco <b>No</b> (in SWOS non c'era), il resto come preferisci ma uguale in tutte le prove.</li>
+  <li>Registra SPOS a <b>60 fotogrammi</b> al secondo.</li>
+</ul>
+
+<h2 id="obs">OBS (Mac M1) · registrazione fluida</h2>
+<h3>Impostazioni → Uscita (modalità Semplice)</h3>
+<ul>
+  <li>Qualità registrazione: <b>Alta qualità, file di medie dimensioni</b></li>
+  <li>Formato: <b>MKV</b> (se OBS si chiude il file non si rovina; poi File → Converti/Remux in MP4)</li>
+  <li>Codificatore: <b>Apple VT H264 Hardware Encoder</b> (usa il chip del Mac, non il processore)</li>
+</ul>
+<h3>Impostazioni → Video</h3>
+<ul>
+  <li>Risoluzione di base: quella dello schermo</li>
+  <li>Risoluzione in uscita: <b>1280×720</b> (basta per leggere tutto, file più leggeri)</li>
+  <li>FPS: <b>50 per SWOS</b> (l'Amiga PAL va a 50 Hz: a 60 si vedono scatti) · <b>60 per SPOS</b></li>
+</ul>
+<h3>Sorgenti</h3>
+<ul>
+  <li><b>Cattura finestra</b> (macOS Screen Capture → Finestra) di Amiberry o del browser, non tutto lo schermo</li>
+  <li>Audio: cattura audio dell'applicazione (Amiberry o browser) e il microfono se vuoi commentare</li>
+</ul>
+<h3>Durante la registrazione</h3>
+<ul>
+  <li>Tasto destro sull'anteprima di OBS → <b>disattiva anteprima</b>: alleggerisce molto</li>
+  <li>Mac <b>collegato al caricatore</b>, altre app chiuse (soprattutto browser con tante schede)</li>
+</ul>
+
+<h2 id="amiberry">Amiberry (Mac M1) · emulatore fluido</h2>
+<ul>
+  <li>Nelle Informazioni dell'app (Finder → tasto destro → Ottieni informazioni): <b>“Apri con Rosetta” deselezionato</b></li>
+  <li>Quickstart: <b>A1200</b> (SWOS 96/97 gira bene), JIT spento</li>
+  <li>Display: <b>finestra 1200 di larghezza in 4:3</b> oppure schermo intero; <b>VSync attivo</b>; frame skip <b>0</b></li>
+  <li>Video PAL (50 Hz): lascia PAL, non forzare NTSC (il gioco andrebbe più veloce)</li>
+  <li>Effetti grafici / filtri: <b>spenti</b> durante le registrazioni</li>
+  <li>Audio: 44100 Hz, buffer medio (se gracchia, buffer più grande)</li>
+  <li>Se scatta ancora: chiudi OBS, prova a giocare: se senza OBS è fluido, il problema è la registrazione → abbassa l'uscita OBS a 1280×720 e disattiva l'anteprima</li>
+</ul>
+
+<h2 id="joystick">Monitor del joystick</h2>
+<ul>
+  <li><a href="joystick.html">Apri il monitor</a> in una finestra del browser accanto al gioco e catturala in OBS come seconda sorgente (Cattura finestra).</li>
+  <li>Prima di registrare muovi la levetta e premi fire: il monitor deve accendersi. Se resta spento, scollega e ricollega il joystick senza premere niente.</li>
+  <li>Il browser legge il gamepad solo dopo il primo movimento o pressione: è normale che all'inizio appaia vuoto.</li>
+  <li>Versione leggera (meno carico sul Mac): <a href="joystick.html?leggero">joystick.html?leggero</a></li>
+</ul>
+<p class="muted">Pagina aggiornata con SPOS v35.</p>
+</main>
+</body>
+</html>
