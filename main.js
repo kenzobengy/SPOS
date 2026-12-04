@@ -879,7 +879,8 @@ function openPause() { if (!started || menuName) return; focusIdx.pause = 0; sho
 function resumeGame() { for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; if (game) game.prevFire = true; keys.clear(); }
 $('pausebtn').addEventListener('click', openPause);
 $('resume').addEventListener('click', resumeGame);
-$('restart').addEventListener('click', () => { newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); resumeGame(); message(`1° TEMPO · ${game.teams[0].name} ${game.teams[0].level}`, 2); whistle('short', 0.3); });
+$('restart').addEventListener('click', () => { if (rec && !rec.saved && rec.in.length > 10) recDownload(true); // v37: partita interrotta: salva prima di ricominciare
+  newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); resumeGame(); message(`1° TEMPO · ${game.teams[0].name} ${game.teams[0].level}`, 2); whistle('short', 0.3); });
 $('optpause').addEventListener('click', () => { optionsReturn = 'pause'; showMenu('options'); });
 
 function startGame() {
@@ -1346,44 +1347,56 @@ newGame(); buildPlayers(); updateCamera(0, true);
 // annota pressioni dei tasti (o del dito), leva, azioni del gioco (passaggio/tiro con durata del tasto e velocita'),
 // cambi di situazione e, 4 volte al secondo, posizione e velocita' del pallone. Si scarica come file e si manda in chat.
 var rec, recPrev, recBallT; // niente valore iniziale: newGame() puo' averli gia' preparati
+// v37: orologio con i millesimi, lo stesso formato del monitor joystick: serve ad allineare registro, monitor e video
+function fmtClock(ms) { const d = new Date(ms), p = (n, k = 2) => String(n).padStart(k, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`; }
 function recStart() {
-  rec = settings.debugRec ? { app: 'SPOS', version: S.VERSION, started: new Date().toISOString(), platform: settings.platform,
+  rec = settings.debugRec ? { app: 'SPOS', version: S.VERSION, started: new Date().toISOString(), avvio: fmtClock(Date.now()), startMs: Date.now(), platform: settings.platform,
     input: inputMode(), tapTime: game.cfg.tapTime, gameSpeed: game.cfg.gameSpeed, ballSpeed: game.cfg.ballSpeed,
-    ua: navigator.userAgent, legend: { in: '[t, dx, dz, fire]', ev: '[t, tipo, dettagli]', b: '[t, x, z, altezza, velocita]' },
+    ua: navigator.userAgent, legend: { in: '[t, dx, dz, fire, ora]', ev: '[t, tipo, dettagli, ora]', b: '[t, x, z, altezza, velocita]' },
     in: [], ev: [], b: [] } : null;
   recPrev = ''; recBallT = 0;
   $('recdl').style.display = rec ? '' : 'none';
+}
+let recClockT = 0;
+function recClock() { // v37: ora con i millesimi sullo schermo mentre il registro e' attivo: si legge anche nel video
+  const el = $('recclock'); if (!el) return;
+  el.style.display = rec ? '' : 'none';
+  if (rec) el.textContent = '● REG ' + fmtClock(Date.now());
 }
 function recStep(input) {
   if (!rec) return;
   const t = +((game.time || 0)).toFixed(3);
   const k = `${input.dx},${input.dz},${input.fire ? 1 : 0}`;
-  if (k !== recPrev) { rec.in.push([t, input.dx, input.dz, input.fire ? 1 : 0]); recPrev = k; }
+  if (k !== recPrev) { rec.in.push([t, input.dx, input.dz, input.fire ? 1 : 0, fmtClock(Date.now())]); recPrev = k; }
   for (const e of game.events) {
     const d = Object.assign({}, e); delete d.type;
-    rec.ev.push([t, e.type, d]);
+    rec.ev.push([t, e.type, d, fmtClock(Date.now())]);
   }
   if (game.mode !== rec.lastMode) { rec.ev.push([t, 'mode', { mode: game.mode, restart: game.restart && game.restart.type }]); rec.lastMode = game.mode; }
   recBallT -= STEP;
   if (recBallT <= 0) { recBallT = 0.25; const b = game.ball; rec.b.push([t, +b.x.toFixed(1), +b.z.toFixed(1), +b.y.toFixed(1), +Math.hypot(b.vx, b.vz).toFixed(1)]); }
   if (rec.in.length + rec.ev.length > 200000) { rec.ev.push([t, 'pieno', {}]); rec = Object.assign(rec, { full: true }); }
 }
-function recDownload() {
+function recDownload(auto) {
   if (!rec) return;
-  const d = new Date(), pad = n => String(n).padStart(2, '0');
-  const name = `SPOS_registro_${settings.platform}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+  rec.saved = true;
+  // v37: nel nome data e ora di inizio con i secondi, come quando parte la registrazione
+  const d = new Date(rec.startMs || Date.now()), pad = n => String(n).padStart(2, '0');
+  const name = `SPOS_registro_${settings.platform}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
+  rec.fine = fmtClock(Date.now());
   const blob = new Blob([JSON.stringify(Object.assign({}, rec, { score: game.score, minute: S.matchMinute(game) }))], { type: 'application/json' });
   const file = new File([blob], name, { type: 'application/json' });
   // sul telefono, se possibile, apre la condivisione (WhatsApp, Drive, Claude...); altrimenti scarica il file
-  if (settings.platform === 'touch' && navigator.canShare && navigator.canShare({ files: [file] })) {
+  if (!auto && settings.platform === 'touch' && navigator.canShare && navigator.canShare({ files: [file] })) {
     navigator.share({ files: [file], title: name }).catch(() => {});
     return;
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-$('recdl').addEventListener('click', recDownload);
-$('recdl2').addEventListener('click', recDownload);
+$('recdl').addEventListener('click', () => recDownload(false));
+$('recdl2').addEventListener('click', () => recDownload(false));
 
 // v28: dissolvenza delle rimesse (nero tra l'uscita del pallone e la scena gia' pronta)
 function fadeLevel() {
@@ -1410,7 +1423,8 @@ function frame(now) {
       handleEvents();
       recordFrame();
       if (pendingGoalReplay > 0) { pendingGoalReplay -= STEP * game.cfg.gameSpeed; if (pendingGoalReplay <= 0) { pendingGoalReplay = -1; startReplay(lastClip(6.5), 'goal'); } }
-      if (game.mode === 'fulltime' && !game.statsShown) { game.statsShown = true; setTimeout(() => { if (!menuName) openStats(true); }, 2600); }
+      if (game.mode === 'fulltime' && !game.statsShown) { if (rec && !rec.saved) recDownload(true); // v37: registro scaricato da solo a fine partita
+        game.statsShown = true; setTimeout(() => { if (!menuName) openStats(true); }, 2600); }
       acc -= STEP;
     }
   }
@@ -1422,6 +1436,7 @@ function frame(now) {
   hud(); updateLabel(); drawRadar();
   $('fade').style.opacity = replay ? 0 : fadeLevel().toFixed(3);
   drawBlur();
+  recClock();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

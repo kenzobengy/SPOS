@@ -6,6 +6,11 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v37
+- Registro di debug: si scarica da solo a fine partita (e prima di una nuova partita se quella in corso non è finita); nome con data e ora di inizio comprensive di secondi.
+- Ogni comando ed evento nel registro ha l'ora con i millesimi, nello stesso formato del monitor joystick.
+- Con il registro attivo, in basso al centro c'è l'orologio rosso "● REG ore:minuti:secondi.millesimi", leggibile nei video.
+
 ## v36
 - Le scritte (ammonizioni, falli, infortuni...) non coprono più l'arbitro e l'azione: vanno nella metà dello schermo opposta all'arbitro, a chi è a terra o al pallone. Sul telefono sono un po' più piccole.
 - Infortunio: il giocatore resta a terra circa 3,5 secondi contorcendosi dal dolore (omini 3D e stile SWOS), non viene spostato e non batte lui la punizione.
