@@ -122,7 +122,7 @@ export function crowdTick(dt, excite, paused) {
   const t = ctx.currentTime, base = paused ? 0.03 : 0.055;
   st.bedGain.gain.setTargetAtTime(base + st.excite * 0.09 + Math.sin(t * 0.37) * 0.008, t, 0.25);
   st.bedLp.frequency.setTargetAtTime(800 + st.excite * 900, t, 0.3);
-  if (!paused && Math.random() < dt * (0.25 + st.excite * 1.6)) yell(t + Math.random() * 0.1, 0.05 + st.excite * 0.07, Math.random() < 0.35); // v65: urletti ogni tanto, di piu' quando l'azione scalda
+  if (!paused && Math.random() < dt * (0.15 + st.excite * 1.0)) yell(t + Math.random() * 0.1, 0.06 + st.excite * 0.07, Math.random() < 0.3); // v65: urletti ogni tanto, di piu' quando l'azione scalda
   if (!paused) { st.nextChant -= dt; if (st.nextChant <= 0) { chant(); st.nextChant = 30 + Math.random() * 35; } }
 }
 function voices(dest, t, f0, f1, dur, n, peak, formant = 700) {
@@ -142,33 +142,36 @@ function applause(t, dur, peak) {
   const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700;
   s.connect(hp); hp.connect(g); g.connect(crowd); const w = wetTo(0.5); g.connect(w); s.start(t, Math.random() * 3); s.stop(t + dur + 0.1);
 }
-// v65: urlo di un singolo tifoso (voce che sale e scende, a destra o a sinistra)
+// v68: urlo di un tifoso adulto: voce grave e roca ("ehi!", "dai!"), un po' di fiato, tono che cala appena (prima sembrava un neonato)
 function yell(t, peak = 0.12, hi = false) {
-  const f0 = (hi ? 420 : 220) + Math.random() * (hi ? 380 : 260), dur = 0.35 + Math.random() * 0.7;
+  const f0 = (hi ? 190 : 115) + Math.random() * (hi ? 110 : 85), dur = 0.22 + Math.random() * 0.4;
   const o = ctx.createOscillator(); o.type = 'sawtooth';
-  o.frequency.setValueAtTime(f0 * 0.85, t); o.frequency.exponentialRampToValueAtTime(f0 * (1.15 + Math.random() * 0.25), t + dur * 0.35); o.frequency.exponentialRampToValueAtTime(f0 * 0.8, t + dur);
-  const vib = ctx.createOscillator(), vg = ctx.createGain(); vib.frequency.value = 5 + Math.random() * 3; vg.gain.value = f0 * 0.025; vib.connect(vg); vg.connect(o.frequency);
-  const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 750 + Math.random() * 300; f1.Q.value = 3;
-  const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1400 + Math.random() * 600; f2.Q.value = 4;
-  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.06); g.gain.setValueAtTime(peak, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * (1.04 + Math.random() * 0.05), t + dur * 0.3); o.frequency.exponentialRampToValueAtTime(f0 * 0.82, t + dur);
+  const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 520 + Math.random() * 200; f1.Q.value = 1.4;
+  const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1050 + Math.random() * 250; f2.Q.value = 1.8;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.025); g.gain.setValueAtTime(peak * 0.8, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  // fiato e raucedine: rumore filtrato con le stesse vocali
+  const n = ctx.createBufferSource(); n.buffer = noiseBuf; const ng = ctx.createGain(); ng.gain.value = 0.35;
+  n.connect(ng); ng.connect(f1); ng.connect(f2);
   const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-  o.connect(f1); o.connect(f2); f1.connect(g); f2.connect(g);
+  o.connect(f1); o.connect(f2); f1.connect(lp); f2.connect(lp); lp.connect(g);
   if (pan) { pan.pan.value = Math.random() * 1.6 - 0.8; g.connect(pan); pan.connect(crowd); } else g.connect(crowd);
-  const w = wetTo(0.5); g.connect(w);
-  o.start(t); vib.start(t); o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05);
+  const w = wetTo(0.6); g.connect(w);
+  o.start(t); o.stop(t + dur + 0.05); n.start(t, Math.random() * 2); n.stop(t + dur + 0.05);
 }
 export function crowdGoal() { // v65: boato pieno: esplosione, "aaah" che sale, urla, fischietti, poi applausi lunghi
   if (!ctx) return; const t = now();
   noise(crowd, t, 6.5, 'bandpass', 800, 0.4, 1.1, 0.18);
   noise(crowd, t + 0.1, 5, 'highpass', 1800, 0.5, 0.35, 0.3);
-  voices(crowd, t, 250, 330, 5.5, 32, 1.0, 850);
-  voices(crowd, t + 0.2, 400, 520, 4.5, 20, 0.6, 1300);
-  for (let i = 0; i < 34; i++) yell(t + Math.random() * 4.5, 0.12 + Math.random() * 0.12, Math.random() < 0.45);
+  voices(crowd, t, 130, 160, 5.5, 32, 1.0, 750);
+  voices(crowd, t + 0.2, 175, 205, 4.5, 20, 0.55, 1000);
+  for (let i = 0; i < 34; i++) yell(t + Math.random() * 4.5, 0.14 + Math.random() * 0.12, Math.random() < 0.35);
   for (let i = 0; i < 10; i++) { const t0 = t + 0.5 + Math.random() * 4, f = 2400 + Math.random() * 1400; tone(crowd, t0, f, f * (1 + Math.random() * 0.15), 0.25 + Math.random() * 0.5, 0.06, 'sine', 0.02); }
   applause(t + 2.5, 9, 0.6);
   st.excite = 1.2; st.goalT = 8;
 }
-export function crowdOoh() { if (!ctx) return; const t = now(); voices(crowd, t, 240, 170, 1.6, 16, 0.35, 650); noise(crowd, t, 1.2, 'bandpass', 600, 0.6, 0.12, 0.2); }
+export function crowdOoh() { if (!ctx) return; const t = now(); voices(crowd, t, 165, 120, 1.6, 18, 0.4, 600); noise(crowd, t, 1.2, 'bandpass', 600, 0.6, 0.12, 0.2); }
 export function crowdBoo() {
   if (!ctx) return; const t = now();
   voices(crowd, t, 130, 115, 1.6, 14, 0.25, 420);
@@ -179,5 +182,5 @@ function chant() { // battimani a tempo "clap clap, clap-clap-clap" e un coro di
   const t = now(), beat = 0.42, pat = [0, 1, 2, 2.5, 3];
   for (let rep = 0; rep < 4; rep++) for (const b of pat) { const t0 = t + (rep * 4 + b) * beat; noise(crowd, t0, 0.09, 'bandpass', 1500, 0.7, 0.16, 0.004); noise(wetTo(0.6), t0, 0.08, 'bandpass', 1200, 0.6, 0.08, 0.004); }
   const t2 = t + 16 * beat;
-  for (let rep = 0; rep < 3; rep++) { voices(crowd, t2 + rep * 1.7, 294, 294, 0.75, 14, 0.22, 900); voices(crowd, t2 + rep * 1.7 + 0.8, 247, 247, 0.8, 14, 0.22, 850); }
+  for (let rep = 0; rep < 3; rep++) { voices(crowd, t2 + rep * 1.7, 147, 147, 0.75, 16, 0.24, 700); voices(crowd, t2 + rep * 1.7 + 0.8, 123, 123, 0.8, 16, 0.24, 650); }
 }

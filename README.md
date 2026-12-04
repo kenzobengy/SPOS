@@ -6,6 +6,9 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v68
+- Pubblico: urla da tifosi adulti (voce grave e roca, con il fiato) invece dei "vagiti"; boato, "ohh" e cori un'ottava più gravi; urletti un po' meno frequenti.
+
 ## v67
 - Fine partita: le statistiche finali non si chiudono più da sole. Il fuoco dei menu finiva sul pulsante "Chiudi" nascosto, e premendo fire si chiudevano e la partita restava ferma sul FINALE. Ora i pulsanti nascosti si saltano, le statistiche finali non si possono chiudere per errore e, se spariscono, si riaprono.
 
