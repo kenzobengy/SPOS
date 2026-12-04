@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v47';
+export const VERSION = 'v48';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -217,19 +217,49 @@ function homePos(g, p, squeeze = 1) {
   return { x: p.hx * HW * 0.85, z: -a * HL + a * p.hd * squeeze * L };
 }
 
+// v48: posizioni di SWOS: per ogni giocatore una griglia di 35 caselle (5 x 7 zone del pallone),
+// ogni casella dice dove deve stare (4-4-2 dell'Amiga); la squadra segue il punto dove cadra' la palla
+const F442 = [
+  [16,33,49,49,66,19,34,34,50,66,20,20,36,52,52,23,37,36,36,53,23,39,38,39,54,25,41,40,56,55,26,42,58,40,24],
+  [80,80,112,112,112,65,97,96,96,112,97,97,97,98,98,66,82,98,99,115,68,67,83,99,115,68,84,84,84,100,87,87,87,87,87],
+  [112,112,128,144,144,112,128,129,129,161,130,130,130,129,129,115,131,131,146,162,115,116,132,148,164,133,149,149,149,165,136,136,136,136,136],
+  [162,177,177,193,208,162,178,194,194,211,180,180,196,212,212,181,196,196,197,215,182,199,198,199,215,183,184,200,201,217,216,200,186,202,218],
+  [51,67,68,68,84,22,36,37,52,68,24,22,23,39,55,25,9,24,40,57,26,58,26,42,42,27,29,43,59,59,29,61,61,61,60],
+  [81,113,96,113,145,82,82,113,146,146,67,83,115,147,163,69,85,117,149,165,71,87,119,151,167,73,105,121,137,169,74,91,123,155,170],
+  [84,100,115,132,148,84,100,116,132,148,85,102,118,134,149,88,104,119,136,152,74,106,121,138,170,91,75,123,171,155,141,125,125,125,109],
+  [148,164,164,163,179,164,180,197,196,214,183,199,215,214,216,185,200,216,233,217,202,202,218,186,218,187,187,203,221,219,188,189,189,189,221],
+  [36,68,84,101,133,39,71,87,88,120,41,57,73,106,122,58,74,75,91,107,60,76,93,109,125,94,94,110,126,126,95,111,111,111,127],
+  [101,133,149,164,196,120,152,152,167,199,122,138,170,185,201,139,155,171,170,186,125,141,157,172,188,126,126,142,158,158,127,143,143,143,159]
+];
+const SWX = [98,132,166,200,234,268,302,336,370,404,438,472,506,540,574];
+const SWY = [149,189,229,269,309,349,389,429,469,509,549,589,629,669,709,749];
+const QX = [183,285,387,489], QY = [220,312,403,495,586,678];
+function ballLanding(g) {
+  const b = g.ball, gr = g.cfg.gravity;
+  let t = 0.02;
+  if (b.y > 0.1 || (b.vy || 0) > 0.5) t = ((b.vy || 0) + Math.sqrt(Math.max(0, (b.vy || 0) ** 2 + 2 * gr * Math.max(0, b.y)))) / gr;
+  return { x: b.x + (b.vx || 0) * t, z: b.z + (b.vz || 0) * t };
+}
+// v48: SWOS vede ogni squadra come se attaccasse verso il basso; per la squadra che attacca dall'altra parte
+// ruota il campo di 180 gradi. Qui facciamo lo stesso, e scambiamo destra/sinistra dei ruoli
+// cosi' il terzino sinistro resta sulla sua fascia
+const SW_SWAP = [3, 2, 1, 0, 7, 6, 5, 4, 9, 8];
+const swSlot = (g, p) => { const n = p.num - 2; return g.teams[p.team].attack > 0 ? n : SW_SWAP[n]; };
+const toSw = (g, team, x, z) => { const r = g.teams[team].attack; return { X: 336 + r * x / SW_U, Y: 129 + (r * z + HL) / L * 640 }; };
+const fromSw = (g, team, X, Y) => { const r = g.teams[team].attack; return { x: clamp(r * (X - 336) * SW_U, -HW + 1, HW - 1), z: r * (-HL + (Y - 129) / 640 * L) }; };
 function tacticalPos(g, p) {
   const a = g.teams[p.team].attack;
-  const b = g.ball;
-  const bd = clamp((b.z - (-a * HL)) * a / L, 0, 1);
-  // v42: come in SWOS la squadra sale e scende tutta insieme col pallone (piu' corta e piu' mobile);
-  // chi ha palla si allunga per dare opzioni di passaggio, chi difende si accorcia
-  const own = g.mode === 'restart' && g.restart ? g.restart.team === p.team : (g.lastTouch && g.lastTouch.team === p.team);
-  let d = p.hd * 0.55 + bd * 0.5 - 0.08 + (own ? 0.04 : -0.02); // v43: di nuovo larghi su tutto il campo
-  if (p.role === 'DF') d = Math.min(d, 0.55);
-  if (p.role === 'FW') d = Math.max(d, 0.35);
-  d = clamp(d, 0.05, 0.93);
-  const x = clamp(p.hx * HW * (own ? 0.95 : 0.85) + b.x * 0.3, -HW + 2, HW - 2);
-  let z = -a * HL + a * d * L;
+  if (p.num < 2) return { x: 0, z: -a * (HL - 2) };
+  const pb = g.tacBall || ballLanding(g);
+  const q = toSw(g, p.team, pb.x, pb.z);
+  const qx = clamp(q.X, 0, 700), qy = clamp(q.Y, 0, 900);
+  let xq = 0; while (xq < 4 && qx >= QX[xq]) xq++;
+  let yq = 0; while (yq < 6 && qy >= QY[yq]) yq++;
+  const xRef = xq === 0 ? 81 : QX[xq - 1], yRef = yq === 0 ? 129 : QY[yq - 1];
+  const xo = Math.trunc((qx - xRef - 51) * 5 / 15), yo = Math.trunc((qy - yRef - 45) * 5 / 15);
+  const cell = F442[swSlot(g, p)][xq + 5 * yq];
+  const X = clamp(xo + SWX[cell >> 4] - 4, 81, 590), Y = clamp(yo + SWY[cell & 15], 129, 769);
+  let { x, z } = fromSw(g, p.team, X, Y);
   if (g.cfg.offside) {
     const line = offsideLine(g, p.team);
     if (z * a > line - 0.8 && z * a > 0) z = (line - 0.8) * a;
@@ -240,15 +270,13 @@ function tacticalPos(g, p) {
 // v33: portiere con la palla in mano: come in SWOS la squadra si apre e risale, gli avversari tornano indietro;
 // le posizioni sono quelle tattiche come se il pallone fosse gia' a 30 m dalla porta, e nessuno resta nell'area
 function holdPos(g, p) {
-  const k = g.players[g.gkHold.id], end = Math.sign(k.z) || 1, b = g.ball;
-  const sx = b.x, sz = b.z;
-  b.x = 0; b.z = end * (HL - 30);
-  const t = tacticalPos(g, p);
-  b.x = sx; b.z = sz;
-  const edge = HL - PITCH.boxD - 1.5;
-  if (Math.abs(t.x) < PITCH.boxW / 2 + 1 && t.z * end > edge) t.z = end * (edge - (p.team === k.team ? 0 : 2));
-  if (p.team === k.team) t.x = clamp(t.x * 1.2, -HW + 2, HW - 2); // i compagni si allargano per ricevere
-  return t;
+  const k = g.players[g.gkHold.id];
+  const t = swRestartPos(g, p, 'KeeperHoldsBall', k.team);
+  if (t) return t;
+  g.tacBall = { x: 0, z: 0 };   // v48: come in SWOS, portiere con la palla = squadre schierate col pallone a centrocampo
+  const f = tacticalPos(g, p);
+  g.tacBall = null;
+  return f;
 }
 
 // linea del fuorigioco per chi attacca: la piu' avanzata tra pallone e penultimo avversario (in metri verso la porta avversaria)
@@ -347,8 +375,8 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   g.mode = 'restart'; g.modeT = 0;
   g.restart = { type, team, taker: taker.id, fade, placed: !fade, tx, tz, fx: q.x, fz: q.z, readyT: fade ? FADE.ready : 0 };
   for (const p of g.players) p.rt = null;
-  if (type === 'throw') throwLayout(g, team, taker);
-  if (type === 'corner') cornerLayout(g, team, taker);
+  const swName = swRestartName(g, type, team);
+  if (swName) for (const p of active(g)) if (p.id !== taker.id && p.role !== 'GK') { const t = swRestartPos(g, p, swName, team); if (t) p.rt = t; }
   if (fade) for (const p of active(g)) if (!p.rt && p.id !== taker.id && p.role !== 'GK') { const t = tacticalPos(g, p); p.rt = { x: t.x, z: t.z }; }
   // gli avversari troppo vicini vanno a distanza regolamentare
   const minD = type === 'throw' ? 2.2 : 9.3; // regolamento: 2 m nella rimessa laterale, 9,15 m negli altri casi
@@ -372,65 +400,40 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   if (team === 0) g.controlled = taker.id;
 }
 
-// destinazioni per i giocatori a palla ferma (p.rt): ci vanno di corsa mentre il battitore si prepara
-function assignNearest(players, slots) {
-  const free = players.slice();
-  for (const sl of slots) {
-    if (!free.length) break;
-    let bi = 0, bd = 1e9;
-    free.forEach((p, i) => { const d = Math.hypot(p.x - sl.x, p.z - sl.z); if (d < bd) { bd = d; bi = i; } });
-    const p = free.splice(bi, 1)[0]; p.rt = { x: clamp(sl.x, -HW + 0.8, HW - 0.8), z: clamp(sl.z, -HL + 0.8, HL - 0.8) };
-    if (sl.mark) sl.markOf = p;
-  }
+// v48: posizioni a palla ferma di SWOS (rimesse laterali, angoli, rimesse dal fondo, portiere con la palla):
+// 'att' per chi batte, 'def' per gli altri; coordinate di SWOS dal fondo della propria meta' campo,
+// +-1000 = spostamento rispetto al pallone; 22222 = segue la posizione normale
+const SW_RT = {
+  CornerLeft: { att: [[250,5],[100,600],[200,277],[300,277],[490,600],[150,500],[250,600],[350,500],[450,555],[210,611],[290,611]], def: [[250,2],[175,38],[225,22],[275,22],[325,38],[150,111],[200,55],[300,83],[400,166],[200,300],[300,300]] },
+  CornerRight: { att: [[250,5],[10,600],[200,277],[300,277],[400,277],[50,555],[150,500],[250,600],[350,500],[210,611],[290,611]], def: [[250,2],[175,38],[225,22],[275,22],[325,38],[100,166],[200,83],[300,55],[350,111],[200,300],[300,300]] },
+  GoalOutLeft: { att: [[290,10],[100,166],[200,133],[300,133],[400,166],[100,355],[200,277],[300,277],[400,355],[200,444],[300,444]], def: [[250,11],[100,144],[200,144],[300,144],[400,144],[100,244],[200,277],[300,277],[400,244],[200,444],[300,444]] },
+  GoalOutRight: { att: [[210,10],[100,166],[200,133],[300,133],[400,166],[100,355],[200,277],[300,277],[400,355],[200,444],[300,444]], def: [[250,11],[100,144],[200,144],[300,144],[400,144],[100,244],[200,277],[300,277],[400,244],[200,444],[300,444]] },
+  KeeperHoldsBall: { att: [[1000,0],[100,166],[200,133],[300,133],[400,166],[100,355],[200,277],[300,277],[400,355],[200,444],[300,444]], def: [[250,11],[100,144],[200,144],[300,144],[400,144],[100,244],[200,277],[300,277],[400,244],[200,444],[300,444]] },
+  Penalty: { att: [[250,5],[100,277],[200,277],[300,277],[400,277],[100,500],[200,500],[300,500],[400,500],[220,555],[250,522]], def: [[250,2],[175,88],[225,122],[275,122],[325,88],[70,155],[200,166],[300,166],[430,155],[150,300],[300,300]] },
+  ThrowInForwardRight: { att: [[22222,22222],[22222,22222],[22222,22222],[-1075,0],[-1025,0],[22222,22222],[22222,22222],[-1075,50],[-1050,75],[22222,22222],[22222,22222]], def: null },
+  ThrowInCenterRight: { att: [[22222,22222],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[-1100,25],[-1075,-20],[-1025,-25],[22222,22222],[-1075,75]], def: null },
+  ThrowInBackRight: { att: [[22222,22222],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[-1075,-50],[-1075,0],[-1025,0],[22222,22222],[22222,22222]], def: null },
+  ThrowInForwardLeft: { att: [[22222,22222],[1025,0],[1075,0],[22222,22222],[22222,22222],[1075,50],[1050,75],[22222,22222],[22222,22222],[22222,22222],[22222,22222]], def: null },
+  ThrowInCenterLeft: { att: [[22222,22222],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[1025,-25],[1075,-20],[1100,25],[22222,22222],[22222,22222],[1075,75]], def: null },
+  ThrowInBackLeft: { att: [[22222,22222],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[1025,0],[1075,0],[1075,-50],[22222,22222],[22222,22222],[22222,22222]], def: null },
+};
+function swRestartPos(g, p, name, restTeam) {
+  const tb = SW_RT[name] && SW_RT[name][p.team === restTeam ? 'att' : 'def'];
+  if (!tb) return null;
+  const e = tb[p.role === 'GK' ? 0 : 1 + swSlot(g, p)];
+  if (!e || e[0] === 22222) return null;
+  let X, Y;
+  if (Math.abs(e[0]) >= 1000) { const bt = toSw(g, p.team, g.ball.x, g.ball.z); X = bt.X + e[0] - Math.sign(e[0]) * 1000; Y = bt.Y + e[1]; }
+  else { X = e[0] + 86; Y = e[1] + 129; }
+  const r = fromSw(g, p.team, clamp(X, 81, 590), clamp(Y, 129, 769));
+  return { x: clamp(r.x, -HW + 0.8, HW - 0.8), z: clamp(r.z, -HL + 0.8, HL - 0.8) };
 }
-// rimessa laterale, come nei video di SWOS: un paio di compagni vicini al battitore per il passaggio corto,
-// in attacco due punte in area ognuna marcata stretta; chi difende marca i compagni vicini dal lato della porta
-function throwLayout(g, team, taker) {
-  const b = g.ball, sx = Math.sign(b.x), a = g.teams[team].attack;
-  const toOpp = (oppGoalZ(g, team) - b.z) * a;          // metri dalla linea di fondo avversaria
-  const zone = toOpp < 35 ? 'att' : toOpp > L - 35 ? 'def' : 'mid';
-  const mates = active(g).filter(p => p.team === team && p.role !== 'GK' && p.id !== taker.id);
-  const opps = active(g).filter(p => p.team !== team && p.role !== 'GK');
-  const P = (inX, dz) => ({ x: b.x - sx * inX, z: b.z + a * dz });   // inX metri dentro il campo, dz verso l'attacco
-  let slots;
-  if (zone === 'att') {
-    const og = oppGoalZ(g, team);
-    slots = [P(10, -1), P(11, -9), P(5, 8),
-      { x: -sx * 2, z: og - a * 11 }, { x: sx * 6, z: og - a * 9 }, { x: 0, z: og - a * 22 }];
-  } else if (zone === 'def') {
-    slots = [P(8, 2), P(11, -8), P(6, 10), P(18, 4)];
-  } else {
-    slots = [P(10, -9), P(13, 3), P(4, 8), P(9, 1)];
-  }
-  assignNearest(mates, slots);
-  // gli altri compagni: posizione tattica spostata verso il lato della rimessa
-  for (const p of mates) if (!p.rt) { const t = tacticalPos(g, p); p.rt = { x: t.x * 0.7 + b.x * 0.3, z: t.z }; }
-  // difesa: marcatura stretta dei compagni vicini, dal lato della propria porta
-  const dg = -g.teams[team === 0 ? 1 : 0].attack; // verso la porta di chi difende
-  const marked = mates.filter(p => p.rt && Math.hypot(p.rt.x - b.x, p.rt.z - b.z) < 16 || (p.rt && zone === 'att' && Math.abs(p.rt.z - oppGoalZ(g, team)) < 13));
-  const mslots = marked.map(p => ({ x: p.rt.x + (p.rt.x > 0 ? -0.6 : 0.6) * 0, z: p.rt.z + dg * 1.4 }));
-  mslots.push({ x: b.x - sx * 9.5, z: b.z + dg * 6 });   // uno che copre lo spazio davanti alla rimessa
-  assignNearest(opps, mslots);
-  for (const p of opps) if (!p.rt) { const t = tacticalPos(g, p); p.rt = { x: t.x * 0.75 + b.x * 0.25, z: t.z }; }
-}
-// calcio d'angolo: 3 attaccanti in area (primo palo, dischetto, secondo palo) ognuno con il marcatore,
-// uno al limite per la respinta, uno corto per lo schema; i difensori restanti sulla linea dell'area
-function cornerLayout(g, team, taker) {
-  const b = g.ball, sx = Math.sign(b.x), og = oppGoalZ(g, team), a = g.teams[team].attack;
-  const mates = active(g).filter(p => p.team === team && p.role !== 'GK' && p.id !== taker.id)
-    .sort((p1, p2) => (p2.sk.hea || 0) - (p1.sk.hea || 0));
-  const opps = active(g).filter(p => p.team !== team && p.role !== 'GK');
-  const slots = [{ x: sx * 2.5, z: og - a * 6 }, { x: 0, z: og - a * 11 }, { x: -sx * 3.5, z: og - a * 8 },
-    { x: -sx * 1, z: og - a * 19 }, { x: b.x - sx * 7, z: og - a * 4 }];
-  // i piu' bravi di testa in area
-  mates.slice(0, 3).forEach((p, i) => p.rt = { x: slots[i].x, z: slots[i].z });
-  assignNearest(mates.filter(p => !p.rt), slots.slice(3));
-  for (const p of mates) if (!p.rt) { const t = tacticalPos(g, p); p.rt = { x: t.x * 0.6, z: t.z }; }
-  const ms = [];
-  for (const p of mates) if (Math.abs(p.rt.z - og) < 21) ms.push({ x: p.rt.x * 0.9, z: p.rt.z + a * 1.0 }); // tra l'uomo e la porta
-  ms.push({ x: sx * 3.6, z: og - a * 1.2 });   // uno sul primo palo
-  assignNearest(opps, ms);
-  for (const p of opps) if (!p.rt) { const t = tacticalPos(g, p); p.rt = { x: t.x * 0.6, z: t.z }; }
+function swRestartName(g, type, team) {
+  const bt = toSw(g, team, g.ball.x, g.ball.z);
+  if (type === 'throw') return 'ThrowIn' + (bt.Y < 342 ? 'Forward' : bt.Y < 556 ? 'Center' : 'Back') + (bt.X >= 336 ? 'Right' : 'Left');
+  if (type === 'corner') return bt.X >= 336 ? 'CornerLeft' : 'CornerRight';
+  if (type === 'goalkick') return bt.X < 336 ? 'GoalOutRight' : 'GoalOutLeft';
+  return null;
 }
 
 function setFreeKick(g, team, x, z) {
@@ -1042,6 +1045,7 @@ function aiPlayer(g, p, dt) {
       let ready = true;
       if (g.restart.type === 'throw' || g.restart.type === 'corner') // aspetta che i compagni siano in posizione (max 3 s)
         ready = sinceReady(g) > 2.5 || active(g).every(q => !q.rt || q.team !== p.team || Math.hypot(q.x - q.rt.x, q.z - q.rt.z) < 4);
+      if (g.restart.type === 'throw') { aiThrowIn(g, p); return; }
       if (sinceReady(g) > wait && ready) aiRestartKick(g, p);
       return;
     }
@@ -1219,6 +1223,36 @@ function bestForwardMate(g, p) {
   return best;
 }
 
+// v48: rimessa laterale del computer come in SWOS: aspetta 2-3 secondi, poi la batte corta al giocatore
+// piu' vicino in una delle direzioni buone (avanti / in diagonale / verso il centro, secondo la zona);
+// se il piu' vicino in quella direzione e' un avversario aspetta che si liberi un compagno
+function aiThrowIn(g, p) {
+  const b = g.ball, a = g.teams[p.team].attack, r = g.restart;
+  if (r.aiWait == null) r.aiWait = 2 + rnd() * 1.3;
+  if (sinceReady(g) < r.aiWait) return;
+  const ix = -Math.sign(b.x) || 1, bt = toSw(g, p.team, b.x, b.z);
+  const S = Math.SQRT1_2;
+  const dirs = bt.Y < 342 ? [[0, a], [ix * S, a * S]] : bt.Y < 556 ? [[ix, 0], [ix * S, a * S]] : [[ix * S, -a * S], [ix, 0]];
+  let best = null, bd = 1e9;
+  for (const [dx, dz] of dirs) {
+    let near = null, nd = 1e9;
+    for (const q of active(g)) {
+      if (q.id === p.id) continue;
+      const vx = q.x - b.x, vz = q.z - b.z, d = Math.hypot(vx, vz);
+      if (d < 0.5 || (vx * dx + vz * dz) / d < Math.cos(Math.PI / 8)) continue;   // entro 22,5 gradi
+      if (d < nd) { nd = d; near = q; }
+    }
+    if (near && near.team === p.team && nd < bd) { bd = nd; best = near; }
+  }
+  if (!best && sinceReady(g) > r.aiWait + 4) {   // nessuno libero da un pezzo: al compagno piu' vicino
+    for (const q of active(g)) if (q.team === p.team && q.id !== p.id) { const d = dist2(q, b); if (d < bd) { bd = d; best = q; } }
+  }
+  if (!best) return;
+  const d = norm(best.x - p.x, best.z - p.z); p.fx = d.x; p.fz = d.z;
+  doKick(g, p, 'throw', 0, d, false, best);
+  afterRestartKick(g, 'throw');
+}
+
 function aiRestartKick(g, p) {
   const type = g.restart.type;
   const og = oppGoalZ(g, p.team);
@@ -1327,13 +1361,19 @@ function aiKeeper(g, k, dt) {
     doKick(g, k, 'punt', 0.3 + rnd() * 0.4, d, false); k.clearT = g.time || 0; return;
   }
   if (g.mode !== 'play') { goTo(g, k, clamp(b.x * 0.16, -2.6, 2.6), z0 + a * 1.4, 0.9); return; }
+  // v48: in SWOS il portiere decide a ogni aggiornamento della squadra (25 volte al secondo), non a ogni fotogramma
+  k.gkAcc = (k.gkAcc || 0) + dt;
+  if (k.gkAcc < 0.04) return;
+  k.gkAcc %= 0.04;
   gkSwos(g, k, dt);
 }
 
 // ---------- v47: portiere di SWOS (piazzamento, tuffo, presa, respinta) ----------
 // contatore "a fotogrammi" come quello di SWOS: decide in modo pseudo-casuale chi prova la presa e quanto lungo e' il tuffo
 // (il contatore di SWOS e' di fatto un numero casuale: qui lo estraiamo dal generatore del gioco)
-const gkTick = g => Math.floor(rnd() * 65536);
+// v48: come in SWOS e' il contatore dei fotogrammi (50 al secondo), con un punto di partenza casuale per partita:
+// cosi' la lunghezza del tuffo cambia ogni 4 fotogrammi e non a ogni controllo
+const gkTick = g => { if (g.tickOff == null) g.tickOff = Math.floor(rnd() * 65536); return (Math.floor((g.time || 0) * 50) + g.tickOff) & 0xFFFF; };
 // dove la palla attraversa il piano a distanza f dalla linea di porta di questo portiere (come UpdateBallVariables: solo gravita')
 function gkCross(g, k, f) {
   const b = g.ball, c = g.cfg, a = g.teams[k.team].attack, z0 = ownGoalZ(g, k.team);
@@ -1540,6 +1580,11 @@ function ballTouches(g) {
     if (k.state === 'dive') {
       // v47: contatto del corpo in tuffo (SWOS: finestra larga quanto la figura, entro 7 unita' in profondita', palla sotto 20)
       if (k.diveHit || b.vz * a >= 0) continue;
+      // v48: in SWOS il contatto del tuffo si controlla solo quando la squadra del portiere si aggiorna (25 volte al secondo):
+      // una palla veloce puo' attraversare la fascia di 7 unita' tra due controlli
+      const f50 = Math.floor((g.time || 0) * 50);
+      if (f50 === k.diveChk || (f50 & 1) !== k.team) continue;
+      k.diveChk = f50;
       const lat = b.x - k.x, dir = Math.sign(k.vx) || 1;
       const okX = dir < 0 ? (lat > -0.7 && lat < 2.3) : (lat < 0.7 && lat > -2.3);
       if (okX && Math.abs(k.z - b.z) <= 7 * SW_UY && b.y <= 20 * SW_Z) { gkDiveContact(g, k); return; }

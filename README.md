@@ -6,6 +6,13 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v48
+Dati presi dal motore vero di SWOS (OpenSWOS fatto girare con i dischi Amiga):
+- Squadra schierata come in SWOS: per ogni giocatore la tabella del 4-4-2 dell'Amiga (35 zone del pallone); la squadra sale e scende tutta insieme seguendo il punto dove cadrà la palla.
+- Palle ferme di SWOS: posizioni vere per rimesse laterali, calci d'angolo, rimesse dal fondo e portiere con la palla in mano.
+- Rimessa laterale del computer come in SWOS: aspetta 2-3 secondi e la batte corta al compagno più vicino nella direzione giusta (non più lanci a 24 m a un compagno fermo).
+- Portiere: decide 25 volte al secondo e il contatto del tuffo si controlla con lo stesso ritmo di SWOS, come il "contatore" dell'originale: ora un tiro angolato preciso può battere il portiere come in SWOS (prima le parava quasi tutte).
+
 ## v47
 Portiere di SWOS (dalla documentazione di OpenSWOS):
 - Piazzamento: se il tiro non va in porta chiude a metà tra palla e porta; sul tiro in porta si sposta piano dove passerà la palla.
