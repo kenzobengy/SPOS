@@ -6,6 +6,13 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v41
+- Dribbling a 360 gradi: la palla gira con il giocatore e resta al piede; si perde solo col contrasto o calciando.
+- Computer: chi ha la palla vicina (entro 6 m) e non è sua ci va sopra, niente più omini fermi a guardarla.
+- Retropassaggio: il portiere non si tuffa più sul pallone del compagno, gli va incontro e lo rinvia coi piedi.
+- Portiere con la palla in mano: la tiene stretta al petto come in SWOS.
+- Inquadratura più larga, come in SWOS: circa 54 m di campo in verticale (prima 46).
+
 ## v40
 Dal test della v39:
 - Attrito dell'erba molto più forte: la palla rallenta e si ferma, anche dopo tiri e rimbalzi; i passaggi sono calibrati per arrivare al compagno.

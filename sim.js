@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v40';
+export const VERSION = 'v41';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -576,6 +576,7 @@ function doKick(g, p, kind, power, dirIn, human, target) {
   speed *= c.ballSpeed;
   g.lastKickBy = { team: p.team, id: p.id, kind };
   // v22: evento per il registro di debug
+  g.dribbler = null;
   g.events.push({ type: 'kickInfo', kind, human: !!human, id: p.id, team: p.team, speed: +speed.toFixed(1), vy: +vy.toFixed(1), holdT: human && g.hold ? +g.hold.t.toFixed(3) : null, target: target ? target.id : null });
   b.vx = dir.x * speed; b.vz = dir.z * speed; b.vy = vy; b.spin = 0;
   if (b.y < 0.05) b.y = 0.05;
@@ -997,6 +998,10 @@ function aiPlayer(g, p, dt) {
     aiTryHeader(g, p);
     return;
   }
+  // v40: palla vicina e non nostra: ci si va sopra (in SWOS nessuno guarda passare il pallone)
+  if (p.team !== 0 && g.lastTouch.team !== p.team && dist2(p, b) < 6 && b.y < 2) {
+    goTo(g, p, b.x + b.vx * 0.15, b.z + b.vz * 0.15 * c.vScale, 1); aiTryHeader(g, p); return;
+  }
   // v39: niente omini "imbambolati": quando il computer difende, il secondo piu' vicino al pallone
   // stringe tra palla e porta (raddoppio), come fanno i difensori di SWOS, invece di restare fermo in formazione
   if (p.team !== 0 && g.lastTouch.team !== p.team && dist2(p, b) < 24) {
@@ -1205,7 +1210,17 @@ function aiKeeper(g, k, dt) {
     goTo(g, k, 0, z0 + a * 1.2, 0.7); return;
   }
   if (k.state !== 'run') return;
-  const toward = b.vz * a < -6;
+  // v40: palla giocata dal compagno (retropassaggio): niente tuffo, il portiere ci va incontro e la gioca coi piedi
+  if (g.mode === 'play' && g.lastTouch.team === k.team && g.lastTouch.id !== k.id && b.y < 1 && Math.abs(b.x) < PITCH.boxW / 2 && (b.z - z0) * a < PITCH.boxD) {
+    const tt = clamp(dist2(k, b) / 12, 0, 0.5);
+    goTo(g, k, b.x + b.vx * tt, b.z + b.vz * tt * c.vScale, 1); return;
+  }
+  // palla al piede del portiere: rinvio lungo
+  if (g.mode === 'play' && g.lastTouch.id === k.id && (g.time || 0) - (k.clearT || -9) > 1 && dist2(k, b) < 1.3 && b.y < 0.5 && Math.hypot(b.vx, b.vz) < 12 && !(k.team === 0 && g.controlled === k.id)) {
+    const d = norm(-k.x * 0.15 + (rnd() - 0.5) * 0.8, a); k.fx = d.x; k.fz = d.z;
+    doKick(g, k, 'punt', 0.3 + rnd() * 0.4, d, false); k.clearT = g.time || 0; return;
+  }
+  const toward = b.vz * a < -6 && g.lastTouch.team !== k.team;
   if (toward && g.mode === 'play') {
     const t = (z0 + a * 0.8 - b.z) / (b.vz * c.vScale);
     if (t > 0 && t < 1.4) {
@@ -1391,7 +1406,7 @@ function ballTouches(g) {
       // v39: come in SWOS i giocatori tecnici girano su se stessi tenendo palla (dribbling a 360 gradi)
       // v40: senza avversari addosso la palla resta al piede anche girando su se stessi; la si perde col contrasto
       const press = nearestOpponent(g, p).d < 2.5;
-      if (cosA < -0.5) keep = press ? clamp(0.35 + cc * 0.4 - spF * 0.1, 0.1, 0.8) : clamp(0.85 + cc * 0.15, 0, 0.98); // inversione
+      if (cosA < -0.5) keep = press ? clamp(0.35 + cc * 0.4 - spF * 0.1, 0.1, 0.8) : 1; // inversione
       else if (cosA < 0.5) keep = press ? clamp(0.7 + cc * 0.3 - spF * 0.1, 0.4, 0.97) : 1;                              // circa 90 gradi
       if (rnd() > keep) {
         // la palla continua per la sua strada: il giocatore la lascia indietro
@@ -1405,6 +1420,7 @@ function ballTouches(g) {
     b.x = p.x + p.fx * near; b.z = p.z + p.fz * near;
     p.cool = c.touchCooldown;
     p.dribDir = { x: p.fx, z: p.fz };
+    g.dribbler = p.id; // v40: palla al piede: gira insieme al giocatore (dribbling a 360 gradi)
   } else {
     b.vx *= 0.25; b.vz *= 0.25; b.vy = 0; b.spin = 0;
     b.x = p.x + p.fx * 0.45; b.z = p.z + p.fz * 0.45;
@@ -1467,6 +1483,22 @@ function moveBall(g, inp, dt) {
     if (sp > 0) { b.vx *= nsp / sp; b.vz *= nsp / sp; }
   }
   if (b.y < 0.05 && Math.hypot(b.vx, b.vz) < 0.15) { b.vx = b.vz = 0; }
+  // v40: dribbling a 360 gradi come in SWOS: finche' il giocatore ha la palla al piede, quando gira la palla
+  // gira con lui (resta davanti ai piedi); la perde solo se un avversario la tocca o se la calcia
+  if (g.dribbler != null && g.mode === 'play') {
+    const dp = g.players[g.dribbler];
+    if (!dp || dp.off || g.lastTouch.id !== dp.id || dp.state !== 'run' || b.y > 0.3 || dist2(dp, b) > 1.4) g.dribbler = null;
+    else {
+      const sp = Math.hypot(dp.vx, dp.vz);
+      const rx = b.x - dp.x, rz = b.z - dp.z, rl = Math.hypot(rx, rz) || 1;
+      if (sp > 1 && (rx * dp.fx + rz * dp.fz) / rl < 0.8) {
+        const near = 0.4;
+        b.x = dp.x + dp.fx * near; b.z = dp.z + dp.fz * near;
+        const push = Math.max(sp * 1.05, 2.5);
+        b.vx = dp.fx * push; b.vz = dp.fz * push; b.spin = 0;
+      }
+    }
+  }
 
   // barriera: il pallone basso rimbalza sui giocatori della barriera (anche appena calciato)
   if (g.mode === 'play' && b.y < 1.9) {

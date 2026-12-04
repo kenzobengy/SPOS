@@ -64,7 +64,7 @@ scene.background = new THREE.Color(0x37373c);
 // il campo appaia schiacciato a 0.80 in altezza (rettangolo perfetto, omini in piedi).
 // Scala come l'originale: in un 4:3 si vedono 46 m di larghezza, quindi l'altezza dello schermo vale 34.5 m.
 const SWOS_TILT = Math.acos(0.80);
-const VIEW_H = 36.6; // v19: circa il 6% piu' lontana, come chiesto e come le misure del video di SWOS
+const VIEW_H = 43; // v41: misurato sul video di SWOS: in verticale si vedono circa 54 m di campo (prima 46)
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x335533, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-20, 60, 25); scene.add(sun);
@@ -1072,9 +1072,12 @@ function drawFrame(g = game) {
     const tk = g.players[g.restart.taker], sc = playerScale * (settings.playerScale || 1);
     ballMesh.position.set(tk.x - tk.fx * 0.12 * sc, 2.2 * sc, tk.z - tk.fz * 0.12 * sc);
   }
-  if (g.gkHold && g.mode !== 'replay') { // v40: il portiere ha la palla tra le mani alzate
+  // v40: portiere con la palla stretta al petto (come in SWOS); con gli sprite la palla e' disegnata nella figura
+  ballMesh.visible = true;
+  if (g.gkHold && g.players[g.gkHold.id]) {
     const gk = g.players[g.gkHold.id], sc = playerScale * (settings.playerScale || 1);
-    if (gk) ballMesh.position.set(gk.x + gk.fx * 0.15 * sc, 2.0 * sc, gk.z + gk.fz * 0.15 * sc);
+    ballMesh.position.set(gk.x + gk.fx * 0.3 * sc, 1.1 * sc, gk.z + gk.fz * 0.3 * sc);
+    if (settings.sprites === 'swos') ballMesh.visible = false;
   }
   ballMesh.rotation.x += b.vz * 0.05; ballMesh.rotation.z -= b.vx * 0.05;
   // v34: con gli sprite la palla segue lo stesso ordine di disegno: se e' dietro al giocatore, il corpo la copre

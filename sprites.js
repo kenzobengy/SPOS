@@ -50,7 +50,13 @@ function upright(G, c, d, frame, o) {
   rect(G, tx, y0 + 5, tw, 6, shirt);
   rect(G, tx + tw - 1, y0 + 5, 1, 6, shirtD);           // ombra sul fianco
   // braccia
-  if (o.armsUp) {
+  if (o.holdBall) { // v40: portiere con la palla stretta al petto, come in SWOS
+    rect(G, tx - 1, y0 + 5, 1, 3, skin); rect(G, tx + tw, y0 + 5, 1, 3, skin);
+    if (!back) {
+      rect(G, cx - 2, y0 + 6, 4, 3, 0xffffff); put(G, cx - 1, y0 + 7, 0x202020); put(G, cx + 1, y0 + 8, 0x202020);
+      put(G, tx, y0 + 8, skin); put(G, tx + tw - 1, y0 + 8, skin);
+    }
+  } else if (o.armsUp) {
     rect(G, tx - 1, y0 + 1, 1, 5, skin); rect(G, tx + tw, y0 + 1, 1, 5, skin);
     put(G, tx - 1, y0 + 5, shirt); put(G, tx + tw, y0 + 5, shirt);
   } else if (side) {
@@ -118,7 +124,7 @@ export function drawSprite(ctx, colors, fx, fz, state, anim, speed, extra = {}) 
     case 'bike': lying(G, c, -sx, -sy, { lift: 6, spread: 2 }); break;
     case 'header': case 'jhead': upright(G, c, d, -1, { lift: 3 }); break;
     default:
-      upright(G, c, d, extra.throwin || extra.raised ? -1 : frame, { armsUp: !!(extra.throwin || extra.raised || extra.holding) });
+      upright(G, c, d, extra.throwin || extra.raised ? -1 : frame, { armsUp: !!(extra.throwin || extra.raised), holdBall: !!extra.holding && !extra.throwin && !extra.raised });
   }
   // contorno scuro di un pixel attorno alla figura, come gli sprite a 16 colori
   const out = new Array(SW * SH).fill(false);
