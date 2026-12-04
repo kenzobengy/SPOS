@@ -1002,18 +1002,18 @@ function setupGround(kind) {
   if (GR.snowMesh) { scene.remove(GR.snowMesh); GR.snowTex.dispose(); GR.snowMesh = null; }
   if (kind === 'rain' || kind === 'heavy') {
     for (let i = 0; i < 90; i++) {
-      const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xdfeaf2, transparent: true, opacity: 0, depthWrite: false }));
+      const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xdfeaf2, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
       m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); GR.rings.push({ m, t: 1, life: 1, size: 0.3 });
     }
   }
   if (kind === 'snow') {
     const cv = document.createElement('canvas'); cv.width = Math.round(SNOW_HX * 2 * SNOW_PX); cv.height = Math.round(SNOW_HZ * 2 * SNOW_PX);
-    const c = cv.getContext('2d');
+    const c = cv.getContext('2d', { willReadFrequently: true }); // v74: canvas in memoria normale: sui telefoni il caricamento continuo dava fotogrammi senza neve (sfarfallio)
     c.fillStyle = 'rgba(250,252,255,.42)'; c.fillRect(0, 0, cv.width, cv.height);
     for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(255,255,255,${0.05 + Math.random() * 0.12})`; c.beginPath(); c.arc(Math.random() * cv.width, Math.random() * cv.height, 2 + Math.random() * 7, 0, Math.PI * 2); c.fill(); }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(SNOW_HX * 2, SNOW_HZ * 2), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2; m.position.y = 0.012; m.receiveShadow = true; scene.add(m);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(SNOW_HX * 2, SNOW_HZ * 2), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.012; m.renderOrder = 1; m.receiveShadow = true; scene.add(m);
     Object.assign(GR, { snowMesh: m, snowCv: cv, snowCtx: c, snowTex: tex, acc: 0 });
   }
 }
@@ -1038,7 +1038,7 @@ function updateGround(dt, cx, cz) {
     const b = game.ball; if (b.y < 0.35 && Math.hypot(b.vx, b.vz) > 0.5) { c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.arc((b.x + SNOW_HX) * P, (b.z + SNOW_HZ) * P, 0.2 * P, 0, Math.PI * 2); c.fill(); } // scia della palla
     c.globalCompositeOperation = 'source-over';
     GR.acc += dt; if (GR.acc > 0.6) { GR.acc = 0; c.fillStyle = 'rgba(250,252,255,.012)'; c.fillRect(0, 0, GR.snowCv.width, GR.snowCv.height); } // continua a nevicare: il campo si imbianca e le orme si richiudono
-    if ((GR.frame++ & 1) === 0) GR.snowTex.needsUpdate = true;
+    GR.up = (GR.up || 0) + dt; if (GR.up > 0.2) { GR.up = 0; GR.snowTex.needsUpdate = true; } // aggiornata 5 volte al secondo, basta per le orme
   }
 }
 function setupWeather() {

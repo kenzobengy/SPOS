@@ -6,6 +6,9 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v74
+- Neve a terra: tolto lo sfarfallio sui telefoni (il campo passava di colpo da bianco a verde). Lo strato di neve si aggiorna 5 volte al secondo con un metodo più sicuro e sta sempre sopra il prato.
+
 ## v73
 - Meteo "a terra": con la pioggia le gocce fanno cerchi sul prato, schizzi sotto chi corre e dove rimbalza la palla; con la neve il campo è imbiancato, i giocatori lasciano le orme e la palla la scia, che si richiudono piano mentre continua a nevicare.
 - Vista dall'alto: pioggia e neve che cadono molto più leggere (meno, più piccole e più trasparenti), per vedere bene il gioco.
