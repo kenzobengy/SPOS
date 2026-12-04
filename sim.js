@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v59';
+export const VERSION = 'v60';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -942,7 +942,7 @@ function moodMove(g, p, dt, heroPos) {
   if (p.mood === 'cheer') {
     if (p.id === g.hero && g.heroTo) { tx = g.heroTo.x; tz = g.heroTo.z; sp = 0.95; }
     else if (heroPos && p.role !== 'GK') { const a = p.id * 2.4; tx = heroPos.x + Math.cos(a) * 1.6; tz = heroPos.z + Math.sin(a) * 1.6; sp = 0.9; }
-  } else if (p.mood === 'sad') { const t = tacticalPos(g, p); tx = t.x; tz = t.z; sp = 0.25; }
+  } else if (p.mood === 'sad') { if (g.modeT > 2) { const t = tacticalPos(g, p); tx = t.x; tz = t.z; sp = 0.25; } } // v60: subito fermi a testa bassa, poi tornano piano
   const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
   if (sp && d > 0.6) goTo(g, p, tx, tz, sp); else { p.dvx = p.dvz = 0; }
 }

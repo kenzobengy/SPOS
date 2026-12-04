@@ -6,6 +6,11 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v60
+- Rimessa del portiere: la vista da dietro resta solo il tempo per dare l'effetto (~0,6 s), poi torna laterale.
+- Dopo il gol chi subisce si ferma subito a testa bassa, insieme all'esultanza degli altri; poi torna piano in posizione.
+- Ghiacciato: brina sul prato più leggera; fiocchi di neve dall'alto meno fitti e meno marcati.
+
 ## v59
 - Vista da dietro (inquadrature TV) solo sui calci piazzati di chi gioca: punizioni, rimesse dal fondo, rimesse del portiere con la palla in mano. Quelli del computer restano in vista laterale, tranne i rigori del computer, che si vedono da dietro per guidare bene il portiere.
 - Tolta l'attesa in più del computer aggiunta nella v58.

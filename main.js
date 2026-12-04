@@ -175,13 +175,13 @@ function makeGrassTexture(type, design) {
   c.putImageData(img, 0, 0);
   // v57: brina sul ghiacciato (chiazze bianche, piu' fitte ai bordi), pozzanghere scure su bagnato e fangoso
   if (type === 'GHIACCIATO' || type === 'BAGNATO' || type === 'FANGOSO') {
-    const frost = type === 'GHIACCIATO', N = frost ? 260 : type === 'FANGOSO' ? 90 : 45;
+    const frost = type === 'GHIACCIATO', N = frost ? 170 : type === 'FANGOSO' ? 90 : 45;
     for (let i = 0; i < N; i++) {
       let x = rnd() * pw, y = rnd() * ph;
       if (frost && rnd() < 0.6) { if (rnd() < 0.5) x = rnd() < 0.5 ? rnd() * pw * 0.12 : pw - rnd() * pw * 0.12; else y = rnd() < 0.5 ? rnd() * ph * 0.1 : ph - rnd() * ph * 0.1; }
       const r = (frost ? 20 + rnd() * 70 : 25 + rnd() * 90) * k / 4;
       const gr = c.createRadialGradient(x, y, 0, x, y, r);
-      if (frost) { gr.addColorStop(0, 'rgba(240,248,255,.35)'); gr.addColorStop(1, 'rgba(240,248,255,0)'); }
+      if (frost) { gr.addColorStop(0, 'rgba(240,248,255,.22)'); gr.addColorStop(1, 'rgba(240,248,255,0)'); }
       else { gr.addColorStop(0, type === 'FANGOSO' ? 'rgba(70,50,20,.35)' : 'rgba(20,50,40,.3)'); gr.addColorStop(0.7, 'rgba(120,150,170,.08)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); }
       c.fillStyle = gr; c.beginPath(); c.ellipse(x, y, r, r * (0.5 + rnd() * 0.5), rnd() * 3, 0, Math.PI * 2); c.fill();
     }
@@ -595,7 +595,7 @@ function poseTarget(m, o) {
     m.shoulders[0].rotation.set(-2.9, 0, 0.35); m.shoulders[1].rotation.set(-2.9, 0, -0.35); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.2;
     if ((o.speed || 0) < 1) { m.body.position.y = Math.abs(Math.sin(t)) * 0.28; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.3 + Math.abs(Math.cos(t)) * 0.3; }
   } else if (o.mood === 'sad') {
-    m.body.rotation.x = 0.38; m.shoulders[0].rotation.set(0.15, 0, 0.05); m.shoulders[1].rotation.set(0.15, 0, -0.05); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.1;
+    m.body.rotation.x = 0.5; m.shoulders[0].rotation.set(0.25, 0, 0.12); m.shoulders[1].rotation.set(0.25, 0, -0.12); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.1; // v60: piu' abbattuti
   } else if (o.mood === 'kneel') {
     m.body.position.y = -0.4; m.body.rotation.x = 0.3;
     m.hips[0].rotation.x = m.hips[1].rotation.x = -0.15; m.knees[0].rotation.x = m.knees[1].rotation.x = 1.55;
@@ -706,15 +706,15 @@ function drawWeatherOverlay(dt) {
   wxCv.style.width = window.innerWidth + 'px'; wxCv.style.height = window.innerHeight + 'px';
   c.clearRect(0, 0, w, h);
   if (!on) return;
-  const snow = WX.kind === 'snow', n = snow ? 220 : WX.kind === 'heavy' ? 340 : 170;
+  const snow = WX.kind === 'snow', n = snow ? 130 : WX.kind === 'heavy' ? 340 : 170;
   while (WXS.length < n) WXS.push({ x: Math.random() * w, y: Math.random() * h, s: 0.5 + Math.random(), p: Math.random() * 6 });
   WXS.length = n;
-  if (snow) c.fillStyle = 'rgba(255,255,255,.9)'; else { c.strokeStyle = WX.kind === 'heavy' ? 'rgba(210,225,240,.55)' : 'rgba(210,225,240,.42)'; c.lineWidth = 1; c.beginPath(); }
+  if (snow) c.fillStyle = 'rgba(255,255,255,.75)'; else { c.strokeStyle = WX.kind === 'heavy' ? 'rgba(210,225,240,.55)' : 'rgba(210,225,240,.42)'; c.lineWidth = 1; c.beginPath(); }
   for (const f of WXS) {
     if (snow) { f.y += dt * 28 * f.s; f.x += dt * (10 + Math.sin(f.p + f.y / 30) * 14); }
     else { f.y += dt * 520 * f.s; f.x -= dt * 120 * f.s; }
     if (f.y > h) { f.y -= h; f.x = Math.random() * w; } if (f.x < 0) f.x += w; if (f.x > w) f.x -= w;
-    if (snow) { c.beginPath(); c.arc(f.x, f.y, 0.8 + f.s * 1.2, 0, Math.PI * 2); c.fill(); }
+    if (snow) { c.beginPath(); c.arc(f.x, f.y, 0.7 + f.s * 1.0, 0, Math.PI * 2); c.fill(); }
     else { c.moveTo(f.x, f.y); c.lineTo(f.x + 4 * f.s, f.y - 16 * f.s); }
   }
   if (!snow) c.stroke();
@@ -803,7 +803,7 @@ function setPieceCam(g) {
   const other = g.lastTouch && g.lastTouch.id !== spc.taker;
   // v55: sul rigore, dopo la parata o il tocco, la vista da dietro resta ancora ~1,5 s per capire come finisce
   if (spc.pen && (other || g.mode === 'goal')) { if (spc.endT == null) spc.endT = spc.t; if (spc.t - spc.endT > 1.5) { spc.on = false; return false; } return true; }
-  if (spc.t > 2.5 || other) { spc.on = false; return false; }
+  if (spc.t > (spc.gk ? 0.65 : 2.5) || other) { spc.on = false; return false; } // v60: portiere: giusto il tempo dell'effetto, poi laterale
   return true;
 }
 const camBehind = () => spc.on && tvMode() && !replay;
