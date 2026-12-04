@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v43';
+export const VERSION = 'v44';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -19,11 +19,15 @@ export const DEFAULTS = {
   gameSpeed: 1.0,
   playerSpeed: 8.2,      // m/s di un giocatore medio (v27: misurato sui video di SWOS)
   playerAccel: 110,      // v39: risposta alla leva quasi immediata come in SWOS (inversione in ~0,15 s)
-  ballRollDrag: 0.9,    // v40: piu' attrito dell'erba: la palla si ferma come in SWOS (prima 0.45)
-  ballRollFric: 3.0,    // v40: m/s al secondo in meno sul prato (prima 1.6)
-  ballAirDrag: 0.12,
-  gravity: 15,
-  bounce: 0.4,
+  // v44: fisica della palla con i valori originali di SWOS (Amiga, 50 Hz) convertiti in metri:
+  // 1 unita' di SWOS = 0,1336 m; velocita' SWOS x 0,012945 = m/s; altezza: traversa (15 unita') = 3,4 m
+  ballRollDrag: 0,
+  ballRollFric: 10.36,  // SWOS: -16 di velocita' a fotogramma sul prato
+  ballAirFric: 6.47,    // SWOS: -10 in aria
+  ballAirDrag: 0,
+  gravity: 39.85,       // SWOS: 0,0703 unita'/fotogramma^2 (in altezza)
+  crossVy: 22.7,         // v44: cross del computer: calcio alto di SWOS (2,0 unita'/fotogramma)
+  bounce: 0.625,        // SWOS (campo normale): ogni rimbalzo tiene 160/256 della velocita' verticale e 192/256 di quella orizzontale
   dribblePush: 1.32,
   touchCooldown: 0.12,
   tapTime: 0.23,         // colpetto = passaggio (v26: soglia misurata su SWOS)
@@ -522,11 +526,25 @@ function findPassTarget(g, p, dir, maxAngleDeg = 40) {
   return best;
 }
 
-// v40: velocita' iniziale per arrivare sul compagno a circa 10 m/s, con attrito e resistenza dell'erba
-function needSpeed(c, d) {
-  let v = 14;
-  for (let i = 0; i < 5; i++) v = 10 + (c.ballRollDrag + c.ballRollFric / ((v + 10) / 2)) * d;
-  return v;
+// ---------- v44: valori di SWOS ----------
+const SW_U = 0.1336;                 // metri per unita' di SWOS
+const SW_V = 0.012945;               // m/s per unita' di velocita' di SWOS
+const SW_Z = 3.4 / 15;               // metri di altezza per unita' (traversa a 15)
+const SW_DZ = 50 * SW_Z;             // m/s per unita'/fotogramma in altezza
+const SW_SKILL = s => clamp(Math.round(s * 7), 0, 7);
+const SW_PASS_INC = [0, 48, 96, 144, 192, 256, 320, 384];
+const SW_KICK_INC = [-384, -270, -162, -54, 54, 162, 270, 384];
+const SW_FIN_INC = [-288, -160, -32, 96, 224, 352, 480, 608];
+const SW_SPIN_MULT = [5, 4, 3, 2, 2, 2, 2, 1, 1, 1];
+const SW_KICK_SPIN = [-32, 0, 32, 0, 0, -23, 23, 0, 0, -32, 0, 32, 23, 0, 0, 23, 32, 0, -32, 0, 0, 23, -23, 0, 0, 32, 0, -32, -23, 0, 0, -23];
+const SW_PASS_SPIN = [-16, 0, 16, 0, 0, -11, 11, 0, 0, -16, 0, 16, 11, 0, 0, 11, 16, 0, -16, 0, 0, 11, -11, 0, 0, 16, 0, -16, -11, 0, 0, -11];
+// direzione a 8 come SWOS: 0 su (verso -z sullo schermo), 1 su-destra, 2 destra... in senso orario; -1 = leva al centro
+function dir8(x, z) { if (!x && !z) return -1; return ((Math.round(Math.atan2(x, -z) / (Math.PI / 4)) % 8) + 8) % 8; }
+// velocita' del passaggio di SWOS in base alla distanza dal compagno (in unita' di SWOS)
+function swPassSpeed(dm) {
+  const d = dm / SW_U, d2 = d * d;
+  const sp = d2 < 2500 ? 1536 : d2 < 10000 ? 1664 : d2 < 22500 ? 1792 : d2 < 40000 ? 1877 : d2 < 62500 ? 1962 : d2 < 90000 ? 2048 : d2 < 122500 ? 2133 : 2218;
+  return sp;
 }
 // kind: 'pass' | 'shot' | 'throw' | 'punt'
 function doKick(g, p, kind, power, dirIn, human, target) {
@@ -537,15 +555,12 @@ function doKick(g, p, kind, power, dirIn, human, target) {
   if (kind === 'pass' || kind === 'throw') {
     const t = target || findPassTarget(g, p, dir);
     if (t) {
-      // distanza "di volo" (in lunghezza la palla corre vScale volte di piu')
+      // v44: come SWOS: la palla parte dritta verso il compagno (senza anticipo) con la velocita' della tabella
+      // per distanza, piu' il bonus del passaggio; e' il compagno che le corre incontro
       const dEff = Math.hypot(t.x - b.x, (t.z - b.z) / c.vScale);
-      const D = c.ballRollDrag;
-      speed = clamp(needSpeed(c, dEff), c.passMin, c.passMax);
-      const arrive = Math.max(speed - D * dEff, 4);
-      const lead = Math.log(speed / arrive) / D * 0.5; // tempo di volo (meta': il compagno poi va incontro alla palla)
+      const lead = human ? 0 : Math.min(dEff / 22, 0.8) * 0.5; // il computer anticipa un poco chi si muove
       const tx = t.x + t.vx * lead, tz = t.z + t.vz * lead * c.vScale;
-      const dEff2 = Math.hypot(tx - b.x, (tz - b.z) / c.vScale);
-      speed = clamp(needSpeed(c, dEff2) + 1, c.passMin, c.passMax);
+      speed = (swPassSpeed(Math.hypot(tx - b.x, (tz - b.z) / c.vScale)) + SW_PASS_INC[SW_SKILL(sk(p, 'pas'))]) * SW_V;
       dir = norm(tx - b.x, (tz - b.z) / c.vScale);
       g.passTo = { id: t.id, from: p.id, ctl: null };
       // v35: come in SWOS, durante un tuo passaggio il ricevitore lo guida il computer; tu controlli il compagno
@@ -557,23 +572,27 @@ function doKick(g, p, kind, power, dirIn, human, target) {
         }
         if (g.passTo.ctl == null) g.passTo.ctl = p.id;
       }
-    } else speed = 20;
-    // precisione del passaggio
-    const ps = sk(p, 'pas');
-    dir = rotate(dir, gauss() * (1 - ps) * 0.12);
-    speed *= 1 + gauss() * (1 - ps) * 0.08;
-    if (kind === 'throw') { if (human) { speed = 9 + power * 15; vy = 3 + power * 2.5; } else { speed = Math.min(speed, 16) * (0.85 + power * 0.4); vy = 3.4; } } // v43: colpetto corta, tenuto lunga
+    } else speed = 1792 * SW_V; // SWOS: passaggio senza compagno in quella direzione
+    // precisione del passaggio (solo il computer sbaglia, come in SWOS)
+    if (!human) { const ps = sk(p, 'pas'); dir = rotate(dir, gauss() * (1 - ps) * 0.12); }
+    // rimessa laterale: colpetto = passaggio con le mani; tenuto = lancio lungo come un calcio (SWOS)
+    if (kind === 'throw') { if (human && power > 0) { speed = 2208 * SW_V; vy = 1.25 * SW_DZ; } else { speed = Math.min(speed, 1792 * SW_V); vy = 0.6 * SW_DZ; } }
   } else if (kind === 'punt') {
-    speed = 21 + power * 6; vy = 9.5 + power * 2; // v43: come in SWOS il rinvio arriva verso il centrocampo
+    // SWOS: il rinvio del portiere e' un calcio normale (stessa forza del tiro), con l'effetto dopo
+    speed = 2208 * SW_V; vy = 1.25 * SW_DZ;
+    if (!human) { speed *= 0.9 + power * 0.2; vy *= 0.9 + power * 0.3; }
   } else if (kind === 'cross') {
     // cross del computer: power = velocita' gia' calcolata per arrivare sul punto voluto
-    speed = power; vy = 7.5;
+    speed = power; vy = c.crossVy;
     dir = rotate(dir, gauss() * (1 - sk(p, 'pas')) * 0.08);
   } else {
-    const ss = sk(p, 'sho');
-    speed = (c.shotMin + power * (c.shotMax - c.shotMin)) * (0.86 + 0.2 * ss);
-    vy = human ? 4.0 : 1.5 + power * 5.5; // umano: l'altezza la decide l'effetto dopo il calcio
-    dir = rotate(dir, gauss() * (1 - ss) * 0.09);
+    // v44: tiro di SWOS: forza fissa (2208) + abilita' (in area conta la "finalizzazione"); NON dipende da quanto tieni premuto
+    const ss = sk(p, 'sho'), og = oppGoalZ(g, p.team);
+    const toGoal = Math.abs(og - b.z) < 35 && (dir.z * Math.sign(og - b.z)) > 0.6;
+    const close = Math.abs(b.x) < 12.8 && Math.abs(og - b.z) < 12.3;
+    speed = (2208 + (toGoal ? (close ? SW_FIN_INC : SW_KICK_INC)[SW_SKILL(ss)] : 0)) * SW_V;
+    vy = 1.25 * SW_DZ;
+    if (!human) { speed *= 0.92 + power * 0.12; vy *= 0.55 + power * 0.5; dir = rotate(dir, gauss() * (1 - ss) * 0.09); }
   }
   markOffside(g, p);
   // statistiche
@@ -593,8 +612,12 @@ function doKick(g, p, kind, power, dirIn, human, target) {
   b.vx = dir.x * speed; b.vz = dir.z * speed; b.vy = vy; b.spin = 0;
   if (b.y < 0.05) b.y = 0.05;
   p.cool = 0.3;
+  // v44: come SWOS la palla corre verso un punto lontano 1000 unita'; l'effetto sposta quel punto
+  const D = 1000 * SW_U;
   g.kick = { sdx: g.inp ? g.inp.dx : 0, sdz: g.inp ? g.inp.dz : 0, t: 0, human, team: p.team, dir, perp: { x: -dir.z, z: dir.x }, kind, by: p.id,
-    charge: false, attack: g.teams[p.team].attack, touched: false, ss: sk(p, 'sho') };
+    charge: false, attack: g.teams[p.team].attack, touched: false, ss: sk(p, 'sho'),
+    dest: { x: b.x + dir.x * D, z: b.z + dir.z * D * c.vScale }, d8: dir8(p.fx, p.fz), spinT: human && !(kind === 'throw' && power > 0) ? 0 : -1, spinAcc: 0, side: 0, longPass: false,
+    shot: kind !== 'pass' && kind !== 'throw' };
   g.lastTouch = { team: p.team, id: p.id };
   g.events.push({ type: 'kick', kind, power });
 }
@@ -634,7 +657,7 @@ function headerHit(g, p) {
   out = rotate(out, gauss() * (1 - hs) * 0.12);
   const hold = p.id === g.controlled && p.team === 0 ? clamp((p.headHold || 0) / 0.3, 0, 1) : 0.6;
   const sp = clamp(8 + bs * 0.35 + 5 * hs + (p.state === 'dhead' ? 3 : 0) + hold * 6, 8, 30) * g.cfg.ballSpeed; p.headHold = 0;
-  b.vx = out.x * sp; b.vz = out.z * sp; b.vy = p.state === 'dhead' ? 0.6 : 1.6; b.spin = 0;
+  b.vx = out.x * sp; b.vz = out.z * sp; b.vy = p.state === 'dhead' ? 1.0 : 2.6; b.spin = 0;
   p.headDone = true; p.cool = 0.3;
   g.lastShot = null;
   if (towardGoal(g, p.team, b.x, b.z, out, 25)) { g.stats[p.team].shots++; g.lastShot = { team: p.team }; }
@@ -653,7 +676,7 @@ function doBicycle(g, p, dir) {
   const ss = sk(p, 'sho');
   const out = rotate(d, gauss() * (1 - ss) * 0.1);
   const sp = 19 + 7 * ss;
-  b.vx = out.x * sp; b.vz = out.z * sp; b.vy = 2.2; b.spin = 0;
+  b.vx = out.x * sp; b.vz = out.z * sp; b.vy = 3.6; b.spin = 0;
   p.state = 'bike'; p.st = 0.55; p.vx = p.vz = 0; p.cool = 0.4; p.fx = -d.x; p.fz = -d.z;
   g.lastShot = null;
   if (towardGoal(g, p.team, b.x, b.z, out, 30)) { g.stats[p.team].shots++; g.lastShot = { team: p.team }; }
@@ -1115,9 +1138,9 @@ function aiWithBall(g, p) {
       const tx = (rnd() - 0.5) * 10, tz = og - a * (6 + rnd() * 6);
       const dir = norm(tx - b.x, (tz - b.z) / c.vScale);
       const dist = Math.hypot(tx - b.x, (tz - b.z) / c.vScale);
-      const flight = 2 * 7.5 / c.gravity;
+      const flight = 2 * c.crossVy / c.gravity;
       p.fx = dir.x; p.fz = dir.z;
-      doKick(g, p, 'cross', dist / flight * 1.08, dir, false);
+      doKick(g, p, 'cross', dist / flight + c.ballAirFric * flight / 2, dir, false);
       return;
     }
     if ((oppAhead && rnd() < 0.45) || rnd() < 0.04 || stuck) {
@@ -1400,7 +1423,7 @@ function ballTouches(g) {
         k.fx = 0; k.fz = a;
         g.events.push({ type: 'save', catch: true });
       } else {
-        b.vz = -b.vz * 0.35; b.vx = b.vx * 0.4 + (rnd() - 0.5) * 8; b.vy = 2 + rnd() * 3; b.spin = 0;
+        b.vz = -b.vz * 0.35; b.vx = b.vx * 0.4 + (rnd() - 0.5) * 8; b.vy = 3.3 + rnd() * 4.9; b.spin = 0;
         k.cool = 0.4; g.lastTouch = { team: k.team, id: k.id }; g.offCand = null;
         if (g.lastShot && g.lastShot.team !== k.team) g.stats[g.lastShot.team].onTarget++;
         g.lastShot = null; passDone(g, k.team);
@@ -1443,12 +1466,12 @@ function ballTouches(g) {
       const i = g.inp || {};
       if (i.dx || i.dz) dir = norm(p.fx * 0.35 + i.dx, p.fz * 0.35 + i.dz);
     }
-    b.vx = dir.x * pw * g.cfg.ballSpeed; b.vz = dir.z * pw * g.cfg.ballSpeed; b.vy = 0.5; b.spin = 0;
+    b.vx = dir.x * pw * g.cfg.ballSpeed; b.vz = dir.z * pw * g.cfg.ballSpeed; b.vy = 0.8; b.spin = 0;
     p.cool = 0.4; p.slideWonBall = true;
   } else if (ballSp > 22 && g.lastTouch.id !== p.id && rnd() < (1 - ctl) * 0.35) {
     // stop sbagliato: il pallone rimbalza via
     const r = rotate(norm(b.vx, b.vz), (rnd() - 0.5) * 2.4);
-    b.vx = r.x * ballSp * 0.25; b.vz = r.z * ballSp * 0.25; b.vy = 0.3; b.spin = 0;
+    b.vx = r.x * ballSp * 0.25; b.vz = r.z * ballSp * 0.25; b.vy = 0.5; b.spin = 0;
     p.cool = 0.3;
   } else if (sp > 1.5) {
     // palla al piede come in SWOS: resta a 30-50 cm, la spinta e' appena superiore alla corsa
@@ -1490,63 +1513,61 @@ function moveBall(g, inp, dt) {
   const b = g.ball, c = g.cfg, k = g.kick;
   if (g.gkHold) return;
   k.t += dt;
-  // tiro che si rinforza finche' il tasto resta premuto (subito dopo il calcio)
-  const chargeT = c.maxHold - c.tapTime;
-  if (k.human && k.charge && !k.touched) {
-    if (inp.dz * k.attack < -0.3) k.charge = false; // v39: leva indietro = palombella, niente potenza extra
-    else if (inp.fire && k.t < chargeT) {
-      const sp = Math.hypot(b.vx, b.vz), add = (c.shotMax - c.shotMin) * (0.86 + 0.2 * k.ss) * c.ballSpeed / chargeT * dt;
-      if (sp > 1) { b.vx *= (sp + add) / sp; b.vz *= (sp + add) / sp; }
-      if (!k.penalty) b.vy += 7 * dt / chargeT * (b.y > 0.05 || b.vy > 0 ? 1 : 0); // v27: il tiro forte viaggia a mezz'altezza
-    } else if (!inp.fire) k.charge = false;
-  }
-  // effetto dopo il calcio, come SWOS: avanti (verso la porta avversaria) = basso, indietro = alto,
-  // leva al centro = pallonetto (solo tiri e calci tenuti), destra/sinistra = a giro. Prima muovi, piu' effetto.
-  if (k.human && k.t < c.aftertouchTime && !k.touched) {
-    const w = 1 - k.t / c.aftertouchTime;
-    const fwd = inp.dz * k.attack;                        // avanti/indietro rispetto all'attacco
-    const lat = inp.dx * k.perp.x + inp.dz * k.perp.z;    // laterale rispetto al tiro
-    const lofted = k.kind === 'shot' || k.kind === 'punt';
-    if (Math.abs(lat) > 0.5) b.spin = lat * c.curve * (0.6 + 0.6 * w) * (k.penalty ? 0.35 : 1); // v42: sul rigore l'effetto non la porta fuori // solo leva davvero laterale (niente curve involontarie)
-    // v43: la leva ancora nella direzione di corsa (non ancora mossa) non abbassa il tiro; basso solo con leva avanti piena
-    const unmoved = inp.dx === k.sdx && inp.dz === k.sdz;
-    if (fwd > 0.75 && !unmoved) { if (b.y > 0.05 || b.vy > 0) b.vy -= 24 * w * dt; }
-    else if (fwd > 0.3) { /* avanti in diagonale o leva ferma: nessun effetto in altezza */ }
-    else if (k.penalty) { /* v42: rigore: niente palombella, resta nello specchio */ }
-    else if (fwd < -0.3) { // palombella: come in SWOS la palla sale e rallenta (misurata: circa 20 m/s, 8-9 m di altezza)
-      if (lofted) {
-        // v43: come in SWOS sale subito alta, resta piu' veloce e poi scende quasi a picco (vale anche su punizione)
-        if (b.vy < 12) b.vy = Math.min(12, b.vy + 95 * Math.max(w, 0.6) * dt);
-        const sp = Math.hypot(b.vx, b.vz);
-        if (sp > 18) { const f = Math.max(18 / sp, Math.exp(-1.5 * dt)); b.vx *= f; b.vz *= f; }
-        k.lob = true;
-      } else b.vy += 22 * Math.max(w, 0.55) * dt;
-    }
-    else if (lofted && !inp.dx && !inp.dz) {
-      b.vy += 46 * w * dt;                                 // pallonetto: alto e morbido
-      const f = Math.exp(-2.6 * w * dt); b.vx *= f; b.vz *= f;
+  // ---- v44: effetto dopo il calcio, come SWOS (ApplyBallAfterTouch) ----
+  // la finestra dura 10 aggiornamenti della squadra (25 al secondo = 0,4 s). Il lato dell'effetto si sceglie
+  // la prima volta che la leva esce dalla direzione del tiro e poi resta; spinge di piu' all'inizio (5,4,3,2...).
+  // Al quarto aggiornamento (0,16 s) la leva decide l'altezza: indietro = palombella, di lato/al centro = un po' piu' alta.
+  if (k.dest && !k.touched && k.spinT >= 0) {
+    k.spinAcc += dt;
+    while (k.spinAcc >= 0.04 && k.spinT >= 0) {
+      k.spinAcc -= 0.04;
+      const lever = dir8(inp.dx, inp.dz);
+      const diff = lever >= 0 ? ((k.d8 - lever) & 7) : -1;
+      if (!k.side && diff > 0 && diff !== 4) k.side = diff < 4 ? 1 : 2;
+      if (k.side) {
+        const m = SW_SPIN_MULT[k.spinT] * (k.penalty ? 0.35 : 1);
+        const bd = k.shot ? k.d8 : dir8(b.vx, b.vz);
+        const tbl = k.shot ? SW_KICK_SPIN : SW_PASS_SPIN, i = Math.max(0, bd) * 4 + (k.side === 1 ? 0 : 2);
+        k.dest.x += tbl[i] * m * SW_U; k.dest.z += tbl[i + 1] * m * SW_U * c.vScale;
+      }
+      if (k.shot && k.spinT === 4 && !k.penalty) {
+        let arm = 0; // 1 normale, 2 alta
+        if (lever < 0 || diff === 2 || diff === 6) arm = 1; else if (diff >= 3 && diff <= 5) arm = 2;
+        if (arm) {
+          let sp = (arm === 2 ? 2688 : 2560);
+          if (k.d8 === 0 || k.d8 === 4) sp -= sp / 4; else if (k.d8 % 2) sp = sp - sp / 4 + sp / 8;
+          k.sp = sp * SW_V * c.ballSpeed;
+          b.vy = (arm === 2 ? 2.0 : 1.375) * SW_DZ;
+          if (arm === 2) k.lob = true;
+        }
+      }
+      if (!k.shot && !k.longPass && (lever < 0 || diff === 2 || diff === 6 || (diff >= 3 && diff <= 5))) {
+        k.longPass = true; k.sp = Math.hypot(b.vx, b.vz) * 1.125;
+      }
+      k.spinT++; if (k.spinT >= 10) k.spinT = -1;
     }
   }
-  const moving = Math.hypot(b.vx, b.vz) > 2;
-  // v43: effetto "che gira tardi" come in SWOS: poco all'inizio, piu' forte verso la fine del volo; sulla palombella meno curva
-  const late = 0.35 + 1.3 * Math.min(1, k.t / 0.7);
-  if (b.spin && moving) { const sf = late * (k.lob ? 0.55 : 1); b.vx += k.perp.x * b.spin * sf * dt; b.vz += k.perp.z * b.spin * sf * dt; }
-  b.spin *= Math.exp(-(k.t < c.aftertouchTime ? 0.3 : 1.2) * dt);
-  // palombella: in discesa cade piu' a picco
-  if (k.lob && !k.touched && b.vy < 0 && b.y > 0.3) b.vy -= 12 * dt;
-
+  // ---- v44: la palla corre sempre verso il suo punto di arrivo (come SWOS): cosi' l'effetto la fa girare ----
+  let sp = k.sp != null ? k.sp : Math.hypot(b.vx, b.vz);
+  k.sp = null;
+  if (k.dest && !k.touched && sp > 0.01) {
+    const n = norm(k.dest.x - b.x, (k.dest.z - b.z) / c.vScale);
+    b.vx = n.x * sp; b.vz = n.z * sp;
+  } else if (sp > 0) { const cur = Math.hypot(b.vx, b.vz) || 1; b.vx *= sp / cur; b.vz *= sp / cur; }
+  // attrito di SWOS: velocita' tolta in modo costante (sul prato di piu', in aria di meno)
+  {
+    const cur = Math.hypot(b.vx, b.vz), f = b.y > 0.02 ? c.ballAirFric : c.ballRollFric;
+    const nsp = Math.max(0, cur - f * dt);
+    if (cur > 0) { b.vx *= nsp / cur; b.vz *= nsp / cur; }
+  }
+  // gravita' e rimbalzi di SWOS
   if (b.y > 0 || b.vy > 0) b.vy -= c.gravity * dt;
   const pz = b.z;
   b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt * c.vScale;
   if (b.y <= 0) {
     b.y = 0;
-    if (b.vy < -2.5) { b.vy = -b.vy * c.bounce; b.vx *= 0.8; b.vz *= 0.8; } else { if (b.vy < -0.5) { b.vx *= 0.9; b.vz *= 0.9; } b.vy = 0; } // v40: l'erba frena a ogni rimbalzo
-  }
-  const drag = b.y < 0.05 ? c.ballRollDrag : c.ballAirDrag;
-  const f = Math.exp(-drag * dt); b.vx *= f; b.vz *= f;
-  if (b.y < 0.05) { // attrito volvente: le palle lente si fermano presto, quelle veloci scorrono
-    const sp = Math.hypot(b.vx, b.vz), nsp = Math.max(0, sp - c.ballRollFric * dt);
-    if (sp > 0) { b.vx *= nsp / sp; b.vz *= nsp / sp; }
+    if (b.vy < -0.625 * SW_DZ) { b.vy = -b.vy * c.bounce; b.vx *= 0.75; b.vz *= 0.75; }
+    else b.vy = 0;
   }
   if (b.y < 0.05 && Math.hypot(b.vx, b.vz) < 0.15) { b.vx = b.vz = 0; }
   // v40: dribbling a 360 gradi come in SWOS: finche' il giocatore ha la palla al piede, quando gira la palla
@@ -1572,7 +1593,7 @@ function moveBall(g, inp, dt) {
       if (p.team === g.lastTouch.team || p.state === 'down') continue;
       if (k.t < 0.6 && dist2(p, b) < 0.45 && Math.hypot(b.vx, b.vz) > 12) {
         const n = norm(b.x - p.x, b.z - p.z);
-        b.vx = n.x * 8 + (rnd() - 0.5) * 4; b.vz = n.z * 8; b.vy = 1.5; b.spin = 0;
+        b.vx = n.x * 8 + (rnd() - 0.5) * 4; b.vz = n.z * 8; b.vy = 2.4; b.spin = 0;
         g.lastTouch = { team: p.team, id: p.id }; g.kick.human = false; g.lastShot = null; g.pendingPass = null;
         g.events.push({ type: 'block' });
         break;
@@ -1605,8 +1626,8 @@ function moveOutBall(g, dt) {
   const o = g.outBall, c = g.cfg; if (!o) return;
   if (o.y > 0 || o.vy > 0) o.vy -= c.gravity * dt;
   o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt * c.vScale;
-  if (o.y <= 0) { o.y = 0; if (o.vy < -2.5) { o.vy = -o.vy * c.bounce; o.vx *= 0.8; o.vz *= 0.8; } else o.vy = 0; }
-  const f = Math.exp(-(o.y < 0.05 ? c.ballRollDrag * 2 : c.ballAirDrag) * dt); o.vx *= f; o.vz *= f;
+  if (o.y <= 0) { o.y = 0; if (o.vy < -0.625 * SW_DZ) { o.vy = -o.vy * c.bounce; o.vx *= 0.75; o.vz *= 0.75; } else o.vy = 0; }
+  { const cur = Math.hypot(o.vx, o.vz), nsp = Math.max(0, cur - (o.y > 0.02 ? c.ballAirFric : c.ballRollFric * 1.5) * dt); if (cur > 0) { o.vx *= nsp / cur; o.vz *= nsp / cur; } }
   if (Math.abs(o.x) > HW + 4 || Math.abs(o.z) > HL + 4) { o.vx = o.vz = 0; o.x = clamp(o.x, -HW - 4, HW + 4); o.z = clamp(o.z, -HL - 4, HL + 4); } // cartelloni
 }
 export function shownBall(g) { return g.outBall && g.mode === 'restart' && g.restart && !g.restart.placed ? g.outBall : g.ball; }

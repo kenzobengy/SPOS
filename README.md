@@ -6,6 +6,15 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v44
+Palla con i valori originali di SWOS (dalla documentazione di OpenSWOS, convertiti in metri):
+- Attrito costante come in SWOS (prato e aria), gravità e rimbalzi di SWOS.
+- Tiro: forza fissa (28,6 m/s) più l'abilità del giocatore; non dipende più da quanto tieni premuto.
+- Effetto dopo il tiro come in SWOS: finestra di 0,4 s, il lato si sceglie la prima volta che sposti la leva e poi resta; gira di più all'inizio.
+- A 0,16 s dal tiro la leva decide l'altezza: indietro = palombella alta (circa 8 m), di lato o al centro = un po' più alta, avanti = tiro teso.
+- Passaggi: velocità della tabella di SWOS in base alla distanza, dritti verso il compagno; leva lasciata o di lato dopo il passaggio = passaggio lungo (+12,5%).
+- Rinvio del portiere e rimessa laterale lunga = calcio normale di SWOS.
+
 ## v43
 Dalle note del collaudo:
 - Computer "imbambolato": corretto il difetto che lo teneva fermo a 1 m dalla palla ferma.
