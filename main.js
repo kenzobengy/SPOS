@@ -27,6 +27,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   injuries: true,              // v34: infortuni
   tapDesk: 0.23,               // v26: soglia misurata su SWOS (colpetti fino a ~250 ms, tiri da ~300 ms)
   tapTouch: 0.25,              // v26: col dito un filo di piu'
+  debugVideo: false,           // v42: video della scheda insieme al registro
   debugRec: false,             // v22: registro di debug (tasti e azioni)               // v21: durata del colpetto col dito (il tocco sullo schermo e' piu' lungo)
   ballControl: 1.0,            // cursore Controllo palla
   playerScale: 1.0,            // cursore Grandezza giocatori
@@ -645,6 +646,7 @@ function applyPlatform() {
 const keys = new Set();
 const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'Space'];
 window.addEventListener('keydown', e => {
+  if (noteOpen) return; // v42: si sta scrivendo una nota
   if (GAME_KEYS.includes(e.code) || e.key === 'Control' || e.key === 'Alt' || e.code === 'Enter') e.preventDefault();
   if (menuName) {
     // nei menu: frecce, Invio e tasto di tiro (Ctrl o Alt secondo la piattaforma; nella scelta piattaforma entrambi)
@@ -670,6 +672,7 @@ window.addEventListener('keydown', e => {
   if (e.metaKey || e.shiftKey || e.key === 'Meta' || e.key === 'OS') return;
   if (e.code === 'KeyP' || e.code === 'Escape') openPause();
   if (!started) return;
+  if (e.code === 'KeyN' && !e.repeat) { e.preventDefault(); openNote(); return; }
   if (e.code === 'KeyR' && !e.repeat) startReplay(lastClip(), 'manual');
   if (e.code === 'Space' && !e.repeat) { if (saveHighlight(lastClip())) message('AZIONE SALVATA NEGLI HIGHLIGHTS', 1.4); }
   if (e.code === 'KeyS' && !e.repeat) { if (ballOutOfPlay()) openStats(false); else message('STATISTICHE: A PALLA FERMA (O DAL MENÙ PAUSA)', 1.4); }
@@ -1354,23 +1357,64 @@ newGame(); buildPlayers(); updateCamera(0, true);
 // ---------- v22: registro di debug ----------
 // annota pressioni dei tasti (o del dito), leva, azioni del gioco (passaggio/tiro con durata del tasto e velocita'),
 // cambi di situazione e, 4 volte al secondo, posizione e velocita' del pallone. Si scarica come file e si manda in chat.
-var rec, recPrev, recBallT; // niente valore iniziale: newGame() puo' averli gia' preparati
+var rec, recPrev, recBallT, recPT, vidStream, vidRec, vidChunks = [], noteOpen = false; // niente valore iniziale: newGame() puo' averli gia' preparati
 // v37: orologio con i millesimi, lo stesso formato del monitor joystick: serve ad allineare registro, monitor e video
 function fmtClock(ms) { const d = new Date(ms), p = (n, k = 2) => String(n).padStart(k, '0');
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`; }
 function recStart() {
   rec = settings.debugRec ? { app: 'SPOS', version: S.VERSION, started: new Date().toISOString(), avvio: fmtClock(Date.now()), startMs: Date.now(), platform: settings.platform,
     input: inputMode(), tapTime: game.cfg.tapTime, gameSpeed: game.cfg.gameSpeed, ballSpeed: game.cfg.ballSpeed,
-    ua: navigator.userAgent, legend: { in: '[t, dx, dz, fire, ora]', ev: '[t, tipo, dettagli, ora]', b: '[t, x, z, altezza, velocita]' },
-    in: [], ev: [], b: [] } : null;
-  recPrev = ''; recBallT = 0;
+    ua: navigator.userAgent, legend: { in: '[t, dx, dz, fire, ora]', ev: '[t, tipo, dettagli, ora]', b: '[t, x, z, altezza, velocita]',
+      p: '[t, controllato, [x, z, direzione 0-7, stato] per ogni giocatore in ordine di id (0-10 ROSSI tu, 11-21 BLU computer)] 10 volte al secondo; stato: r corsa, s scivolata, d a terra, t tuffo, h testa, o fuori',
+      note: '[t, minuto, punteggio, testo, ora]' },
+    squadre: game.players.map(p => [p.id, p.team, p.role, p.name || '']),
+    in: [], ev: [], b: [], p: [], note: [] } : null;
+  recPrev = ''; recBallT = 0; recPT = 0;
+  if (rec && settings.debugVideo) vidStart();
   $('recdl').style.display = rec ? '' : 'none';
 }
 let recClockT = 0;
+// v42: video della scheda (opzione): Chrome chiede una volta quale scheda registrare, poi un file per tempo
+async function vidStart() {
+  try {
+    if (!vidStream || !vidStream.active) vidStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60 }, audio: false, preferCurrentTab: true });
+    vidChunks = [];
+    vidRec = new MediaRecorder(vidStream, { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm', videoBitsPerSecond: 2500000 });
+    vidRec.ondataavailable = e => { if (e.data.size) vidChunks.push(e.data); };
+    vidRec.start(1000);
+  } catch (e) { vidRec = null; message('VIDEO NON AVVIATO', 1.5); }
+}
+function vidStop(r) {
+  if (!vidRec || vidRec.state === 'inactive') return;
+  const d = new Date(r.startMs || Date.now()), pad = n => String(n).padStart(2, '0');
+  const name = `SPOS_video_T${r.half || game.half}_${settings.platform}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.webm`;
+  const vr = vidRec; vidRec = null;
+  vr.onstop = () => { const blob = new Blob(vidChunks, { type: 'video/webm' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
+  vr.stop();
+}
+// v42: note del collaudo: N (o la matita sul telefono) mette in pausa e apre la casella; Invio salva nel registro
+function openNote() {
+  if (!rec || !started || menuName || noteOpen) return;
+  noteOpen = true; keys.clear(); $('notebox').style.display = ''; $('notetxt').value = ''; setTimeout(() => $('notetxt').focus(), 30);
+}
+function closeNote(save) {
+  if (!noteOpen) return;
+  const txt = $('notetxt').value.trim();
+  if (save && txt && rec) rec.note.push([+((game.time || 0)).toFixed(3), S.matchClockText ? S.matchClockText(game) : S.matchMinute(game), game.score.join('-'), txt, fmtClock(Date.now())]);
+  noteOpen = false; $('notebox').style.display = 'none'; $('notetxt').blur(); keys.clear();
+  if (save && txt) message('NOTA SALVATA', 1);
+  last = performance.now();
+}
+$('notebtn').addEventListener('click', e => { e.preventDefault(); openNote(); });
+$('noteok').addEventListener('click', () => closeNote(true));
+$('notecancel').addEventListener('click', () => closeNote(false));
+$('notetxt').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); closeNote(true); } else if (e.key === 'Escape') { e.preventDefault(); closeNote(false); } });
+$('notetxt').addEventListener('keyup', e => e.stopPropagation());
 function recClock() { // v37: ora con i millesimi sullo schermo mentre il registro e' attivo: si legge anche nel video
   const el = $('recclock'); if (!el) return;
   el.style.display = rec ? '' : 'none';
-  if (rec) el.textContent = '● REG ' + fmtClock(Date.now());
+  if (rec) el.textContent = '● REG ' + fmtClock(Date.now()) + (settings.platform === 'touch' ? '' : '  ·  N = nota');
+  const nb = $('notebtn'); if (nb) nb.style.display = rec && started && settings.platform === 'touch' ? '' : 'none';
 }
 function recStep(input) {
   if (!rec) return;
@@ -1383,13 +1427,20 @@ function recStep(input) {
     rec.ev.push([t, e.type, d, fmtClock(Date.now())]);
   }
   if (game.mode !== rec.lastMode) { rec.ev.push([t, 'mode', { mode: game.mode, restart: game.restart && game.restart.type }]); rec.lastMode = game.mode; }
+  // v42: posizioni di tutti i giocatori 10 volte al secondo: con queste rivedo la partita mossa per mossa
+  recPT -= STEP;
+  if (recPT <= 0) { recPT = 0.1;
+    const SC = { run: 'r', slide: 's', down: 'd', dive: 't', dhead: 'h', jhead: 'h', header: 'h', bike: 'h' };
+    rec.p.push([t, game.controlled, game.players.map(p => p.off ? [0, 0, 0, 'o'] : [+p.x.toFixed(1), +p.z.toFixed(1), (Math.round(Math.atan2(p.fz, p.fx) / (Math.PI / 4)) + 8) % 8, SC[p.state] || p.state[0]])]);
+  }
   recBallT -= STEP;
-  if (recBallT <= 0) { recBallT = 0.25; const b = game.ball; rec.b.push([t, +b.x.toFixed(1), +b.z.toFixed(1), +b.y.toFixed(1), +Math.hypot(b.vx, b.vz).toFixed(1)]); }
+  if (recBallT <= 0) { recBallT = 0.1; const b = game.ball; rec.b.push([t, +b.x.toFixed(1), +b.z.toFixed(1), +b.y.toFixed(1), +Math.hypot(b.vx, b.vz).toFixed(1)]); }
   if (rec.in.length + rec.ev.length > 200000) { rec.ev.push([t, 'pieno', {}]); rec = Object.assign(rec, { full: true }); }
 }
 function recDownload(auto) {
   if (!rec) return;
   rec.saved = true;
+  vidStop(rec);
   // v37: nel nome data e ora di inizio con i secondi, come quando parte la registrazione
   const d = new Date(rec.startMs || Date.now()), pad = n => String(n).padStart(2, '0');
   const name = `SPOS_registro_T${rec.half || game.half}_${settings.platform}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
@@ -1424,6 +1475,7 @@ function frame(now) {
   const input = readInput();
   if (replay) { acc = 0; advanceReplay(dt); if (menuName) pollMenuPad(dt); }
   else if (menuName) { acc = 0; pollMenuPad(dt); }
+  else if (noteOpen) { acc = 0; }
   else if (!document.body.classList.contains('portrait')) {
     acc += dt;
     while (acc >= STEP && !menuName) {

@@ -62,6 +62,12 @@
     background: rgba(0,0,0,0.45); cursor: pointer; opacity: 0.75; -webkit-tap-highlight-color: transparent; }
   #fsbtn:hover { opacity: 1; } #fsbtn svg { width: 26px; height: 26px; display: block; } #fsbtn .ex { display: none; }
   body.fs #fsbtn .en { display: none; } body.fs #fsbtn .ex { display: block; } #fsbtn.nofs { display: none; }
+  #notebtn { position: fixed; z-index: 6; top: 10px; right: calc(var(--gr, 0px) + 108px); width: 40px; height: 40px; border-radius: 6px; border: 0; background: rgba(0,0,0,.55); color: #ffd54a; font-size: 20px; }
+  #notebox { position: fixed; z-index: 40; left: 50%; top: 18%; transform: translateX(-50%); width: min(560px, 92vw); background: rgba(10,20,10,.94); border: 2px solid #ffd54a; border-radius: 10px; padding: 12px; color: #fff; font: 15px system-ui, sans-serif; }
+  #notebox .nt { font-weight: bold; color: #ffd54a; margin-bottom: 8px; }
+  #notetxt { width: 100%; box-sizing: border-box; font-size: 17px; padding: 8px; border-radius: 6px; border: 0; }
+  #notebox .nb { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; } #notebox .nb button { padding: 8px 14px; border: 0; border-radius: 6px; font-weight: bold; }
+  #noteok { background: #ffd54a; }
   #recclock { position: fixed; z-index: 7; left: 50%; bottom: 4px; transform: translateX(-50%); font: bold 12px/1.2 ui-monospace, Menlo, monospace; color: #ff5050; background: rgba(0,0,0,.55); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
   #fade { position: fixed; left: var(--gx, 0); top: 0; width: var(--gw, 100%); height: 100%; background: #000; opacity: 0; pointer-events: none; z-index: 3; }
   body.frame-blur #blurbg { display: block; }
@@ -168,6 +174,9 @@
 <canvas id="blurbg"></canvas>
 <div id="fade"></div>
 <div id="recclock" style="display:none"></div>
+<button id="notebtn" title="Nota per il collaudo (N)" style="display:none">✎</button>
+<div id="notebox" style="display:none"><div class="nt">NOTA PER IL COLLAUDO</div><input id="notetxt" type="text" maxlength="400" placeholder="Scrivi cosa hai notato…" autocomplete="off">
+  <div class="nb"><button id="notecancel">ANNULLA</button><button id="noteok">SALVA</button></div></div>
 <div id="frame"></div>
 <div id="app"></div>
 <div id="glass"></div>
@@ -278,6 +287,8 @@
       <div class="optbtns"><button data-opt="sprites" data-val="3d">3D</button><button data-opt="sprites" data-val="swos">Stile SWOS</button></div></div>
     <div class="optrow nav choice"><div class="t">Registro di debug (tasti e azioni, da scaricare e mandare)</div>
       <div class="optbtns"><button data-opt="debugRec" data-val="false">No</button><button data-opt="debugRec" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice"><div class="t">Video della scheda insieme al registro (solo col debug; Chrome chiede quale scheda registrare)</div>
+      <div class="optbtns"><button data-opt="debugVideo" data-val="false">No</button><button data-opt="debugVideo" data-val="true">Sì</button></div></div>
     <div class="optrow nav choice"><div class="t">Effetto dopo il colpo di testa</div>
       <div class="optbtns"><button data-opt="headerAftertouch" data-val="false">No</button><button data-opt="headerAftertouch" data-val="true">Sì</button></div></div>
         </div>

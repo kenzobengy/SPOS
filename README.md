@@ -6,6 +6,17 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v42
+Collaudo:
+- Note: col registro attivo, tasto N (computer) o matita in alto (telefono): il gioco va in pausa, scrivi, Invio salva nel registro con ora e minuto.
+- Il registro salva anche posizione, direzione e stato di tutti i 22 giocatori e la palla 10 volte al secondo, allo stesso istante dei comandi e degli eventi. Il monitor joystick per SPOS non serve più.
+- Opzione "Video della scheda" (collaudo, solo col debug): un video .webm per tempo, con lo stesso nome del registro.
+Gioco:
+- Rigore: la leva sceglie angolo o centro, il tiro va sempre verso la porta.
+- Rimesse avversarie: al calcio d'inizio resti fermo; sulla rimessa dal fondo non entri in area; 9,15 m su punizioni e angoli, 2 m sulle laterali.
+- Computer: se la palla vicina è tua ti attacca per rubarla (prima scappava in avanti).
+- La squadra sale e scende tutta insieme col pallone: chi attacca si allunga e si allarga, chi difende si accorcia.
+
 ## v41
 - Dribbling a 360 gradi: la palla gira con il giocatore e resta al piede; si perde solo col contrasto o calciando.
 - Computer: chi ha la palla vicina (entro 6 m) e non è sua ci va sopra, niente più omini fermi a guardarla.

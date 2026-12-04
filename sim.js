@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v41';
+export const VERSION = 'v42';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -180,11 +180,14 @@ function tacticalPos(g, p) {
   const a = g.teams[p.team].attack;
   const b = g.ball;
   const bd = clamp((b.z - (-a * HL)) * a / L, 0, 1);
-  let d = p.hd * 0.55 + bd * 0.5 - 0.08;
+  // v42: come in SWOS la squadra sale e scende tutta insieme col pallone (piu' corta e piu' mobile);
+  // chi ha palla si allunga per dare opzioni di passaggio, chi difende si accorcia
+  const own = g.mode === 'restart' && g.restart ? g.restart.team === p.team : (g.lastTouch && g.lastTouch.team === p.team);
+  let d = p.hd * 0.45 + bd * 0.62 - 0.1 + (own ? 0.05 : -0.03);
   if (p.role === 'DF') d = Math.min(d, 0.55);
   if (p.role === 'FW') d = Math.max(d, 0.35);
   d = clamp(d, 0.05, 0.93);
-  const x = clamp(p.hx * HW * 0.8 + b.x * 0.35, -HW + 2, HW - 2);
+  const x = clamp(p.hx * HW * (own ? 0.85 : 0.7) + b.x * 0.45, -HW + 2, HW - 2);
   let z = -a * HL + a * d * L;
   if (g.cfg.offside) {
     const line = offsideLine(g, p.team);
@@ -797,6 +800,26 @@ function humanControl(g, inp, dt) {
     const sp = speedOf(g, p);
     p.dvx = inp.dx * sp; p.dvz = inp.dz * sp;
     if (hasDir) { p.fx = inp.dx; p.fz = inp.dz; }
+    // v42: sulle rimesse degli avversari, come in SWOS: fermo al calcio d'inizio, fuori dall'area sulla rimessa dal fondo,
+    // a distanza regolamentare dal pallone su punizioni, angoli e rimesse laterali
+    if (g.mode === 'restart' && g.restart.team !== p.team) {
+      const t = g.restart.type;
+      if (t === 'kickoff') { p.dvx = p.dvz = 0; }
+      else {
+        const nx = p.x + p.dvx * 0.1, nz = p.z + p.dvz * 0.1 * c.vScale;
+        let bad = false;
+        if (t === 'goalkick') {
+          const end = Math.sign(b.z) || 1;
+          const inB = (x, z) => Math.abs(x) < PITCH.boxW / 2 + 0.5 && z * end > HL - PITCH.boxD - 0.5;
+          bad = inB(nx, nz) && !inB(p.x, p.z) || (inB(nx, nz) && Math.abs(nz) > Math.abs(p.z));
+        } else {
+          const minD = t === 'throw' ? 2 : 9.15;
+          const dn = Math.hypot(nx - b.x, nz - b.z), d0 = Math.hypot(p.x - b.x, p.z - b.z);
+          bad = dn < minD && dn < d0;
+        }
+        if (bad) { p.dvx = p.dvz = 0; }
+      }
+    }
   }
 
   if (pressed && p.state === 'run') {
@@ -858,8 +881,15 @@ function humanControl(g, inp, dt) {
       if (inRestart) {
         const type = g.restart.type;
         let kind = type === 'throw' ? 'throw' : (tap ? 'pass' : 'shot');
-        if (type === 'penalty') kind = 'shot';
-        doKick(g, p, kind, type === 'penalty' && tap ? 0.5 : power, dir, true);
+        let kdir = dir;
+        if (type === 'penalty') {
+          kind = 'shot';
+          // v42: rigore come in SWOS: la leva sceglie angolo sinistro, centro o destro, ma il tiro va sempre verso la porta
+          const og = oppGoalZ(g, p.team), side = Math.abs(dir.x) > 0.3 ? Math.sign(dir.x) : 0;
+          kdir = norm(side * (PITCH.goalW / 2 - 1.3) - b.x, (og - b.z) / c.vScale);
+        }
+        doKick(g, p, kind, type === 'penalty' && tap ? 0.5 : power, kdir, true);
+        if (type === 'penalty') g.kick.penalty = true;
         afterRestartKick(g, type);
       } else if (holding) {
         g.gkHold = null; b.y = 0.8;
@@ -971,7 +1001,8 @@ function aiPlayer(g, p, dt) {
   const chaser = p.team === 0 ? null : chaserOf(g, p.team);
   const nearBall = dist2(p, b) < 1.2 && b.y < 0.8;
 
-  if (nearBall && p.team !== 0) { aiWithBall(g, p); return; }
+  // v42: con la palla vicina il computer la gioca solo se e' sua; se e' tua ci va addosso per rubartela (prima "scappava" in avanti)
+  if (nearBall && p.team !== 0 && (g.lastTouch.team === p.team || Math.hypot(b.vx, b.vz) < 1)) { aiWithBall(g, p); return; }
   // v27: chi riceve il passaggio va incontro alla traiettoria del pallone
   if (g.passTo && g.passTo.id === p.id && g.mode === 'play' && g.lastTouch.team === p.team) {
     const sp = Math.hypot(b.vx, b.vz);
@@ -1441,7 +1472,7 @@ function moveBall(g, inp, dt) {
     else if (inp.fire && k.t < chargeT) {
       const sp = Math.hypot(b.vx, b.vz), add = (c.shotMax - c.shotMin) * (0.86 + 0.2 * k.ss) * c.ballSpeed / chargeT * dt;
       if (sp > 1) { b.vx *= (sp + add) / sp; b.vz *= (sp + add) / sp; }
-      b.vy += 7 * dt / chargeT * (b.y > 0.05 || b.vy > 0 ? 1 : 0); // v27: il tiro forte viaggia a mezz'altezza
+      if (!k.penalty) b.vy += 7 * dt / chargeT * (b.y > 0.05 || b.vy > 0 ? 1 : 0); // v27: il tiro forte viaggia a mezz'altezza
     } else if (!inp.fire) k.charge = false;
   }
   // effetto dopo il calcio, come SWOS: avanti (verso la porta avversaria) = basso, indietro = alto,
@@ -1451,8 +1482,9 @@ function moveBall(g, inp, dt) {
     const fwd = inp.dz * k.attack;                        // avanti/indietro rispetto all'attacco
     const lat = inp.dx * k.perp.x + inp.dz * k.perp.z;    // laterale rispetto al tiro
     const lofted = k.kind === 'shot' || k.kind === 'punt';
-    if (Math.abs(lat) > 0.5) b.spin = lat * c.curve * (0.6 + 0.6 * w); // solo leva davvero laterale (niente curve involontarie)
+    if (Math.abs(lat) > 0.5) b.spin = lat * c.curve * (0.6 + 0.6 * w) * (k.penalty ? 0.35 : 1); // v42: sul rigore l'effetto non la porta fuori // solo leva davvero laterale (niente curve involontarie)
     if (fwd > 0.3) { if (b.y > 0.05 || b.vy > 0) b.vy -= 24 * w * dt; }
+    else if (k.penalty) { /* v42: rigore: niente palombella, resta nello specchio */ }
     else if (fwd < -0.3) { // palombella: come in SWOS la palla sale e rallenta (misurata: circa 20 m/s, 8-9 m di altezza)
       if (lofted) {
         if (b.vy < 15) b.vy = Math.min(15, b.vy + 44 * Math.max(w, 0.55) * dt);
