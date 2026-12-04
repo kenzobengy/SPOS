@@ -1844,8 +1844,8 @@ function drawRadarOverlay(c, Wc, Hc) {
   const pad = 16, rw = Wc - pad * 2, rh = Hc - pad * 2, x0 = pad, y0 = pad;
   const mx = x => x0 + (x + HW) / W * rw, mz = z => y0 + (z + HL) / L * rh;
   // fondo opaco tipo vetro smerigliato (la sfocatura la fa il CSS)
-  c.fillStyle = 'rgba(8,20,8,.62)'; c.beginPath(); c.roundRect(0, 0, Wc, Hc, 14); c.fill();
-  c.fillStyle = 'rgba(40,110,40,.45)'; c.fillRect(x0, y0, rw, rh);
+  c.fillStyle = 'rgba(8,20,8,.28)'; c.beginPath(); c.roundRect(0, 0, Wc, Hc, 14); c.fill();
+  c.fillStyle = 'rgba(40,110,40,.2)'; c.fillRect(x0, y0, rw, rh);
   c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 2; c.strokeRect(x0, y0, rw, rh);
   c.beginPath(); c.moveTo(x0, mz(0)); c.lineTo(x0 + rw, mz(0)); c.stroke();
   for (const sgn of [-1, 1]) {
@@ -1870,8 +1870,8 @@ function drawRadarOverlay(c, Wc, Hc) {
 function drawRadarTv(c, Wc, Hc) {
   const pad = 14, rw = Wc - pad * 2, rh = Hc - pad * 2, x0 = pad, y0 = pad;
   const P = (x, z) => [x0 + (HL - z) / L * rw, y0 + (x + HW) / W * rh];
-  c.fillStyle = 'rgba(8,20,8,.62)'; c.beginPath(); c.roundRect(0, 0, Wc, Hc, 12); c.fill();
-  c.fillStyle = 'rgba(40,110,40,.45)'; c.fillRect(x0, y0, rw, rh);
+  c.fillStyle = 'rgba(8,20,8,.28)'; c.beginPath(); c.roundRect(0, 0, Wc, Hc, 12); c.fill();
+  c.fillStyle = 'rgba(40,110,40,.2)'; c.fillRect(x0, y0, rw, rh);
   c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 2; c.strokeRect(x0, y0, rw, rh);
   const m = P(0, 0); c.beginPath(); c.moveTo(m[0], y0); c.lineTo(m[0], y0 + rh); c.stroke();
   c.beginPath(); c.arc(m[0], m[1], 9.15 / W * rh, 0, Math.PI * 2); c.stroke();
@@ -2249,7 +2249,15 @@ function fadeLevel() {
 }
 const STEP = 1 / 60;
 let acc = 0, last = performance.now();
-function frame(now) {
+let frameErr = null;
+function frame(now) { // v63: un errore non blocca piu' il gioco: si segnala e si va avanti
+  try { frameBody(now); } catch (err) {
+    console.error(err);
+    if (!frameErr || frameErr !== String(err)) { frameErr = String(err); if (LAB) message('ERRORE: ' + frameErr.slice(0, 80), 4); if (rec && rec.ev) rec.ev.push([game ? +(game.time || 0).toFixed(3) : 0, 'error', { msg: String(err), stack: (err.stack || '').slice(0, 400) }]); }
+  }
+  requestAnimationFrame(frame);
+}
+function frameBody(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; poseDt = dt;
   const input = readInput();
   benchTaps();
@@ -2265,11 +2273,12 @@ function frame(now) {
       { const b = game.ball; if (prevBallVy < -2 && b.vy >= 0 && b.y < 0.4) A.sBounce(-prevBallVy, game.cfg.pitchType); prevBallVy = b.vy; } // v62: rimbalzo
       recordFrame();
       if (pendingGoalReplay > 0) { pendingGoalReplay -= STEP * game.cfg.gameSpeed; if (pendingGoalReplay <= 0) { pendingGoalReplay = -1; startReplay(lastClip(6.5), 'goal'); } }
-      if (game.mode === 'fulltime' && !game.statsShown) { if (rec && !rec.saved) recDownload(true); // v37: registro scaricato da solo a fine partita
-        game.statsShown = true; setTimeout(() => { if (!menuName) openStats(true); }, 2600); }
+      if (game.mode === 'fulltime' && !game.statsShown) { game.statsShown = true; try { if (rec && !rec.saved) recDownload(true); } catch (e) { console.error(e); } } // v37: registro scaricato da solo a fine partita
       acc -= STEP;
     }
   }
+  // v63: le statistiche finali si aprono appena possibile dopo il fischio (prima un timer poteva saltarle)
+  if (game && game.mode === 'fulltime' && !game.statsOpened && game.modeT > 2.6 && !menuName && !replay && !noteOpen) { game.statsOpened = true; openStats(true); }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show'); placeMessage(); }
   const view = replay ? replayView() : game;
   { const wb = replay ? view.ball : game.ball; updateWeather((menuName || noteOpen) ? 0 : dt, wb.x, wb.z); }
@@ -2289,7 +2298,6 @@ function frame(now) {
   $('fade').style.opacity = replay ? 0 : fadeLevel().toFixed(3);
   drawBlur();
   recClock();
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 $('ver').textContent = 'SPOS ' + S.VERSION;

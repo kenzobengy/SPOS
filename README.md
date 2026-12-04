@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v63
+- Radar in trasparenza (fondo più leggero, niente vetro smerigliato).
+- Fine partita: le statistiche finali si aprono sempre dopo il fischio; un eventuale errore non blocca più il gioco (nella pagina /lab/ compare sullo schermo e finisce nel registro).
+
 ## v62
 - Schermata unica prima della partita: campo, stadio, orario, durata, poi GIOCA.
 - Stadio grande a tre anelli (ispirato a San Siro): torri a spirale agli angoli, tetto con le travi rosse, striscioni in curva, fari sotto il tetto. Resta anche quello piccolo, ora con quattro torri faro.
