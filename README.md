@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v78
+- Campo di lava con più lava: tre fiumi di lava che scorrono attraversando il campo, una pozza e un lago di lava tutto intorno al campo (fino agli spalti), tutti in movimento.
+- Sulla lava chi corre lascia orme incandescenti e la palla una scia di fuoco, che si spengono piano (come le orme nella neve).
+
 ## v77
 - Formazione anche prima dell'amichevole (modulo, titolari e riserve); il gioco si ricorda l'ultima formazione scelta per ogni squadra.
 - Campo di lava: crepe meno fitte e più sottili, per vedere bene linee e gioco.

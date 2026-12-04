@@ -244,6 +244,75 @@ function makeLavaTexture() {
   return { tex: t1, emi: t2 };
 }
 let lavaOn = false;
+// v78: lava che scorre: fiumi di lava che attraversano il campo e un lago di lava tutto intorno
+function lavaFlowTexture(seed) {
+  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d');
+  c.fillStyle = '#8a1e02'; c.fillRect(0, 0, N, N);
+  let sd = seed; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const blob = (x, y, rad, col) => { for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { const g = c.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, rad); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(x + dx, y + dy, rad, 0, Math.PI * 2); c.fill(); } };
+  for (let i = 0; i < 40; i++) blob(r() * N, r() * N, 20 + r() * 40, 'rgba(255,90,0,.7)');
+  for (let i = 0; i < 50; i++) blob(r() * N, r() * N, 8 + r() * 18, 'rgba(255,200,60,.85)');
+  for (let i = 0; i < 25; i++) blob(r() * N, r() * N, 6 + r() * 14, 'rgba(40,10,4,.75)');     // croste scure che galleggiano
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+const LF = { meshes: [], tex: [] };
+// v78: sulla lava chi corre lascia orme incandescenti e la palla una scia di fuoco, che piano piano si spengono (come le orme nella neve)
+const LT = { mesh: null, cv: null, ctx: null, tex: null, up: 0, fade: 0 };
+function setupLavaTrails(on) {
+  if (LT.mesh) { scene.remove(LT.mesh); LT.tex.dispose(); LT.mesh = null; }
+  if (!on) return;
+  const cv = document.createElement('canvas'); cv.width = Math.round(SNOW_HX * 2 * SNOW_PX); cv.height = Math.round(SNOW_HZ * 2 * SNOW_PX);
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SNOW_HX * 2, SNOW_HZ * 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }));
+  mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.014; mesh.renderOrder = 2; scene.add(mesh);
+  Object.assign(LT, { mesh, cv, ctx: c, tex });
+}
+function updateLavaTrails(dt) {
+  if (!LT.mesh || !game) return;
+  const c = LT.ctx, P = SNOW_PX, spot = (x, z, r, a) => { const px = (x + SNOW_HX) * P, pz = (z + SNOW_HZ) * P, g = c.createRadialGradient(px, pz, 0, px, pz, r * P);
+    g.addColorStop(0, `rgba(255,210,90,${a})`); g.addColorStop(0.5, `rgba(255,90,10,${a * 0.7})`); g.addColorStop(1, 'rgba(120,20,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(px, pz, r * P, 0, Math.PI * 2); c.fill(); };
+  for (const p of game.players) { if (p.off || Math.hypot(p.vx || 0, p.vz || 0) < 0.8) continue; if (Math.random() < dt * 10) spot(p.x + (Math.random() - 0.5) * 0.3, p.z + (Math.random() - 0.5) * 0.3, 0.42, 0.8); } // orme
+  const b = game.ball; if (b.y < 0.4 && Math.hypot(b.vx, b.vz) > 1) spot(b.x, b.z, 0.28, 0.6);                                                                 // scia della palla
+  LT.fade += dt; if (LT.fade > 0.25) { LT.fade = 0; c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,.06)'; c.fillRect(0, 0, LT.cv.width, LT.cv.height); c.globalCompositeOperation = 'source-over'; } // si spengono piano
+  LT.up += dt; if (LT.up > 0.12) { LT.up = 0; LT.tex.needsUpdate = true; }
+}
+function setupLavaFlow(on) {
+  setupLavaTrails(on);
+  for (const x of LF.meshes) { scene.remove(x); x.material.dispose(); } LF.meshes = []; for (const t of LF.tex) t.dispose(); LF.tex = [];
+  if (outerGrass) { if (outerGrass.userData.lava) { outerGrass.material.map = null; outerGrass.material.emissive.setHex(0); outerGrass.material.emissiveMap = null; outerGrass.material.needsUpdate = true; outerGrass.userData.lava = false; } }
+  if (!on) return;
+  const PX = 4, w = Math.round((W + 2 * GRASS_M) * PX), h = Math.round((L + 2 * GRASS_M) * PX);
+  const mk = document.createElement('canvas'); mk.width = w; mk.height = h; const c = mk.getContext('2d');
+  c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
+  let sd = 31 + Math.floor(Math.random() * 1000); const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  // 3 fiumi che attraversano il campo da una linea laterale all'altra, piu' una pozza
+  for (let k = 0; k < 3; k++) {
+    const y0 = (0.2 + k * 0.3 + (r() - 0.5) * 0.12) * h, pts = [];
+    for (let i = 0; i <= 8; i++) pts.push([i / 8 * w, y0 + Math.sin(i * 0.9 + r() * 6) * h * 0.06 + (r() - 0.5) * h * 0.05]);
+    c.save(); c.strokeStyle = '#fff'; c.lineJoin = c.lineCap = 'round'; c.shadowColor = '#fff'; c.shadowBlur = 10;
+    c.lineWidth = (2.2 + r() * 1.6) * PX; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); c.restore();
+  }
+  { c.save(); c.fillStyle = '#fff'; c.shadowColor = '#fff'; c.shadowBlur = 12; c.beginPath(); c.ellipse(w * (0.25 + r() * 0.5), h * (0.3 + r() * 0.4), 5 * PX, 3.5 * PX, r() * 3, 0, Math.PI * 2); c.fill(); c.restore(); }
+  const mask = new THREE.CanvasTexture(mk); LF.tex.push(mask);
+  for (const [seed, op, rep] of [[11, 1, 9], [29, 0.55, 6]]) {
+    const ft = lavaFlowTexture(seed); ft.repeat.set(rep, rep * 1.5); LF.tex.push(ft);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W + 2 * GRASS_M, L + 2 * GRASS_M), new THREE.MeshBasicMaterial({ map: ft, alphaMap: mask, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.009; mesh.renderOrder = 1; scene.add(mesh); LF.meshes.push(mesh);
+  }
+  // fuori dal campo: lago di lava
+  if (outerGrass) {
+    const lt = lavaFlowTexture(53); lt.repeat.set(10, 12); LF.tex.push(lt); LF.lake = lt;
+    outerGrass.material.map = lt; outerGrass.material.emissiveMap = lt; outerGrass.material.emissive.setHex(0xffffff); outerGrass.material.emissiveIntensity = 0.6; outerGrass.material.color.setHex(0xffffff); outerGrass.material.needsUpdate = true; outerGrass.userData.lava = true;
+  }
+}
+function flowLava(dt) {
+  if (!LF.meshes.length) return;
+  const a = LF.meshes[0].material.map, b = LF.meshes[1].material.map;
+  a.offset.x += dt * 0.05; a.offset.y += dt * 0.012;                 // scorre lungo i fiumi
+  b.offset.x -= dt * 0.03; b.offset.y += dt * 0.02;                  // secondo strato che rimescola
+  if (LF.lake) { LF.lake.offset.x += dt * 0.015; LF.lake.offset.y -= dt * 0.01; }
+}
 function applyPitchLook() {
   if (!grassMesh || !game) return;
   lavaOn = game.cfg.pitchType === 'LAVA';
@@ -252,9 +321,10 @@ function applyPitchLook() {
     if (grassMesh.material.map) grassMesh.material.map.dispose();
     grassMesh.material.map = L2.tex; grassMesh.material.emissiveMap = L2.emi; grassMesh.material.emissive.setHex(0xffffff); grassMesh.material.emissiveIntensity = 1;
     grassMesh.material.color.setHex(0xffffff); grassMesh.material.needsUpdate = true;
-    if (outerGrass) outerGrass.material.color.setHex(0x1a110e);
+    setupLavaFlow(true);
     return;
   }
+  setupLavaFlow(false);
   if (grassMesh.material.emissiveMap) { grassMesh.material.emissiveMap.dispose(); grassMesh.material.emissiveMap = null; grassMesh.material.emissive.setHex(0x000000); }
   pitchDesign = Math.floor(Math.random() * SW_DESIGNS.length);
   const g = makeGrassTexture(game.cfg.pitchType, pitchDesign);
@@ -1090,6 +1160,7 @@ function updateLava(dt, cx, cz) {
   if (!dt) return;
   const tm = performance.now() / 1000;
   grassMesh.material.emissiveIntensity = 0.75 + Math.sin(tm * 1.7) * 0.2 + Math.sin(tm * 4.3) * 0.06; // le crepe pulsano
+  flowLava(dt); updateLavaTrails(dt);
   LV.next -= dt; if (LV.next <= 0) { spawnMeteor(cx, cz); A.sWhoosh(); LV.next = 1.2 + Math.random() * 2.8; }
   for (const q of LV.meteors) {
     q.t += dt; const k = Math.min(1, q.t / q.T), x = q.x0 + (q.tx - q.x0) * k, z = q.z0 + (q.tz - q.z0) * k, y = q.y0 * (1 - k);
