@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v65
+- Gol: boato del pubblico molto più forte e lungo, "aaah" che sale, urla singole, fischietti e applausi lunghi.
+- Durante la partita qualche urletto dagli spalti ogni tanto, di più quando l'azione si scalda.
+
 ## v64
 - Vista dall'alto: nascoste le torri faro dello stadio piccolo, che di sera si vedevano sopra il campo come quadrati chiari.
 

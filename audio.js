@@ -27,7 +27,8 @@ function makeImpulse(sec, decay) {
 export function audioInit(AC) {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
   try { ctx = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
-  master = ctx.createGain(); master.connect(ctx.destination);
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ctx.destination);
+  master = ctx.createGain(); master.connect(comp);
   sfx = ctx.createGain(); sfx.connect(master);
   crowd = ctx.createGain(); crowd.connect(master);
   rev = ctx.createConvolver(); rev.buffer = makeImpulse(2.6, 3); revGain = ctx.createGain(); rev.connect(revGain); revGain.connect(master);
@@ -121,6 +122,7 @@ export function crowdTick(dt, excite, paused) {
   const t = ctx.currentTime, base = paused ? 0.03 : 0.055;
   st.bedGain.gain.setTargetAtTime(base + st.excite * 0.09 + Math.sin(t * 0.37) * 0.008, t, 0.25);
   st.bedLp.frequency.setTargetAtTime(800 + st.excite * 900, t, 0.3);
+  if (!paused && Math.random() < dt * (0.25 + st.excite * 1.6)) yell(t + Math.random() * 0.1, 0.05 + st.excite * 0.07, Math.random() < 0.35); // v65: urletti ogni tanto, di piu' quando l'azione scalda
   if (!paused) { st.nextChant -= dt; if (st.nextChant <= 0) { chant(); st.nextChant = 30 + Math.random() * 35; } }
 }
 function voices(dest, t, f0, f1, dur, n, peak, formant = 700) {
@@ -140,11 +142,31 @@ function applause(t, dur, peak) {
   const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700;
   s.connect(hp); hp.connect(g); g.connect(crowd); const w = wetTo(0.5); g.connect(w); s.start(t, Math.random() * 3); s.stop(t + dur + 0.1);
 }
-export function crowdGoal() {
+// v65: urlo di un singolo tifoso (voce che sale e scende, a destra o a sinistra)
+function yell(t, peak = 0.12, hi = false) {
+  const f0 = (hi ? 420 : 220) + Math.random() * (hi ? 380 : 260), dur = 0.35 + Math.random() * 0.7;
+  const o = ctx.createOscillator(); o.type = 'sawtooth';
+  o.frequency.setValueAtTime(f0 * 0.85, t); o.frequency.exponentialRampToValueAtTime(f0 * (1.15 + Math.random() * 0.25), t + dur * 0.35); o.frequency.exponentialRampToValueAtTime(f0 * 0.8, t + dur);
+  const vib = ctx.createOscillator(), vg = ctx.createGain(); vib.frequency.value = 5 + Math.random() * 3; vg.gain.value = f0 * 0.025; vib.connect(vg); vg.connect(o.frequency);
+  const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 750 + Math.random() * 300; f1.Q.value = 3;
+  const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1400 + Math.random() * 600; f2.Q.value = 4;
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.06); g.gain.setValueAtTime(peak, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  o.connect(f1); o.connect(f2); f1.connect(g); f2.connect(g);
+  if (pan) { pan.pan.value = Math.random() * 1.6 - 0.8; g.connect(pan); pan.connect(crowd); } else g.connect(crowd);
+  const w = wetTo(0.5); g.connect(w);
+  o.start(t); vib.start(t); o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05);
+}
+export function crowdGoal() { // v65: boato pieno: esplosione, "aaah" che sale, urla, fischietti, poi applausi lunghi
   if (!ctx) return; const t = now();
-  noise(crowd, t, 4.5, 'bandpass', 700, 0.5, 0.5, 0.25);
-  voices(crowd, t, 260, 230, 3.5, 18, 0.5, 800);
-  applause(t + 2.2, 6, 0.35);
+  noise(crowd, t, 6.5, 'bandpass', 800, 0.4, 1.1, 0.18);
+  noise(crowd, t + 0.1, 5, 'highpass', 1800, 0.5, 0.35, 0.3);
+  voices(crowd, t, 250, 330, 5.5, 32, 1.0, 850);
+  voices(crowd, t + 0.2, 400, 520, 4.5, 20, 0.6, 1300);
+  for (let i = 0; i < 34; i++) yell(t + Math.random() * 4.5, 0.12 + Math.random() * 0.12, Math.random() < 0.45);
+  for (let i = 0; i < 10; i++) { const t0 = t + 0.5 + Math.random() * 4, f = 2400 + Math.random() * 1400; tone(crowd, t0, f, f * (1 + Math.random() * 0.15), 0.25 + Math.random() * 0.5, 0.06, 'sine', 0.02); }
+  applause(t + 2.5, 9, 0.6);
+  st.excite = 1.2; st.goalT = 8;
 }
 export function crowdOoh() { if (!ctx) return; const t = now(); voices(crowd, t, 240, 170, 1.6, 16, 0.35, 650); noise(crowd, t, 1.2, 'bandpass', 600, 0.6, 0.12, 0.2); }
 export function crowdBoo() {
