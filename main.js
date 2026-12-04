@@ -608,12 +608,14 @@ function updateCamera(dt, snap, ballIn) {
   // la telecamera si sposta a destra quanto serve perche' l'azione resti nella parte libera
   // (anche rimesse laterali e calci d'angolo vicino all'angolo in alto a destra)
   const ppu = h / viewH; // pixel per metro di schermo
-  const ballY = h / 2 + (b.z - cam.z) * Math.cos(SWOS_TILT) * ppu - b.y * Math.sin(SWOS_TILT) * ppu;
-  const inBand = radarOverlay && radarW > 0 && ballY < radarTop + radarH + 60;
-  const shiftMax = radarW ? (radarW + 30) / ppu : 0;
-  cam.shift = (cam.shift || 0) + ((inBand ? shiftMax : 0) - (cam.shift || 0)) * (snap ? 1 : 1 - Math.exp(-3 * dt));
-  cam.x += (tx + cam.shift / 2 - cam.x) * k;
-  cam.x = THREE.MathUtils.clamp(cam.x, -mx, mx + cam.shift);
+  // v53: la telecamera asseconda la palla in larghezza: quando si gioca sulla fascia destra si sposta a destra
+  // quanto serve perche' la linea laterale resti a sinistra del radar (che finisce sopra gli spalti);
+  // per equilibrio fa lo stesso anche sulla fascia sinistra
+  const extra = radarOverlay && radarW ? (radarW + 30) / ppu : 0;
+  const lim = mx + extra;
+  const want = THREE.MathUtils.clamp(tx * (lim / Math.max(1, HW - 4)), -lim, lim);
+  cam.x += (want - cam.x) * k;
+  cam.x = THREE.MathUtils.clamp(cam.x, -lim, lim);
   const D = 150;
   // v33: con il filtro pixel la telecamera si sposta solo a pixel interi (come lo scorrimento dell'Amiga): niente tremolio di righe ed erba
   let cx = cam.x, cz = cam.z;

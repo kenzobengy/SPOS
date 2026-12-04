@@ -6,6 +6,9 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v53
+- Inquadratura SWOS: la telecamera asseconda la palla in larghezza; sulla fascia destra si sposta quanto serve perché la linea laterale resti a sinistra del radar (il radar finisce sopra gli spalti); lo stesso, per equilibrio, sulla fascia sinistra.
+
 ## v52
 - Portiere: niente più autogol per il "rimbalzo" sul corpo (la regola della barriera ora vale solo per chi è in barriera, mai per il portiere).
 - Rigori come in SWOS: il portiere reagisce alla palla (si tuffa quando è a 12-20 unità), dal lato giusto 3 volte su 4; sui rigori contro, con l'opzione, scegli tu il lato con la leva.
