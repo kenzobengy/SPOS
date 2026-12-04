@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v38
+- Partita di prova a 3 tempi: la tua squadra (ROSSI) sempre forte; il computer (BLU) scarso nel 1° tempo, medio nel 2°, forte nel 3°. In alto si vede il livello del computer.
+- Registro di debug: un file per ogni tempo, scaricato da solo a fine tempo (SPOS_registro_T1/T2/T3_…), con dentro tempo e livelli delle due squadre.
+
 ## v37
 - Registro di debug: si scarica da solo a fine partita (e prima di una nuova partita se quella in corso non è finita); nome con data e ora di inizio comprensive di secondi.
 - Ogni comando ed evento nel registro ha l'ora con i millesimi, nello stesso formato del monitor joystick.

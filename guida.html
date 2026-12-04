@@ -39,7 +39,8 @@
   <li><b>Joystick in modalità GAMEPAD</b>: collegalo <b>senza premere niente</b> (se tieni premuto FIRE all'accensione diventa tastiera e il monitor non lo vede).</li>
   <li>Su SPOS: Opzioni → Comandi → <b>Gamepad</b>. Su Amiberry: porta joystick 1 (Port 1) = il gamepad “Arduino Leonardo”.</li>
   <li><b>Su SPOS attiva il registro di debug</b> (Opzioni → Collaudo → Registro di debug → Sì). In basso al centro compare l'orologio rosso <b>● REG ore:minuti:secondi.millesimi</b>: si legge anche nel video.</li>
-  <li><b>Il registro si scarica da solo</b> nei Download a fine partita, e anche se inizi una nuova partita prima della fine. Nome: <code>SPOS_registro_…_AAAAMMGG_HHMMSS.json</code> con l'ora di inizio. Puoi sempre scaricarlo a mano dalla pausa (<b>Scarica registro</b>).</li>
+  <li><b>Il registro si scarica da solo a ogni fine tempo</b> nei Download: un file per tempo, <code>SPOS_registro_T1_…</code>, <code>T2</code>, <code>T3</code>, con data e ora di inizio (<code>AAAAMMGG_HHMMSS</code>). Si salva anche se inizi una nuova partita prima della fine. A mano: pausa → <b>Scarica registro</b>.</li>
+  <li><b>Partita di prova a 3 tempi</b>: la tua squadra (ROSSI) è sempre <b>forte</b>; il computer (BLU) è <b>scarso</b> nel 1° tempo, <b>medio</b> nel 2°, <b>forte</b> nel 3°. Il livello è scritto in alto e dentro il registro.</li>
   <li>Ogni comando nel registro ha l'<b>ora con i millesimi</b>, nello stesso formato dell'orologio del monitor joystick: così allineo registro, monitor e video.</li>
   <li><b>Una clip breve per ogni prova</b> (20–40 secondi), con il nome della prova nel file: <code>SWOS_tiri.mp4</code>, <code>SPOS_tiri.mp4</code>.</li>
   <li>Stessa prova, stesso modo di giocarla nei due giochi.</li>
@@ -121,7 +122,7 @@
   <li>Il browser legge il gamepad solo dopo il primo movimento o pressione: è normale che all'inizio appaia vuoto.</li>
   <li>Versione leggera (meno carico sul Mac): <a href="joystick.html?leggero">joystick.html?leggero</a></li>
 </ul>
-<p class="muted">Pagina aggiornata con SPOS v37.</p>
+<p class="muted">Pagina aggiornata con SPOS v38.</p>
 </main>
 <script>
 // ricerca: mostra solo le righe che contengono le parole scritte, con le sezioni che le contengono

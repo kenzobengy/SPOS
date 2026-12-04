@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v37';
+export const VERSION = 'v38';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -49,8 +49,8 @@ export const DEFAULTS = {
   offside: false,       // fuorigioco (in SWOS non c'era): opzione
   bicycle: false,       // rovesciata (opzione)
   // livelli della modalita' test: squadra 0 = tua, cambia a ogni tempo
-  testLevels: ['FORTI', 'MEDI', 'SCARSI'],
-  cpuLevel: 'MEDI',
+  testLevels: ['SCARSI', 'MEDI', 'FORTI'], // v38: livello del COMPUTER nei tre tempi di prova
+  humanLevel: 'FORTI',                    // v38: la tua squadra sempre al massimo
 };
 
 // abilita' da 0 a 7 come in SWOS: media e oscillazione per livello
@@ -119,8 +119,8 @@ export function createGame(cfgOverrides = {}) {
     cfg,
     half: 1, clock: 0, score: [0, 0],
     teams: [
-      { name: 'ROSSI', attack: -1, level: cfg.testLevels[0] },
-      { name: 'BLU', attack: 1, level: cfg.cpuLevel },
+      { name: 'ROSSI', attack: -1, level: cfg.humanLevel },
+      { name: 'BLU', attack: 1, level: cfg.testLevels[0] },
     ],
     players: [],
     ball: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0 },
@@ -679,8 +679,8 @@ export function step(g, input, dtReal) {
     if (g.modeT > 3) {
       g.half++; g.clock = 0;
       for (const t of g.teams) t.attack = -t.attack;
-      setTeamLevel(g, 0, g.cfg.testLevels[g.half - 1] || 'MEDI');
-      g.events.push({ type: 'level', level: g.teams[0].level });
+      setTeamLevel(g, 1, g.cfg.testLevels[g.half - 1] || 'MEDI');
+      g.events.push({ type: 'level', level: g.teams[1].level });
       setKickoff(g, (g.half - 1) % 2);
     }
     g.prevFire = inp.fire; return;

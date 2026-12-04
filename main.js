@@ -880,12 +880,12 @@ function resumeGame() { for (const o of OVERLAYS) $(o).classList.remove('show');
 $('pausebtn').addEventListener('click', openPause);
 $('resume').addEventListener('click', resumeGame);
 $('restart').addEventListener('click', () => { if (rec && !rec.saved && rec.in.length > 10) recDownload(true); // v37: partita interrotta: salva prima di ricominciare
-  newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); resumeGame(); message(`1° TEMPO · ${game.teams[0].name} ${game.teams[0].level}`, 2); whistle('short', 0.3); });
+  newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); resumeGame(); message(`1° TEMPO · ${game.teams[1].name} ${game.teams[1].level}`, 2); whistle('short', 0.3); });
 $('optpause').addEventListener('click', () => { optionsReturn = 'pause'; showMenu('options'); });
 
 function startGame() {
   initAudio(); resumeGame();
-  if (!started) { started = true; message(`1° TEMPO · ${game.teams[0].name} ${game.teams[0].level}`, 2); whistle('short', 0.3); }
+  if (!started) { started = true; message(`1° TEMPO · ${game.teams[1].name} ${game.teams[1].level}`, 2); whistle('short', 0.3); }
 }
 
 function menuAction(act) {
@@ -959,7 +959,7 @@ applyPlatform(); showMenu('platform');
 function hud() {
   const g = game;
   $('score').textContent = `${S.matchClockText(g)} mins.`;
-  $('clock').textContent = `${g.teams[0].name} ${g.score[0]} - ${g.score[1]} ${g.teams[1].name}  ·  ${g.half}°T ${g.teams[0].level}`;
+  $('clock').textContent = `${g.teams[0].name} ${g.score[0]} - ${g.score[1]} ${g.teams[1].name}  ·  ${g.half}°T ${g.teams[1].name} ${g.teams[1].level}`;
 }
 
 // nome sopra il giocatore controllato
@@ -1092,8 +1092,8 @@ function handleEvents() {
   for (const e of game.events) {
     if (e.type === 'goal') { const p = game.players[e.by]; message(`GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); pendingGoalReplay = 1.5; }
     else if (e.type === 'bicycle') message('ROVESCIATA!', 1.2);
-    else if (e.type === 'halftime') { message(`FINE ${e.half}° TEMPO`, 3); whistle('long'); }
-    else if (e.type === 'level') message(`${game.half}° TEMPO · ${game.teams[0].name} ${game.teams[0].level}`, 2.4);
+    else if (e.type === 'halftime') { message(`FINE ${e.half}° TEMPO`, 3); whistle('long'); if (rec) { recDownload(true); recStart(); } } // v38: un registro per ogni tempo
+    else if (e.type === 'level') message(`${game.half}° TEMPO · ${game.teams[1].name} ${game.teams[1].level}`, 2.4);
     else if (e.type === 'offside') { message('FUORIGIOCO!', 1.4); whistle('short'); }
     else if (e.type === 'foul') { message(e.penalty ? 'RIGORE!' : 'FALLO!', 1.4); whistle('short'); }
     else if (e.type === 'card') { const p = game.players[e.player]; message(e.card === 'yellow' ? `AMMONITO  ${p.name}` : (e.second ? `SECONDO GIALLO · ESPULSO  ${p.name}` : `ESPULSO  ${p.name}`), 2); }
@@ -1366,6 +1366,7 @@ function recClock() { // v37: ora con i millesimi sullo schermo mentre il regist
 }
 function recStep(input) {
   if (!rec) return;
+  if (rec.half == null && game.mode !== 'halftime') { rec.half = game.half; rec.livelloComputer = game.teams[1].level; rec.livelloTuo = game.teams[0].level; }
   const t = +((game.time || 0)).toFixed(3);
   const k = `${input.dx},${input.dz},${input.fire ? 1 : 0}`;
   if (k !== recPrev) { rec.in.push([t, input.dx, input.dz, input.fire ? 1 : 0, fmtClock(Date.now())]); recPrev = k; }
@@ -1383,7 +1384,7 @@ function recDownload(auto) {
   rec.saved = true;
   // v37: nel nome data e ora di inizio con i secondi, come quando parte la registrazione
   const d = new Date(rec.startMs || Date.now()), pad = n => String(n).padStart(2, '0');
-  const name = `SPOS_registro_${settings.platform}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
+  const name = `SPOS_registro_T${rec.half || game.half}_${settings.platform}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
   rec.fine = fmtClock(Date.now());
   const blob = new Blob([JSON.stringify(Object.assign({}, rec, { score: game.score, minute: S.matchMinute(game) }))], { type: 'application/json' });
   const file = new File([blob], name, { type: 'application/json' });
