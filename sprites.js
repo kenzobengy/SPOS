@@ -59,6 +59,7 @@ function upright(G, c, d, frame, o) {
   } else if (o.armsUp) {
     rect(G, tx - 1, y0 + 1, 1, 5, skin); rect(G, tx + tw, y0 + 1, 1, 5, skin);
     put(G, tx - 1, y0 + 5, shirt); put(G, tx + tw, y0 + 5, shirt);
+    if (o.card) rect(G, tx + tw + 1, y0 - 1, 2, 3, o.card === 'yellow' ? 0xffe000 : 0xe01010); // cartellino alzato
   } else if (side) {
     const a = run ? -st : 0; // il braccio oscilla al contrario della gamba
     rect(G, cx - 1 + a, y0 + 6, 2, 1, shirtD); rect(G, cx - 1 + a * 2, y0 + 7, 2, 3, skin);
@@ -124,7 +125,7 @@ export function drawSprite(ctx, colors, fx, fz, state, anim, speed, extra = {}) 
     case 'bike': lying(G, c, -sx, -sy, { lift: 6, spread: 2 }); break;
     case 'header': case 'jhead': upright(G, c, d, -1, { lift: 3 }); break;
     default:
-      upright(G, c, d, extra.throwin || extra.raised ? -1 : frame, { armsUp: !!(extra.throwin || extra.raised), holdBall: !!extra.holding && !extra.throwin && !extra.raised });
+      upright(G, c, d, extra.throwin || extra.raised ? -1 : frame, { card: extra.card, armsUp: !!(extra.throwin || extra.raised), holdBall: !!extra.holding && !extra.throwin && !extra.raised });
   }
   // contorno scuro di un pixel attorno alla figura, come gli sprite a 16 colori
   const out = new Array(SW * SH).fill(false);

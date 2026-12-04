@@ -470,7 +470,7 @@ function playerSpriteColors(p) {
 const refSprite = makeSprite({ shirt: 0x161616, shorts: 0x161616, socks: 0x161616, skin: 0xe0ac69, hair: 0x151515 });
 function updateSprite(o, x, z, fx, fz, state, anim, speed, extra) {
   const frame = speed > 1 ? Math.floor(((anim || 0) * 2.2) / (Math.PI / 2)) & 3 : -1;
-  const key = `${state}|${extra.hurt}|${dir8(fx, fz)}|${frame}|${extra.throwin ? 1 : 0}|${extra.raised ? 1 : 0}|${extra.holding ? 1 : 0}|${extra.diveSide}|${Math.sign(fx)}${Math.sign(fz)}`;
+  const key = `${state}|${extra.hurt}|${dir8(fx, fz)}|${frame}|${extra.throwin ? 1 : 0}|${extra.raised ? 1 : 0}|${extra.holding ? 1 : 0}|${extra.card || ''}|${extra.diveSide}|${Math.sign(fx)}${Math.sign(fz)}`;
   if (key !== o.key) { o.key = key; drawSprite(o.ctx, o.colors, fx, fz, state, anim, speed, extra); o.tex.needsUpdate = true; }
   const sc = playerScale * (settings.playerScale || 1) * 1.8 / 19 * SW; // un pixel della figura = altezza del giocatore / 19
   o.spr.scale.set(sc, sc, 1); o.spr.position.set(x, 0, z); o.spr.visible = true;
@@ -1067,7 +1067,7 @@ function drawFrame(g = game) {
   refSprite.spr.visible = false;
   if (r && settings.sprites === 'swos') {
     refMesh.root.visible = false;
-    updateSprite(refSprite, r.x, r.z, r.fx, r.fz, 'run', performance.now() / 160, r.state !== 'show' ? 6 : 0, { raised: r.state === 'show', diveSide: 1 });
+    updateSprite(refSprite, r.x, r.z, r.fx, r.fz, 'run', performance.now() / 160, r.state !== 'show' ? 6 : 0, { raised: r.state === 'show', diveSide: 1, card: r.state === 'show' ? r.card : null }); // v43: cartellino visibile anche con gli sprite
   }
   const b = S.shownBall(g); // v40: la palla uscita continua a vedersi
   ballMesh.position.set(b.x, b.y + 0.26, b.z);

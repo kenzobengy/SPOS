@@ -6,6 +6,18 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v43
+Dalle note del collaudo:
+- Computer "imbambolato": corretto il difetto che lo teneva fermo a 1 m dalla palla ferma.
+- Retropassaggio: il tuo portiere lo controlli tu, come un giocatore normale (niente più rinvio automatico).
+- Portiere con la palla in mano: colpetto = passaggio rasoterra, tenuto = rinvio; rinvio più corto (verso il centrocampo).
+- Portiere: si sposta verso la traiettoria e si tuffa solo all'ultimo.
+- Squadre di nuovo larghe su tutto il campo; calcio d'inizio come in SWOS (ali sulla linea di centrocampo).
+- Rimesse laterali: colpetto corta, tenuto lunga.
+- Palombella (anche su punizione): sale subito, poi scende a picco; la leva ancora in direzione di corsa non abbassa più il tiro.
+- Effetto che gira tardi, come in SWOS; tiro massimo un po' meno forte (40 m/s).
+- Scritta REG in alto al centro; cartellino visibile anche con gli sprite.
+
 ## v42
 Collaudo:
 - Note: col registro attivo, tasto N (computer) o matita in alto (telefono): il gioco va in pausa, scrivi, Invio salva nel registro con ora e minuto.
