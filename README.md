@@ -6,6 +6,15 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v54
+- Portiere in tuffo: il corpo disegnato corrisponde a dove il gioco lo "sente" (mani un po' avanti, gambe dietro); presa solo se la palla arriva sulle mani; sulle gambe o sui piedi la palla rimbalza più lenta, verso l'esterno e mai verso la porta; la palla presa resta nelle mani a terra e sale al petto quando si rialza.
+- Inquadrature TV: per rigori e punizioni vicino all'area la telecamera va dietro chi batte (stile FIFA/PES) e ci resta per tutto il tiro, effetto compreso (la leva segue quella vista); torna laterale quando la palla la tocca un altro, esce o entra.
+- Zoom: TV vicina un pelo più larga, TV lontana un po' più stretta.
+- Cielo e terreno attorno allo stadio: niente più fondo nero nelle inquadrature TV e nel replay.
+- Ombre vere dal sole per giocatori e palla (con gli sprite stile SWOS restano le ombre semplici).
+- Capelli: biondo oro ben distinto dalla pelle, colori troppo simili alla pelle scuriti, teste rasate con un riflesso lucido.
+- Uscita dal campo più veloce.
+
 ## v53
 - Inquadratura SWOS: la telecamera asseconda la palla in larghezza; sulla fascia destra si sposta quanto serve perché la linea laterale resti a sinistra del radar (il radar finisce sopra gli spalti); lo stesso, per equilibrio, sulla fascia sinistra.
 

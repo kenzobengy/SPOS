@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v53';
+export const VERSION = 'v54';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -971,7 +971,7 @@ function cpuSubs(g) {
 
 // v51: uscita e rientro delle squadre (fine tempo, fine partita): camminano verso il tunnel a bordo campo
 const TUNNEL = { x: -(PITCH.W / 2 + 4), z: 0 };
-export const WALK_OFF = 5, WALK_ON = 3.2;
+export const WALK_OFF = 3.5, WALK_ON = 3.2;
 function walkTeams(g, dt, dest) {
   let still = false;
   for (const p of g.players) {
@@ -981,7 +981,7 @@ function walkTeams(g, dt, dest) {
     p.state = 'run'; p.hurt = 0;
     if (d < 0.3) { p.vx = p.vz = 0; continue; }
     still = true;
-    const sp = Math.min(g.reentry ? 11 : 5.5, d / dt);   // v52: si rientra di corsa
+    const sp = Math.min(g.reentry ? 11 : 9, d / dt);   // v52: si rientra di corsa (v54: anche l'uscita)
     p.vx = dx / d * sp; p.vz = dz / d * sp; p.x += p.vx * dt; p.z += p.vz * dt; p.fx = dx / d; p.fz = dz / d;
     p.anim = (p.anim || 0) + sp * dt * 1.6;
   }
@@ -1739,7 +1739,7 @@ function gkDive(g, k, def, dist) {
       if (s > 0 ? (t & 6) === 0 : (t & 0xC) === 0) { s = -s; sp = 1280 * SW_V; }
     }
   }
-  k.state = 'dive'; k.diveTried = false; k.diveHit = false; k.st = 0.3; k.vx = s * sp; k.vz = 0; k.fx = s; k.fz = 0;
+  k.state = 'dive'; k.diveTried = false; k.diveHit = false; k.st = 0.3; k.vx = s * sp; k.vz = 0; k.fx = s; k.fz = 0; k.diveDir = s; k.afterDive = true;
   k.diveHigh = g.ball.y > 5 * SW_Z;
   g.events.push({ type: 'dive' });
 }
@@ -1748,12 +1748,23 @@ function gkDiveContact(g, k) {
   const b = g.ball, a = g.teams[k.team].attack, tick = gkTick(g), n = (tick >> 4) & 15;
   const T = GK_T[SW_SKILL(gkSkill(k))];
   k.diveHit = true;
-  const sp0 = Math.hypot(b.vx, b.vz);
+  const sp0 = Math.hypot(b.vx, b.vz), sDir = k.diveDir || Math.sign(k.vx) || 1;
+  const latH = (b.x - k.x) * sDir;            // >0 = verso le mani, <0 = verso le gambe
   k.vx -= k.vx / (k.diveHigh ? 4 : 2);
   if (g.lastShot && g.lastShot.team !== k.team) g.stats[g.lastShot.team].onTarget++;
   g.lastShot = null; passDone(g, k.team); g.kick.touched = true; g.kick.human = false;
   g.lastTouch = { team: k.team, id: k.id }; g.offCand = null;
-  if (n < T.f2A && Math.abs(k.x - b.x) <= 6 * SW_U) { gkClaim(g, k); // v51: in mano solo se arriva sulle mani (6 unita' di SWOS), altrimenti respinta
+  // v54: sulle gambe o sui piedi non si prende mai: la palla rimbalza piu' lenta, verso l'esterno e lontano dalla porta
+  if (latH < -0.5) {
+    const s = sp0 * (0.4 + (tick & 7) / 40), ox = Math.sign(b.x) || -sDir;
+    const out = norm(ox * (0.8 + (tick & 3) * 0.15), a * 0.9);
+    b.vx = out.x * s; b.vz = out.z * s; b.vy = 2 + (tick & 3) * 0.5;
+    b.z = k.z + a * 0.25;
+    g.events.push({ type: 'save', catch: false, feet: true });
+    return;
+  }
+  // presa solo se arriva sulle mani (dalla meta' del corpo verso la direzione del tuffo)
+  if (n < T.f2A && latH <= 6 * SW_U) { gkClaim(g, k);
     g.events.push({ type: 'save', catch: true }); return; }
   const controlled = (n - T.f2A) < T.f2C;
   if (controlled) {
@@ -1791,7 +1802,7 @@ function movePlayers(g, dt) {
       else { const f = Math.exp(-14 * dt); p.vx *= f; p.vz *= f; }
       if (p.st <= 0) { p.state = 'run'; }
     } else if (p.state === 'down') {
-      p.st -= dt; p.vx *= 0.8; p.vz *= 0.8; if (p.st <= 0) { p.state = 'run'; p.hurt = 0; }
+      p.st -= dt; p.vx *= 0.8; p.vz *= 0.8; if (p.st <= 0) { p.state = 'run'; p.hurt = 0; p.afterDive = false; }
       if (p.hurt > 0) p.hurt -= dt;
     } else if (p.state === 'dive') {
       // v47: tuffo di SWOS: frena di 112 a fotogramma; dopo 15 fotogrammi si rialza
@@ -1845,7 +1856,9 @@ function ballTouches(g) {
   const b = g.ball, c = g.cfg;
   if (g.gkHold) {
     const k = g.players[g.gkHold.id];
-    b.x = k.x + k.fx * 0.35; b.z = k.z + k.fz * 0.35; b.y = 1.0; b.vx = b.vy = b.vz = 0;
+    if ((k.state === 'dive' || k.state === 'down') && k.afterDive) { b.x = k.x + (k.diveDir || 1) * 0.6; b.z = k.z; b.y = 0.35; } // v54: in tuffo la palla resta nelle mani, a terra
+    else { b.x = k.x + k.fx * 0.35; b.z = k.z + k.fz * 0.35; b.y = 1.0; }
+    b.vx = b.vy = b.vz = 0;
     return;
   }
   if (g.mode !== 'play') return;

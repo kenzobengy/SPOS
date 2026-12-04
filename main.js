@@ -64,11 +64,12 @@ function newGame() {
 
 // ---------- scena ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; // v54: ombre vere dal sole
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 document.getElementById('app').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 // v51: cielo sfumato e panorama lontano dietro gli spalti (prima uno sfondo grigio)
-scene.background = (() => {
+scene.background = new THREE.Color(0x8fb8df); const skyBgOld = (() => {
   const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256;
   const c = cv.getContext('2d'), gr = c.createLinearGradient(0, 0, 0, 256);
   gr.addColorStop(0, '#3d6fb4'); gr.addColorStop(0.55, '#8fb7de'); gr.addColorStop(1, '#d9e6ef');
@@ -108,11 +109,25 @@ const SWOS_TILT = Math.acos(0.80);
 const VIEW_H = 43; // v41: misurato sul video di SWOS: in verticale si vedono circa 54 m di campo (prima 46)
 const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
 // v51: telecamera "TV" tipo PES/FIFA: dalla tribuna, il campo in orizzontale (vicina o lontana)
-const tvCam = new THREE.PerspectiveCamera(30, 1, 0.5, 900);
+const tvCam = new THREE.PerspectiveCamera(30, 1, 0.5, 1000);
 let camera = orthoCam;
 const tvMode = () => settings.camera === 'tvnear' || settings.camera === 'tvfar';
 scene.add(new THREE.HemisphereLight(0xffffff, 0x335533, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-20, 60, 25); scene.add(sun);
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-34, 58, 30); scene.add(sun);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 220 }); sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
+// v54: cielo vero (cupola) e terreno attorno allo stadio: nelle inquadrature TV e nel replay niente piu' fondo nero
+{
+  const geo = new THREE.SphereGeometry(820, 32, 16), col = [], top = new THREE.Color(0x3a6db5), mid = new THREE.Color(0x8fb8df), low = new THREE.Color(0xdfe9ef);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 820, c = y > 0.25 ? mid.clone().lerp(top, Math.min(1, (y - 0.25) / 0.75)) : low.clone().lerp(mid, Math.max(0, (y + 0.1) / 0.35)); col.push(c.r, c.g, c.b); }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const sky = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, fog: false }));
+  sky.renderOrder = -10; scene.add(sky);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1700, 1700), new THREE.MeshLambertMaterial({ color: 0x4d7340 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true; scene.add(ground);
+}
 
 const flat = (w, h, color, x, z, y = 0.01) => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ color }));
@@ -133,7 +148,7 @@ let grassMesh = null;
   const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(W + 2 * GRASS_M, L + 2 * GRASS_M), new THREE.MeshLambertMaterial({ map: tex }));
   m.rotation.x = -Math.PI / 2; m.position.y = 0.005; scene.add(m);
-  grassMesh = m;
+  grassMesh = m; m.receiveShadow = true;
 }
 // v51: colore del prato secondo il campo di SWOS
 function applyPitchLook() {
@@ -290,7 +305,7 @@ stand(L + 10, -Math.PI / 2, HW + 18 + SD / 2, 0, 37);
 stand(L + 10, Math.PI / 2, -HW - 18 - SD / 2, 0, 41);
 { // prato oltre le linee laterali (lo spazio in piu' a fianco del radar)
   const m = new THREE.Mesh(new THREE.PlaneGeometry(W + 36, L + 10), new THREE.MeshLambertMaterial({ color: 0x4a8f33 }));
-  m.rotation.x = -Math.PI / 2; m.position.y = 0.002; scene.add(m);
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.002; m.receiveShadow = true; scene.add(m);
 }
 
 // ---------- giocatori: omini "alla Sensible" ----------
@@ -364,7 +379,14 @@ const matCache = {};
 const lam = col => matCache[col] || (matCache[col] = new THREE.MeshToonMaterial({ color: col })); // v29: colori pieni
 const outlineMat = new THREE.MeshBasicMaterial({ color: 0x101010, side: THREE.BackSide });
 const OUTLINED = new Set();
-const HAIR_COLORS = [0x2b1a0e, 0x4a2c14, 0x6b4423, 0xc9a35a, 0x151515, 0x8a3a16, 0x3a2a1e];
+const HAIR_COLORS = [0x2b1a0e, 0x4a2c14, 0x6b4423, 0xf2c41a, 0x151515, 0x8a3a16, 0x3a2a1e]; // v54: biondo giallo oro (prima si confondeva con la pelle)
+// v54: capelli sempre ben distinti dalla pelle: se i colori sono troppo simili si scuriscono
+const lumOf = c => 0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255);
+function hairFor(skin, hair) {
+  if (hair === 0xf2c41a) return lumOf(skin) > 150 ? 0xe8b400 : hair;          // biondo: sulla pelle chiara un oro piu' carico
+  if (Math.abs(lumOf(skin) - lumOf(hair)) < 45) return 0x1c120a;              // troppo simili: castano scurissimo
+  return hair;
+}
 const HAIR_STYLES = ['short', 'buzz', 'long', 'curly', 'bald'];
 for (const k of ['thigh', 'shin', 'boot', 'shorts', 'torso', 'upper', 'fore', 'head', 'hairShort', 'hairBuzz', 'hairLongTop', 'hairLongBack']) OUTLINED.add(GEO[k]);
 let playerScale = 1.12; // circa il 10% piu' piccoli della v18, come le proporzioni di SWOS
@@ -372,7 +394,7 @@ let playerScale = 1.12; // circa il 10% piu' piccoli della v18, come le proporzi
 function makePlayerMesh(p, forceColors) {
   const c = forceColors || (p.role === 'GK' ? GK_COLORS[p.team] : TEAM_COLORS[p.team]);
   const lk = p.id + (p.look || 0);
-  const skin = SKIN[(lk * 7) % SKIN.length], hair = HAIR_COLORS[(lk * 5 + 3) % HAIR_COLORS.length];
+  const skin = SKIN[(lk * 7) % SKIN.length], hair = hairFor(skin, HAIR_COLORS[(lk * 5 + 3) % HAIR_COLORS.length]);
   const style = p.hairStyle || HAIR_STYLES[(lk * 3 + (p.team ? 2 : 0)) % HAIR_STYLES.length];
   const mesh = (geo, col, parent, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geo, lam(col)); m.position.set(x, y, z); parent.add(m);
@@ -436,10 +458,15 @@ function makePlayerMesh(p, forceColors) {
       mesh(GEO.curl, hair, headG, x * 0.2, yv * 0.21 + 0.02, z * 0.2 - 0.01);
     }
   }
+  if (style === 'bald') { // v54: testa rasata riconoscibile: riflesso lucido in cima
+    const sh = new THREE.Mesh(GEO.curl, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }));
+    sh.position.set(-0.05, 0.17, 0.04); sh.scale.set(1.1, 0.45, 0.8); headG.add(sh);
+  }
   const blob = new THREE.Mesh(GEO.shadow, softShadowMat); blob.rotation.x = -Math.PI / 2; blob.rotation.z = -0.6; blob.position.y = 0.015; blob.scale.set(0.8, 1.3, 1);
   scene.add(blob);
   root.scale.setScalar(playerScale * (settings.playerScale || 1));
   scene.add(root);
+  root.traverse(o => { if (o.isMesh && o.material && o.material.isMeshToonMaterial) o.castShadow = true; }); // v54: ombra vera
   return { root, body, hips, knees, shoulders, elbows, blob };
 }
 function applyPlayerScale() {
@@ -528,6 +555,7 @@ function poseTarget(m, o) {
 
 // ---------- pallone ----------
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+ballMesh.castShadow = true;
 scene.add(ballMesh);
 const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.3, 16), blobMat); ballShadow.rotation.x = -Math.PI / 2; scene.add(ballShadow);
 // indicatore del giocatore controllato
@@ -555,7 +583,8 @@ function makeSprite(colors) {
 function playerSpriteColors(p) {
   const c = p.role === 'GK' ? GK_COLORS[p.team] : TEAM_COLORS[p.team];
   const lk = p.id + (p.look || 0);
-  return { shirt: c.shirt, shorts: c.shorts, socks: c.socks, skin: SKIN[(lk * 7) % SKIN.length], hair: HAIR_COLORS[(lk * 5 + 3) % HAIR_COLORS.length] };
+  const sk0 = SKIN[(lk * 7) % SKIN.length];
+  return { shirt: c.shirt, shorts: c.shorts, socks: c.socks, skin: sk0, hair: hairFor(sk0, HAIR_COLORS[(lk * 5 + 3) % HAIR_COLORS.length]) };
 }
 const refSprite = makeSprite({ shirt: 0x161616, shorts: 0x161616, socks: 0x161616, skin: 0xe0ac69, hair: 0x151515 });
 function updateSprite(o, x, z, fx, fz, state, anim, speed, extra) {
@@ -631,12 +660,40 @@ function updateCamera(dt, snap, ballIn) {
 
 // v51: telecamera TV (PES/FIFA): sta sulla linea laterale (lato x positivo), alta, segue la palla in lunghezza
 const tvc = { z: 0, x: 0, off: 0, init: false };
+// v54: punizioni vicino all'area e rigori: telecamera dietro chi batte (FIFA/PES); resta per tutto il tiro
+// (anche durante l'effetto) e torna laterale quando la palla la tocca un altro, esce, entra o dopo 2,5 s
+const spc = { on: false, gz: 0, taker: -1, t: 0 };
+function setPieceCam(g) {
+  if (g.mode === 'restart' && g.restart && g.restart.placed !== false) {
+    const r = g.restart, gz = g.teams[r.team].attack * HL;
+    const near = r.type === 'penalty' || (r.type === 'freekick' && Math.hypot(g.ball.x, g.ball.z - gz) < 36);
+    if (near) { spc.on = true; spc.gz = gz; spc.taker = r.taker; spc.t = 0; return true; }
+    spc.on = false; return false;
+  }
+  if (!spc.on) return false;
+  if (g.mode !== 'play' || spc.t > 2.5 || (g.lastTouch && g.lastTouch.id !== spc.taker)) { spc.on = false; return false; }
+  return true;
+}
+const camBehind = () => spc.on && tvMode() && !replay;
 function updateTvCamera(dt, snap, b) {
   camera = tvCam;
+  if (game && !replay && setPieceCam(game)) {
+    if (game.mode === 'play') spc.t += dt;
+    const w0 = renderer.domElement.clientWidth || 1, h0 = renderer.domElement.clientHeight || 1;
+    const gs = Math.sign(spc.gz) || 1, bx = game.mode === 'play' ? THREE.MathUtils.lerp(b.x, 0, 0.5) : b.x;
+    const bz = game.mode === 'play' ? spc.bz : (spc.bz = b.z);
+    tvCam.aspect = w0 / h0; tvCam.fov = 42; tvCam.updateProjectionMatrix();
+    const P = new THREE.Vector3(bx * 0.85, 4.2, bz - gs * 11), T = new THREE.Vector3(0, 1.2, spc.gz);
+    tvc.bp = tvc.bp && !snap ? tvc.bp.lerp(P, 1 - Math.exp(-6 * dt)) : P.clone();
+    tvCam.position.copy(tvc.bp); tvCam.lookAt(T);
+    tvc.init = false; // al ritorno la vista laterale riparte dalla palla
+    return;
+  }
+  tvc.bp = null;
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   const far = settings.camera === 'tvfar';
   // v52: piu' stretta sull'azione, come PES/FIFA; segue la palla anche in larghezza e anticipa dove va il gioco
-  const back = far ? 78 : 50, up = far ? 44 : 26, fov = (far ? 22 : 19.5) / (settings.zoom || 1);
+  const back = far ? 78 : 50, up = far ? 44 : 26, fov = (far ? 20.5 : 21.5) / (settings.zoom || 1); // v54: vicina un pelo piu' larga, lontana un po' piu' stretta
   tvCam.aspect = w / h; tvCam.fov = fov; tvCam.updateProjectionMatrix();
   const k = snap || !tvc.init ? 1 : 1 - Math.exp(-3 * dt); tvc.init = true;
   const lead = 0.55;
@@ -895,7 +952,8 @@ function readInput() {
   if (mode === 'touch') { dx += touch.dx; dz += touch.dz; if (touch.fire) fire = true; }
   document.body.classList.toggle('nopad', mode === 'gamepad' && !padSeen);
   // v51: con la telecamera TV la leva segue lo schermo: destra = verso destra sullo schermo, su = verso la tribuna di fronte
-  if (tvMode()) { const sx = dx, sz = dz; dx = sz; dz = -sx; }
+  if (camBehind()) { if (spc.gz > 0) { dx = -dx; dz = -dz; } }   // v54: vista da dietro: su = verso la porta
+  else if (tvMode()) { const sx = dx, sz = dz; dx = sz; dz = -sx; }
   const q = S.quantize8(dx, dz);
   return { dx: q.x, dz: q.z, fire };
 }
@@ -1204,17 +1262,21 @@ function drawFrame(g = game) {
   g.players.forEach((p, i) => {
     const m = meshes[i];
     const show = !(p.off && Math.abs(p.x) > HW + 4);
-    m.root.visible = m.blob.visible = show;
-    m.root.position.set(p.x, 0, p.z);
+    m.root.visible = show; m.blob.visible = show && settings.sprites === 'swos'; // v54: con gli omini 3D l'ombra la fa il sole
+    const att = g.teams[p.team].attack;
+    // v54: il corpo in tuffo e' centrato dove il gioco "sente" il portiere: mani un po' avanti, gambe dietro
+    const diving = p.role === 'GK' && (p.state === 'dive' || (p.state === 'down' && p.afterDive));
+    const dsx = diving ? (p.diveDir || Math.sign(p.fx) || 1) : 0;
+    m.dOff = (m.dOff || 0) + ((diving ? -dsx * 1.5 : 0) - (m.dOff || 0)) * Math.min(1, poseDt * 18);
+    m.root.position.set(p.x + m.dOff, 0, p.z);
     m.blob.position.set(p.x + 0.38, 0.015, p.z + 0.3); // ombra spostata in diagonale
     m.root.rotation.set(0, Math.atan2(p.fx, p.fz), 0);
-    const att = g.teams[p.team].attack;
-    if (p.state === 'dive') m.root.rotation.y = Math.atan2(0, att);
+    if (diving) m.root.rotation.y = Math.atan2(0, att);
     let throwin = 0;
     if (g.mode === 'restart' && g.restart.type === 'throw' && g.restart.taker === p.id) { throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
     else if (throwVis && throwVis.id === p.id && performance.now() - throwVis.t < 380) throwin = 0.001;
     const writhe = p.state === 'down' && p.hurt > 0 ? (Math.floor((g.time || 0) * 1000 / 280) % 2) : null; // v36: l'infortunato si contorce
-    const extra = { diveSide: -Math.sign(p.vx * att || 1), holding: !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe };
+    const extra = { diveSide: diving ? -dsx * att : -Math.sign(p.vx * att || 1), holding: !diving && !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe };
     if (settings.sprites === 'swos' && sprites[i]) {
       m.root.visible = false;
       if (show) updateSprite(sprites[i], p.x, p.z, p.fx, p.fz, p.state, p.anim, Math.hypot(p.vx, p.vz), { ...extra, diveSide: Math.sign(p.vx) || 1 });
@@ -1222,10 +1284,10 @@ function drawFrame(g = game) {
       return;
     }
     if (sprites[i]) sprites[i].spr.visible = false;
-    pose(m, { state: p.state, anim: p.anim, speed: Math.hypot(p.vx, p.vz), ...extra });
+    pose(m, { state: diving ? 'dive' : p.state, anim: p.anim, speed: Math.hypot(p.vx, p.vz), ...extra });
   });
   const r = g.ref;
-  refMesh.root.visible = refMesh.blob.visible = !!r;
+  refMesh.root.visible = !!r; refMesh.blob.visible = false;
   if (r) {
     refMesh.root.position.set(r.x, 0, r.z); refMesh.blob.position.set(r.x + 0.15, 0.015, r.z + 0.1);
     const walking = r.state !== 'show';
@@ -1264,6 +1326,7 @@ function drawFrame(g = game) {
     if (g.gkHold && g.players[g.gkHold.id]) bz = g.players[g.gkHold.id].z + 0.3; // v40: davanti al portiere, sempre visibile
     ballMesh.renderOrder = sp ? 1000 + bz * 10 : 0; }
   updateInjuryCross(g);
+  ballShadow.visible = settings.sprites === 'swos';
   ballShadow.position.set(b.x + b.y * 0.25, 0.016, b.z + b.y * 0.15);
   const ss = Math.max(0.4, 1 - b.y * 0.08); ballShadow.scale.setScalar(ss);
   const cp = g.players[g.controlled];
@@ -1435,7 +1498,7 @@ let replay = null;           // { frames, pos, slow, cam, kind, saved, clips, cl
 let highlights = [];          // azioni salvate (max 12)
 let pendingGoalReplay = -1;   // secondi di gioco che mancano al replay automatico del gol
 const CAMS = { swos: "Dall'alto", tv: 'TV laterale', goal: 'Dietro la porta', follow: 'Segui la palla' };
-const pcam = new THREE.PerspectiveCamera(40, 1, 0.5, 600);
+const pcam = new THREE.PerspectiveCamera(40, 1, 0.5, 1000);
 const rc = { pos: new THREE.Vector3(), look: new THREE.Vector3(), init: false };
 
 function saveHighlight(frames) {
