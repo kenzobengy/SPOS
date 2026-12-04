@@ -89,7 +89,9 @@
     background: rgba(0,0,0,0.45); cursor: pointer; opacity: 0.75; -webkit-tap-highlight-color: transparent; }
   #fsbtn:hover { opacity: 1; } #fsbtn svg { width: 26px; height: 26px; display: block; } #fsbtn .ex { display: none; }
   body.fs #fsbtn .en { display: none; } body.fs #fsbtn .ex { display: block; } #fsbtn.nofs { display: none; }
-  #notebtn { position: fixed; z-index: 6; top: 10px; right: calc(var(--gr, 0px) + 108px); width: 40px; height: 40px; border-radius: 6px; border: 0; background: rgba(0,0,0,.55); color: #ffd54a; font-size: 20px; }
+  #cambtn { position: fixed; z-index: 15; top: 10px; right: calc(var(--gr, 0px) + 108px); width: 40px; height: 40px; padding: 7px; border: 0; border-radius: 8px; background: rgba(0,0,0,.45); opacity: .8; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #cambtn svg { width: 26px; height: 26px; display: block; } body.replaying #cambtn { visibility: hidden; }
+  #notebtn { position: fixed; z-index: 6; top: 10px; right: calc(var(--gr, 0px) + 156px); width: 40px; height: 40px; border-radius: 6px; border: 0; background: rgba(0,0,0,.55); color: #ffd54a; font-size: 20px; }
   #notebox { position: fixed; z-index: 40; left: 50%; top: 18%; transform: translateX(-50%); width: min(560px, 92vw); background: rgba(10,20,10,.94); border: 2px solid #ffd54a; border-radius: 10px; padding: 12px; color: #fff; font: 15px system-ui, sans-serif; }
   #notebox .nt { font-weight: bold; color: #ffd54a; margin-bottom: 8px; }
   #notetxt { width: 100%; box-sizing: border-box; font-size: 17px; padding: 8px; border-radius: 6px; border: 0; }
@@ -216,6 +218,7 @@
 <div id="padwarn">Collega il gamepad e premi un tasto</div>
 <div id="ver"></div>
 <button id="pausebtn" title="Pausa (P)">II</button>
+<button id="cambtn" title="Cambia inquadratura (C)" aria-label="Cambia inquadratura"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-2h6l2 2h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
 <div id="stick"><div id="knob"></div></div>
 <div id="firebtn">TIRO</div>
 

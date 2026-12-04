@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v72
+- Icona della telecamera in alto (accanto a tutto schermo e pausa): cambia inquadratura col dito, come il tasto C.
+- Neve nelle inquadrature TV: fiocchi più grandi, soprattutto sul telefono.
+
 ## v71
 - Sera: i flash e i telefoni sugli spalti sono lampi tondi e piccoli (prima quadrati); tolti quelli sugli spalti alle spalle della telecamera TV (nello stadio grande restavano sospesi davanti al campo) e nella vista dall'alto.
 

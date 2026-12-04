@@ -1007,7 +1007,7 @@ function setupWeather() {
     for (let i = 0; i < n; i++) { WX.pos[i * 3] = (Math.random() - 0.5) * 120; WX.pos[i * 3 + 1] = Math.random() * 32; WX.pos[i * 3 + 2] = (Math.random() - 0.5) * 150; }
     geo.setAttribute('position', new THREE.BufferAttribute(WX.pos, 3));
     // v66: fiocchi tondi e sfumati (prima quadrati: vicino alla telecamera sembravano quadrati fermi in aria)
-    WX.obj = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.17, map: flakeTex, transparent: true, opacity: 0.85, depthWrite: false, alphaTest: 0.02 }));
+    WX.obj = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: settings.platform === 'touch' ? 0.42 : 0.26, map: flakeTex, transparent: true, opacity: 0.95, depthWrite: false, alphaTest: 0.02 })); // v72: piu' grandi (sul telefono non si vedevano)
   } else {
     WX.pos = new Float32Array(n * 6);
     for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 110, y = Math.random() * 32, z = (Math.random() - 0.5) * 110; WX.pos.set([x, y, z, x + 0.12, y + 0.9, z + 0.05], i * 6); }
@@ -1339,10 +1339,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyB' && !e.repeat) { openBench(); return; }
   if (e.code === 'KeyM' && !e.repeat) { settings.audioOn = settings.audioOn === false; saveSettings(); audioApply(); message(settings.audioOn ? 'AUDIO ACCESO' : 'AUDIO SPENTO', 1); return; }
   if (e.code === 'KeyR' && !e.repeat) startReplay(lastClip(), 'manual');
-  if (e.code === 'KeyC' && !e.repeat) { // v51: cambio inquadratura
-    const L3 = ['swos', 'tvnear', 'tvfar'], N3 = { swos: "INQUADRATURA SWOS DALL'ALTO", tvnear: 'INQUADRATURA TV VICINA', tvfar: 'INQUADRATURA TV LONTANA' };
-    settings.camera = L3[(L3.indexOf(settings.camera) + 1) % 3]; saveSettings(); renderOptions(); resize(); updateCamera(0, true); message(N3[settings.camera], 1.4);
-  }
+  if (e.code === 'KeyC' && !e.repeat) cycleCamera(); // v51: cambio inquadratura
   if (e.code === 'Space' && !e.repeat) { if (saveHighlight(lastClip())) message('AZIONE SALVATA NEGLI HIGHLIGHTS', 1.4); }
   if (e.code === 'KeyS' && !e.repeat) { if (ballOutOfPlay()) openStats(false); else message('STATISTICHE: A PALLA FERMA (O DAL MENÙ PAUSA)', 1.4); }
 });
@@ -1597,6 +1594,13 @@ $('optclose').addEventListener('click', () => { if (optSub) { openOptSub(null); 
 function openPause() { if (!started || menuName) return; focusIdx.pause = 0; showMenu('pause'); }
 function resumeGame() { for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; if (game) game.prevFire = true; keys.clear(); }
 $('pausebtn').addEventListener('click', openPause);
+// v72: cambio inquadratura anche col dito (icona della telecamera in alto)
+function cycleCamera() {
+  const L3 = ['swos', 'tvnear', 'tvfar'], N3 = { swos: "INQUADRATURA SWOS DALL'ALTO", tvnear: 'INQUADRATURA TV VICINA', tvfar: 'INQUADRATURA TV LONTANA' };
+  settings.camera = L3[(L3.indexOf(settings.camera) + 1) % 3]; saveSettings(); renderOptions(); resize(); updateCamera(0, true); message(N3[settings.camera], 1.4);
+}
+$('cambtn').addEventListener('click', e => { e.stopPropagation(); $('cambtn').blur(); if (started && !menuName) cycleCamera(); });
+$('cambtn').addEventListener('pointerdown', e => e.stopPropagation());
 $('resume').addEventListener('click', resumeGame);
 $('restart').addEventListener('click', () => { if (rec && !rec.saved && rec.in.length > 10) recDownload(true); // v37: partita interrotta: salva prima di ricominciare
   openPitchSel(() => { freshMatch(); resumeGame(); message(`1° TEMPO · CAMPO ${game.cfg.pitchType} · ${game.teams[1].name} ${game.teams[1].level}`, 2.4); whistle('short', 0.3); }); });
