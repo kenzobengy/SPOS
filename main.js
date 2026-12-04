@@ -897,7 +897,12 @@ function menuAction(act) {
   let i = focusIdx[menuName] || 0;
   const it = items[i];
   if (act === 'up' || act === 'down') {
-    focusIdx[menuName] = (i + (act === 'down' ? 1 : -1) + items.length) % items.length; renderFocus(); return;
+    // v46: su/giu' saltano da una riga all'altra: i pulsanti affiancati contano come una riga sola
+    const rowOf = el => (el.parentElement && el.parentElement.classList.contains('btns')) ? el.parentElement : el;
+    const rows = []; items.forEach((el, k) => { const r = rowOf(el); if (!rows.length || rows[rows.length - 1].r !== r) rows.push({ r, first: k }); });
+    const cr = rows.findIndex(x => x.r === rowOf(it));
+    const nr = (cr + (act === 'down' ? 1 : -1) + rows.length) % rows.length;
+    focusIdx[menuName] = rows[nr].first; renderFocus(); return;
   }
   if (act === 'left' || act === 'right') {
     const d = act === 'right' ? 1 : -1;

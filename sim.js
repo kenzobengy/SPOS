@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v45';
+export const VERSION = 'v46';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -304,6 +304,7 @@ function setKickoff(g, team) {
 function setRestart(g, type, team, x, z, forcedTaker) {
   const b = g.ball;
   b.x = x; b.z = z; b.y = 0; b.vx = b.vy = b.vz = 0; b.spin = 0;
+  if (g.kick) { g.kick.touched = true; g.kick.spinT = -1; g.kick.dest = null; g.kick.sp = null; } // v46: niente effetto 'fantasma' dopo un fischio
   g.gkHold = null; g.hold.on = false; g.ref = null; g.offCand = null; g.lastShot = null; g.pendingPass = null;
   for (const p of g.players) { p.wall = false; p.wallF = null; }
   let taker = forcedTaker;
@@ -519,7 +520,7 @@ function updateReferee(g, dt) {
     }
   } else if (r.state === 'leave') {
     const n = norm(r.exitX - r.x, 0); r.x += n.x * 9 * dt; r.fx = n.x; r.fz = 0;
-    if (off.off) { off.x += Math.sign(r.exitX) * 7 * dt; off.fx = Math.sign(r.exitX); off.fz = 0; off.vx = Math.sign(r.exitX) * 7; }
+    if (off.off) { off.x += Math.sign(r.exitX) * 4 * dt; off.fx = Math.sign(r.exitX); off.fz = 0; off.vx = Math.sign(r.exitX) * 4; off.anim += 4 * dt * 1.6; } // v46: esce camminando
     if (Math.abs(r.x) > HW + 5 || r.t > 3) { g.ref = null; doPending(g); }
   }
 }
@@ -838,6 +839,7 @@ function humanControl(g, inp, dt) {
         if (t === 'goalkick' && inp.dz * a < 0) ok = false;                                       // verso la propria porta
         if (t === 'throw' && !inp.dx && !inp.dz) ok = false;
       }
+      if (holding && inp.dz * g.teams[p.team].attack < -0.1) ok = false; // v46: come in SWOS il portiere con la palla non si gira verso la sua porta
       if (ok) { p.fx = inp.dx; p.fz = inp.dz; }
     }
     if (inRestart) { const off = g.restart.type === 'throw' ? 0.25 : 0.55; p.x = b.x - p.fx * off; p.z = b.z - p.fz * off; }
@@ -1291,8 +1293,18 @@ function aiKeeper(g, k, dt) {
   if (k.state !== 'run') return;
   // v40: palla giocata dal compagno (retropassaggio): niente tuffo, il portiere ci va incontro e la gioca coi piedi
   if (g.mode === 'play' && g.lastTouch.team === k.team && g.lastTouch.id !== k.id && b.y < 1 && Math.abs(b.x) < PITCH.boxW / 2 && (b.z - z0) * a < PITCH.boxD) {
-    const tt = clamp(dist2(k, b) / 12, 0, 0.5);
-    goTo(g, k, b.x + b.vx * tt, b.z + b.vz * tt * c.vScale, 1); return;
+    // v46: punto della traiettoria dove arriva prima della palla (mai oltre la linea di porta)
+    const ks = speedOf(g, k), bs = Math.hypot(b.vx, b.vz);
+    let tx = b.x, tz = b.z;
+    for (let t = 0; t <= 1.6; t += 0.05) {
+      const dd = Math.max(0, bs * t - c.ballRollFric * t * t / 2), f = bs > 0.1 ? dd / bs : 0;
+      const px = b.x + b.vx * f, pz = b.z + b.vz * f * c.vScale;
+      tx = px; tz = pz;
+      if (Math.hypot(px - k.x, pz - k.z) <= ks * t + 0.4) break;
+    }
+    if ((tz - z0) * a < 0.6) tz = z0 + a * 0.6;
+    tx = clamp(tx, -PITCH.goalW / 2 - 2, PITCH.goalW / 2 + 2);
+    goTo(g, k, tx, tz, 1); return;
   }
   // palla al piede del portiere: rinvio lungo
   if (g.mode === 'play' && k.team === 1 && g.lastTouch.id === k.id && (g.time || 0) - (k.clearT || -9) > 1 && dist2(k, b) < 1.3 && b.y < 0.5 && Math.hypot(b.vx, b.vz) < 12 && !(k.team === 0 && g.controlled === k.id)) {
@@ -1528,7 +1540,7 @@ function moveBall(g, inp, dt) {
       const diff = lever >= 0 ? ((k.d8 - lever) & 7) : -1;
       if (!k.side && diff > 0 && diff !== 4) k.side = diff < 4 ? 1 : 2;
       if (k.side) {
-        const m = SW_SPIN_MULT[k.spinT] * (k.penalty ? 0.35 : 1);
+        const m = SW_SPIN_MULT[k.spinT] * (k.penalty ? 0.35 : 1) * (c.curve / 24); // il cursore 'Effetto' lo regola (24 = SWOS)
         const bd = k.shot ? k.d8 : dir8(b.vx, b.vz);
         const tbl = k.shot ? SW_KICK_SPIN : SW_PASS_SPIN, i = Math.max(0, bd) * 4 + (k.side === 1 ? 0 : 2);
         k.dest.x += tbl[i] * m * SW_U; k.dest.z += tbl[i + 1] * m * SW_U * c.vScale;

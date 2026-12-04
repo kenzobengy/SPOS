@@ -6,6 +6,14 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v46
+- Retropassaggio: il portiere va sulla traiettoria della palla e non arretra mai oltre la linea di porta (erano gli autogol).
+- Portiere con la palla in mano: come in SWOS non può girarsi verso la sua porta (era il rinvio nella propria rete).
+- Dopo un fischio (fine tempo, rimesse) l'effetto del calcio precedente si chiude: la palla non parte più da sola.
+- Menu di pausa col joystick: su/giù passano da una riga all'altra, destra/sinistra tra i pulsanti.
+- L'espulso esce camminando.
+- Il cursore "Effetto" ora regola l'effetto di SWOS (24 = come l'originale).
+
 ## v45
 - Velocità vera dei giocatori di SWOS: da 12 a 16,2 m/s secondo l'abilità (-12,5% con la palla al piede); il cursore della velocità la scala.
 - Scivolata di SWOS: parte a 23 m/s e frena in fretta (circa 4 m).
