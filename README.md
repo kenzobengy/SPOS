@@ -6,6 +6,11 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v55
+- Rigori contro: il computer non calcia più due volte (il secondo calcio cancellava il rigore e il portiere non seguiva la tua leva); il lato scelto vale finché la difesa non tocca la palla. Chi batte un calcio da fermo non può ritoccarla subito.
+- Inquadratura da dietro: punizioni dalla metà campo avversaria in poi; sul rigore resta ancora ~1,5 s dopo la parata o il gol.
+- TV lontana circa il 15% più vicina.
+
 ## v54
 - Portiere in tuffo: il corpo disegnato corrisponde a dove il gioco lo "sente" (mani un po' avanti, gambe dietro); presa solo se la palla arriva sulle mani; sulle gambe o sui piedi la palla rimbalza più lenta, verso l'esterno e mai verso la porta; la palla presa resta nelle mani a terra e sale al petto quando si rialza.
 - Inquadrature TV: per rigori e punizioni vicino all'area la telecamera va dietro chi batte (stile FIFA/PES) e ci resta per tutto il tiro, effetto compreso (la leva segue quella vista); torna laterale quando la palla la tocca un altro, esce o entra.

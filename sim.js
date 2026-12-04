@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v54';
+export const VERSION = 'v55';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -512,6 +512,7 @@ function setKickoff(g, team) {
 }
 
 function setRestart(g, type, team, x, z, forcedTaker) {
+  g.penLive = false;
   if (g.bench && g.subsLeft) { cpuSubs(g); applySubs(g); } // v51: i cambi si fanno a palla ferma
   const b = g.ball;
   b.x = x; b.z = z; b.y = 0; b.vx = b.vy = b.vz = 0; b.spin = 0;
@@ -1000,7 +1001,7 @@ export function step(g, input, dtReal) {
   g.inp = inp;
   // v51: rigore contro di te: la leva destra/sinistra sceglie il lato del tuffo del portiere
   if (g.cfg.pkGuide && inp.dx && ((g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && g.restart.team === 1) ||
-      (g.mode === 'play' && g.kick && g.kick.penalty && g.kick.team === 1 && !g.kick.touched))) g.pkSide = Math.sign(inp.dx);
+      (g.mode === 'play' && ((g.kick && g.kick.penalty && g.kick.team === 1 && !g.kick.touched) || g.penLive)))) g.pkSide = Math.sign(inp.dx);
 
   if (g.mode === 'fulltime') { if (g.modeT < WALK_OFF + 2) walkTeams(g, dt, p => TUNNEL); g.prevFire = inp.fire; return; }
   if (g.mode === 'halftime') {
@@ -1266,6 +1267,8 @@ const sinceReady = g => g.restart ? g.modeT - g.restart.readyT : 0;
 
 function afterRestartKick(g, type) {
   g.mode = 'play'; g.restart = null;
+  { const tk = g.players[g.lastTouch.id]; if (tk) tk.cool = Math.max(tk.cool || 0, 0.5); }
+  g.penLive = type === 'penalty';
   for (const p of g.players) { if (p.wall && type === 'freekick') p.wallT = g.time || 0; p.wall = false; }
   // v52: sul rigore niente piu' tuffo a caso al momento del tiro: il portiere reagisce alla palla come in SWOS
 }
@@ -1337,7 +1340,7 @@ function aiPlayer(g, p, dt) {
   const nearBall = dist2(p, b) < 1.2 && b.y < 0.8;
 
   // v42: con la palla vicina il computer la gioca solo se e' sua; se e' tua ci va addosso per rubartela (prima "scappava" in avanti)
-  if (nearBall && p.team !== 0 && g.lastTouch.team === p.team) { aiWithBall(g, p); return; }
+  if (nearBall && p.team !== 0 && g.lastTouch.team === p.team && p.cool <= 0) { aiWithBall(g, p); return; } // v55: chi ha appena calciato non ricalcia (era il doppio calcio del rigore)
   // v27: chi riceve il passaggio va incontro alla traiettoria del pallone
   if (g.passTo && g.passTo.id === p.id && g.mode === 'play' && g.lastTouch.team === p.team) {
     const sp = Math.hypot(b.vx, b.vz);
@@ -1646,6 +1649,8 @@ function aiKeeper(g, k, dt) {
 // (il contatore di SWOS e' di fatto un numero casuale: qui lo estraiamo dal generatore del gioco)
 // v48: come in SWOS e' il contatore dei fotogrammi (50 al secondo), con un punto di partenza casuale per partita:
 // cosi' la lunghezza del tuffo cambia ogni 4 fotogrammi e non a ogni controllo
+// v55: rigore in corso (resta vero anche se il tiro viene ricalcolato, finche' la palla non la tocca la difesa)
+const penOn = (g, k) => ((g.kick && g.kick.penalty && !g.kick.touched) || g.penLive) && g.lastTouch.team !== k.team && g.kick.team !== k.team;
 const gkTick = g => { if (g.tickOff == null) g.tickOff = Math.floor(rnd() * 65536); return (Math.floor((g.time || 0) * 50) + g.tickOff) & 0xFFFF; };
 // dove la palla attraversa il piano a distanza f dalla linea di porta di questo portiere (come UpdateBallVariables: solo gravita')
 function gkCross(g, k, f) {
@@ -1717,7 +1722,7 @@ function gkShouldDive(g, k, def, T, tickDive) {
   const dy = (b.z - k.z) * a / SW_UY;                          // unita' di SWOS davanti al portiere
   if (dy < 0) return dy >= -10;
   // v52: rigore (SWOS): si tuffa quando la palla e' a 12 unita' (a volte 20), il lato lo decide gkDive
-  if (g.kick && g.kick.penalty && !g.kick.touched && g.kick.team !== k.team) return dy <= ((rnd() * 4 | 0) ? 12 : 20);
+  if (penOn(g, k)) return dy <= ((rnd() * 4 | 0) ? 12 : 20);
   if (dy > 24) return false;
   const vy = -b.vz * c.vScale * a / SW_UY / 50;                // unita'/fotogramma verso il portiere
   if (vy <= 0) return false;
@@ -1732,7 +1737,7 @@ function gkShouldDive(g, k, def, T, tickDive) {
 function gkDive(g, k, def, dist) {
   let s = Math.sign(def.x - k.x) || 1;
   let sp = (dist <= 1.5 ? 1024 : 2048) * SW_V;
-  if (g.kick && g.kick.penalty && !g.kick.touched && g.kick.team !== k.team) {
+  if (penOn(g, k)) {
     if (k.team === 0 && g.cfg.pkGuide && g.pkSide) { s = g.pkSide; sp = 2048 * SW_V; }   // v51: sul rigore scegli tu il lato
     else { // SWOS: sul rigore il portiere sbaglia lato una volta su quattro (e si tuffa piu' piano)
       const t = gkTick(g);

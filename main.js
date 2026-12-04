@@ -666,22 +666,27 @@ const spc = { on: false, gz: 0, taker: -1, t: 0 };
 function setPieceCam(g) {
   if (g.mode === 'restart' && g.restart && g.restart.placed !== false) {
     const r = g.restart, gz = g.teams[r.team].attack * HL;
-    const near = r.type === 'penalty' || (r.type === 'freekick' && Math.hypot(g.ball.x, g.ball.z - gz) < 36);
-    if (near) { spc.on = true; spc.gz = gz; spc.taker = r.taker; spc.t = 0; return true; }
+    // v55: punizioni dalla meta' campo avversaria in poi (in SWOS da li' si puo' tirare in porta)
+    const near = r.type === 'penalty' || (r.type === 'freekick' && g.ball.z * g.teams[r.team].attack > 0);
+    if (near) { spc.on = true; spc.gz = gz; spc.taker = r.taker; spc.t = 0; spc.pen = r.type === 'penalty'; spc.endT = null; return true; }
     spc.on = false; return false;
   }
   if (!spc.on) return false;
-  if (g.mode !== 'play' || spc.t > 2.5 || (g.lastTouch && g.lastTouch.id !== spc.taker)) { spc.on = false; return false; }
+  if (g.mode !== 'play' && !(spc.pen && g.mode === 'goal' && spc.t < 4)) { spc.on = false; return false; }
+  const other = g.lastTouch && g.lastTouch.id !== spc.taker;
+  // v55: sul rigore, dopo la parata o il tocco, la vista da dietro resta ancora ~1,5 s per capire come finisce
+  if (spc.pen && (other || g.mode === 'goal')) { if (spc.endT == null) spc.endT = spc.t; if (spc.t - spc.endT > 1.5) { spc.on = false; return false; } return true; }
+  if (spc.t > 2.5 || other) { spc.on = false; return false; }
   return true;
 }
 const camBehind = () => spc.on && tvMode() && !replay;
 function updateTvCamera(dt, snap, b) {
   camera = tvCam;
   if (game && !replay && setPieceCam(game)) {
-    if (game.mode === 'play') spc.t += dt;
+    if (game.mode !== 'restart') spc.t += dt;
     const w0 = renderer.domElement.clientWidth || 1, h0 = renderer.domElement.clientHeight || 1;
     const gs = Math.sign(spc.gz) || 1, bx = game.mode === 'play' ? THREE.MathUtils.lerp(b.x, 0, 0.5) : b.x;
-    const bz = game.mode === 'play' ? spc.bz : (spc.bz = b.z);
+    const bz = game.mode !== 'restart' ? spc.bz : (spc.bz = b.z);
     tvCam.aspect = w0 / h0; tvCam.fov = 42; tvCam.updateProjectionMatrix();
     const P = new THREE.Vector3(bx * 0.85, 4.2, bz - gs * 11), T = new THREE.Vector3(0, 1.2, spc.gz);
     tvc.bp = tvc.bp && !snap ? tvc.bp.lerp(P, 1 - Math.exp(-6 * dt)) : P.clone();
@@ -693,7 +698,7 @@ function updateTvCamera(dt, snap, b) {
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   const far = settings.camera === 'tvfar';
   // v52: piu' stretta sull'azione, come PES/FIFA; segue la palla anche in larghezza e anticipa dove va il gioco
-  const back = far ? 78 : 50, up = far ? 44 : 26, fov = (far ? 20.5 : 21.5) / (settings.zoom || 1); // v54: vicina un pelo piu' larga, lontana un po' piu' stretta
+  const back = far ? 78 : 50, up = far ? 44 : 26, fov = (far ? 18.7 : 21.5) / (settings.zoom || 1); // v55: TV lontana ~15% piu' vicina // v54: vicina un pelo piu' larga, lontana un po' piu' stretta
   tvCam.aspect = w / h; tvCam.fov = fov; tvCam.updateProjectionMatrix();
   const k = snap || !tvc.init ? 1 : 1 - Math.exp(-3 * dt); tvc.init = true;
   const lead = 0.55;
