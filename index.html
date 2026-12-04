@@ -31,6 +31,13 @@
   .bnp { display: flex; width: 100%; justify-content: space-between; gap: 8px; margin: 2px 0; padding: 4px 8px; font-size: calc(13px * var(--ui, 1)); }
   .bnp.pick { background: #ffe94a; color: #000; }
   .bnp.used { opacity: .35; }
+  /* v62: schermata prima della partita e radar nell'angolo nella vista da dietro */
+  .prematch { max-width: 680px; }
+  .pitchrow button { color: #fff; text-shadow: 1px 1px 0 #000; border: 2px solid rgba(255,255,255,.25); }
+  .pitchrow button.sel { border-color: #ffe94a; box-shadow: 0 0 0 2px #ffe94a; }
+  #pitchgo { background: #ffe94a; color: #000; font-weight: bold; padding-left: 26px; padding-right: 26px; }
+  #radar { transition: transform .35s ease; }
+  body.radarcorner #radar.overlay { transform: translate(calc(50vw - 50% - 18px), 0) scale(.72); transform-origin: bottom center; }
   /* v61: panchina in chiave moderna: si vede il campo (telecamera sulla panchina), pannello a destra */
   #bench.overlay { background: linear-gradient(90deg, rgba(0,0,0,0) 35%, rgba(0,0,0,.55) 62%); justify-content: flex-end; }
   #bench .panel { margin-right: 3vw; max-width: min(560px, 58vw); max-height: 92vh; overflow: auto; background: rgba(12,16,24,.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: bnin .35s ease-out; }
@@ -257,6 +264,7 @@
       <button class="nav optsub" data-open="schermo">SCHERMO<span>formato, cornice, radar, TV vecchie, pixel</span></button>
       <button class="nav optsub" data-open="regole">GIOCO<span>rovesciata</span></button>
       <button class="nav optsub" data-open="realismo">REALISMO<span>fuorigioco, retropassaggio, portiere, infortuni, recupero</span></button>
+      <button class="nav optsub" data-open="audio">AUDIO<span>effetti, pubblico (M in partita per spegnerlo)</span></button>
       <button class="nav optsub" data-open="collaudo">COLLAUDO<span>omini stile SWOS, registro di debug, prove</span></button>
     </div>
     <div class="sub hidden" data-sub="partita">
@@ -310,6 +318,13 @@
     <div class="optrow nav choice" id="stoprow"><div class="t">Minuti di recupero</div>
       <div class="optbtns"><button data-opt="stoppageShow" data-val="true">Annunciati (+3')</button><button data-opt="stoppageShow" data-val="false">A sorpresa</button></div></div>
     </div>
+    <div class="sub hidden" data-sub="audio">
+      <div class="sect">Audio</div>
+    <div class="optrow nav choice"><div class="t">Audio (M in partita)</div>
+      <div class="optbtns"><button data-opt="audioOn" data-val="true">Acceso</button><button data-opt="audioOn" data-val="false">Spento</button></div></div>
+    <div class="row nav slider"><label>Effetti (palla, scivolate, pali, fischietto)</label><input id="s_sfx" type="range" min="0" max="1" step="0.05"><span id="s_sfxv"></span></div>
+    <div class="row nav slider"><label>Pubblico</label><input id="s_crowd" type="range" min="0" max="1" step="0.05"><span id="s_crowdv"></span></div>
+    </div>
     <div class="sub hidden" data-sub="collaudo">
       <div class="sect">Collaudo</div>
     <div class="optrow nav choice"><div class="t">Omini: 3D SPOS oppure sprite in stile SWOS (per confrontare il gioco)</div>
@@ -345,11 +360,14 @@
 </div>
 
 <div id="pitchsel" class="overlay">
-  <div class="panel">
-    <h2>SCEGLI IL CAMPO</h2>
-    <div class="pitchgrid" id="pitchbtns"></div>
-    <div class="help">Ghiacciato: la palla scivola e rimbalza tanto, nevica · Fangoso: la palla si ferma, piove forte · Bagnato: piove · Secco e Duro: palla veloce e rimbalzi alti</div>
-    <div class="btns"><button id="pitchback" class="nav">Indietro</button></div>
+  <div class="panel prematch">
+    <h2>PRIMA DELLA PARTITA</h2>
+    <div class="optrow nav choice"><div class="t">Campo</div><div class="optbtns wrapbtns pitchrow"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button></div></div>
+    <div class="optrow nav choice"><div class="t">Stadio</div><div class="optbtns"><button data-opt="stadium" data-val="small">Piccolo</button><button data-opt="stadium" data-val="big">Grande · tre anelli</button></div></div>
+    <div class="optrow nav choice"><div class="t">Orario</div><div class="optbtns"><button data-opt="tod" data-val="day">Pranzo</button><button data-opt="tod" data-val="sunset">Tramonto</button><button data-opt="tod" data-val="night">Sera · fari accesi</button></div></div>
+    <div class="optrow nav choice"><div class="t">Durata della partita</div><div class="optbtns"><button data-opt="halfSeconds" data-val="90">3 min</button><button data-opt="halfSeconds" data-val="120">4 min</button><button data-opt="halfSeconds" data-val="150">5 min</button><button data-opt="halfSeconds" data-val="210">7 min</button><button data-opt="halfSeconds" data-val="300">10 min</button></div></div>
+    <div class="help">Ghiacciato: la palla scivola e rimbalza tanto, nevica · Fangoso: la palla si ferma, piove forte · Bagnato: piove · Secco e Duro: palla veloce e rimbalzi alti. Durata: minuti veri di gioco, il cronometro conta sempre fino a 90'.</div>
+    <div class="btns"><button id="pitchgo" class="nav">GIOCA</button><button id="pitchback" class="nav">Indietro</button></div>
   </div>
 </div>
 <div id="bench" class="overlay">

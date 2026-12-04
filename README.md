@@ -6,6 +6,14 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v62
+- Schermata unica prima della partita: campo, stadio, orario, durata, poi GIOCA.
+- Stadio grande a tre anelli (ispirato a San Siro): torri a spirale agli angoli, tetto con le travi rosse, striscioni in curva, fari sotto il tetto. Resta anche quello piccolo, ora con quattro torri faro.
+- Orario: pranzo, tramonto (sole basso, ombre lunghe, cielo arancio-viola) e sera (fari accesi, 4 ombre a croce, flash e telefoni sugli spalti).
+- Durata della partita: 3, 4, 5, 7 o 10 minuti veri.
+- Audio generato dal browser: calci, rimbalzi (diversi secondo il campo), colpi di testa, scivolate (con schizzi sul bagnato), contrasti, parate, tuffi, palo e traversa, rete, fischietto. Pubblico: brusio che sale vicino alla porta, "ohh" sulle occasioni, boato e applausi al gol, fischi sui falli, battimani e cori. Più eco nello stadio grande. Opzioni > Audio (volumi separati), M per spegnere.
+- Vista da dietro: il radar si sposta nell'angolo in basso a destra.
+
 ## v61
 - Panchine a bordo campo (lato del tunnel): tettoia in plexiglass, schienale nei colori della squadra, le 5 riserve sedute con il loro numero, l'allenatore in piedi a braccia conserte.
 - A palla ferma (non sui rigori) due colpetti rapidi a destra o a sinistra aprono la panchina, come in SWOS (resta anche il tasto B). Il gioco va in pausa, la telecamera vola sulla tua panchina e il pannello cambi/tattica entra da destra; la mira del calcio piazzato non cambia.
