@@ -501,8 +501,15 @@ function updateCamera(dt, snap, ballIn) {
   cam.x += (tx + cam.shift / 2 - cam.x) * k;
   cam.x = THREE.MathUtils.clamp(cam.x, -mx, mx + cam.shift);
   const D = 150;
-  camera.position.set(cam.x, D * Math.cos(SWOS_TILT), cam.z + D * Math.sin(SWOS_TILT));
-  camera.lookAt(cam.x, 0, cam.z);
+  // v33: con il filtro pixel la telecamera si sposta solo a pixel interi (come lo scorrimento dell'Amiga): niente tremolio di righe ed erba
+  let cx = cam.x, cz = cam.z;
+  const PIXH = { light: 540, amiga: 256 }[settings.pixel];
+  if (PIXH) {
+    const lowH = Math.round(h / Math.max(1, h / PIXH)), px = viewH / lowH;
+    cx = Math.round(cx / px) * px; cz = Math.round(cz * Math.cos(SWOS_TILT) / px) * px / Math.cos(SWOS_TILT);
+  }
+  camera.position.set(cx, D * Math.cos(SWOS_TILT), cz + D * Math.sin(SWOS_TILT));
+  camera.lookAt(cx, 0, cz);
   cam.viewW = viewW; cam.len = len;
 }
 
@@ -784,8 +791,12 @@ function openOptSub(name) {
   optSub = name;
   $('optlist').classList.toggle('hidden', !!name);
   document.querySelectorAll('#options .sub').forEach(d => d.classList.toggle('hidden', d.dataset.sub !== name));
-  $('optclose').textContent = name ? 'Indietro' : 'Chiudi';
-  focusIdx.options = 0; renderFocus();
+  // v33: nei sottomenu si torna indietro con la freccia accanto al titolo (in alto), il pulsante in fondo sparisce
+  $('optback').classList.toggle('hidden', !name);
+  $('optfoot').classList.toggle('hidden', !!name);
+  const lab = name && document.querySelector(`.optsub[data-open="${name}"]`);
+  $('opttitle').innerHTML = lab ? `OPZIONI <small>› ${lab.firstChild.textContent.trim()}</small>` : 'OPZIONI';
+  focusIdx.options = name ? 1 : 0; renderFocus();
 }
 document.querySelectorAll('.optsub').forEach(b => b.addEventListener('click', () => openOptSub(b.dataset.open)));
 function renderFocus() {
@@ -800,7 +811,7 @@ function showMenu(name) {
   menuName = name;
   if (name === 'platform') renderPlatform();
   if (name === 'menu') renderMenu();
-  if (name === 'options') { renderOptions(); if (typeof openOptSub === 'function') { optSub = null; $('optlist').classList.remove('hidden'); document.querySelectorAll('#options .sub').forEach(d => d.classList.add('hidden')); $('optclose').textContent = 'Chiudi'; } }
+  if (name === 'options') { renderOptions(); if (typeof openOptSub === 'function') { optSub = null; $('optlist').classList.remove('hidden'); document.querySelectorAll('#options .sub').forEach(d => d.classList.add('hidden')); $('optclose').textContent = 'Chiudi'; $('optback').classList.add('hidden'); $('optfoot').classList.remove('hidden'); $('opttitle').textContent = 'OPZIONI'; } }
   renderFocus();
 }
 function renderPlatform() {
@@ -836,6 +847,7 @@ $('pfgo').addEventListener('click', () => { saveSettings(); initAudio(); showMen
 // menu principale
 $('play').addEventListener('click', startGame);
 $('optmenu').addEventListener('click', () => { optionsReturn = 'menu'; showMenu('options'); });
+$('optback').addEventListener('click', () => openOptSub(null));
 $('optclose').addEventListener('click', () => { if (optSub) { openOptSub(null); return; } if (optionsReturn === 'pause') showMenu('pause'); else showMenu('menu'); });
 
 // pausa

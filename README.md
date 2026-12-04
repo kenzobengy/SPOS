@@ -6,6 +6,14 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v33
+- Rimessa dal fondo come in SWOS (dal video SWOSIT): nell'area resta solo il portiere, i difensori si allargano sul limite dell'area, gli avversari più indietro; nessuno attaccato al portiere.
+- Il portiere del computer rinvia quasi sempre lungo (corto solo se il compagno è libero).
+- Portiere con la palla in mano: la squadra si apre e risale, gli avversari tornano indietro fuori dall'area; il portiere del computer tiene la palla 1,8 s.
+- Filtro pixel: la telecamera scorre solo a pixel interi, niente più tremolio in movimento.
+- Menu del telefono compatti: voci in griglia, righe su una linea, regolazioni della pausa su due colonne, pulsanti sempre visibili.
+- Sottomenu delle opzioni: si torna indietro con la freccia accanto al titolo (OPZIONI › COMANDI), non più col pulsante in fondo.
+
 ## v32
 - Sul cellulare la visuale parte un 20% più vicina (omini più grandi).
 - Il cursore Zoom ora funziona anche sui telefoni (prima il limite di larghezza del campo lo annullava).

@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v32';
+export const VERSION = 'v33';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -192,6 +192,20 @@ function tacticalPos(g, p) {
   return { x, z };
 }
 
+// v33: portiere con la palla in mano: come in SWOS la squadra si apre e risale, gli avversari tornano indietro;
+// le posizioni sono quelle tattiche come se il pallone fosse gia' a 30 m dalla porta, e nessuno resta nell'area
+function holdPos(g, p) {
+  const k = g.players[g.gkHold.id], end = Math.sign(k.z) || 1, b = g.ball;
+  const sx = b.x, sz = b.z;
+  b.x = 0; b.z = end * (HL - 30);
+  const t = tacticalPos(g, p);
+  b.x = sx; b.z = sz;
+  const edge = HL - PITCH.boxD - 1.5;
+  if (Math.abs(t.x) < PITCH.boxW / 2 + 1 && t.z * end > edge) t.z = end * (edge - (p.team === k.team ? 0 : 2));
+  if (p.team === k.team) t.x = clamp(t.x * 1.2, -HW + 2, HW - 2); // i compagni si allargano per ricevere
+  return t;
+}
+
 // linea del fuorigioco per chi attacca: la piu' avanzata tra pallone e penultimo avversario (in metri verso la porta avversaria)
 function offsideLine(g, team) {
   const a = g.teams[team].attack;
@@ -286,6 +300,19 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   for (const p of active(g)) if (p.team !== team && p.role !== 'GK') {
     const px = p.rt ? p.rt.x : p.x, pz = p.rt ? p.rt.z : p.z, d = Math.hypot(px - x, pz - z);
     if (d < minD) { const n = norm(px - x || 0.1, pz - z || 0.1); p.rt = { x: clamp(x + n.x * (minD + 0.2), -HW + 0.8, HW - 0.8), z: clamp(z + n.z * (minD + 0.2), -HL + 0.8, HL - 0.8) }; }
+  }
+  // v33: rimessa dal fondo come in SWOS: tutti fuori dall'area di rigore, solo il portiere dentro;
+  // i difensori si allargano sulla linea dell'area, nessuno resta attaccato al portiere
+  if (type === 'goalkick') {
+    const end = Math.sign(z) || 1, edge = end * (HL - PITCH.boxD - 1.2);
+    for (const p of active(g)) if (p.role !== 'GK') {
+      const px = p.rt ? p.rt.x : p.x, pz = p.rt ? p.rt.z : p.z;
+      if (Math.abs(px) < PITCH.boxW / 2 + 1 && pz * end > HL - PITCH.boxD - 1.2) {
+        // chi e' dentro l'area esce: in avanti sulla linea dell'area, allargandosi verso i lati
+        const nx = Math.abs(px) < 6 ? (px >= 0 ? 1 : -1) * (8 + Math.abs(px)) : px * 1.25;
+        p.rt = { x: clamp(nx, -HW + 2, HW - 2), z: edge - end * (p.team === team ? 0 : 1.5) };
+      }
+    }
   }
   if (team === 0) g.controlled = taker.id;
 }
@@ -888,7 +915,7 @@ function aiPlayer(g, p, dt) {
   }
   if (g.mode === 'foul' || g.mode === 'card') { p.dvx *= 0.9; p.dvz *= 0.9; return; }
   if (g.mode === 'goal') { const t = tacticalPos(g, p); goTo(g, p, t.x, t.z, 0.5); return; }
-  if (g.gkHold) { const t = tacticalPos(g, p); goTo(g, p, t.x, t.z, 0.7); return; }
+  if (g.gkHold) { const t = holdPos(g, p); goTo(g, p, t.x, t.z, 0.85); return; }
 
   const chaser = p.team === 0 ? null : chaserOf(g, p.team);
   const nearBall = dist2(p, b) < 1.2 && b.y < 0.8;
@@ -1034,7 +1061,11 @@ function aiRestartKick(g, p) {
   let dir = t ? norm(t.x - p.x, t.z - p.z) : { x: p.fx, z: p.fz };
   let power = 0, spin = 0;
   if (type === 'corner') { kind = 'shot'; power = 0.35 + rnd() * 0.3; dir = norm(-g.ball.x * 0.85, (og - g.ball.z - Math.sign(og) * 9) / g.cfg.vScale); }
-  if (type === 'goalkick') { kind = rnd() < 0.5 ? 'pass' : 'shot'; power = 0.35 + rnd() * 0.3; }
+  if (type === 'goalkick') { // v33: come in SWOS il portiere del computer rinvia quasi sempre lungo; corto solo se il compagno e' libero
+    const free = t && Math.hypot(t.x - p.x, t.z - p.z) < 22 && nearestOpponent(g, t).d > 81;
+    if (free && rnd() < 0.5) kind = 'pass';
+    else { kind = 'shot'; power = 0.5 + rnd() * 0.3; }
+  }
   if (type === 'penalty') {
     kind = 'shot'; power = 0.55 + rnd() * 0.4;
     const r = rnd(), side = r < 0.42 ? -1 : r < 0.84 ? 1 : 0;
@@ -1076,7 +1107,7 @@ function aiKeeper(g, k, dt) {
     k.dvx = k.dvz = 0;
     g.gkHold.t += dt;
     if (dropBall(g, k)) return;
-    if (k.team === 1 && g.gkHold.t > 1.3) {
+    if (k.team === 1 && g.gkHold.t > 1.8) {
       const t = bestForwardMate(g, k);
       g.gkHold = null; b.y = 0.8;
       if (t && rnd() < 0.6) { const d = norm(t.x - k.x, t.z - k.z); k.fx = d.x; k.fz = d.z; doKick(g, k, 'throw', 0.3, d, false, t); }
