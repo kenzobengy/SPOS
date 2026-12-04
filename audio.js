@@ -95,6 +95,10 @@ export function sSave(caught) {
   else { tone(sfx, t, 190, 60, 0.1, 0.45); noise(sfx, t, 0.05, 'bandpass', 1300, 1, 0.3); }
 }
 export function sDive() { if (!ctx) return; const t = now() + 0.25; tone(sfx, t, 90, 40, 0.16, 0.35); noise(sfx, t, 0.12, 'lowpass', 600, 0.6, 0.15); }
+// v76: meteorite (sibilo e botto) e vento del tornado
+export function sBoom() { if (!ctx) return; const t = now(); tone(sfx, t, 90, 28, 0.6, 0.55); noise(sfx, t, 0.5, 'lowpass', 500, 0.7, 0.5, 0.005); noise(wetTo(0.6), t, 0.8, 'lowpass', 300, 0.7, 0.3, 0.01); }
+export function sWhoosh() { if (!ctx) return; const t = now(); const n = noise(sfx, t, 1.4, 'bandpass', 2500, 1.5, 0.12, 0.6); n.f.frequency.setValueAtTime(3500, t); n.f.frequency.exponentialRampToValueAtTime(500, t + 1.5); }
+export function sWind() { if (!ctx) return; const t = now(); const n = noise(crowd, t, 9, 'bandpass', 400, 0.8, 0.35, 1.5); n.f.frequency.setValueAtTime(300, t); n.f.frequency.linearRampToValueAtTime(900, t + 4); n.f.frequency.linearRampToValueAtTime(350, t + 9); }
 export function sWhistle(kind, delay = 0) {
   if (!ctx) return;
   const dur = kind === 'long' ? 1.1 : 0.35, t0 = now() + delay;
@@ -118,6 +122,7 @@ function startBed() {
 // 0..1: quanto e' pericolosa l'azione (palla vicino alla porta)
 export function crowdTick(dt, excite, paused) {
   if (!ctx || !st.bedGain) return;
+  if (!isFinite(excite)) excite = 0; if (!isFinite(st.excite)) st.excite = 0; if (!isFinite(dt)) return; // v76: mai valori non validi (bloccherebbero l'audio)
   st.excite += ((paused ? 0 : excite) - st.excite) * Math.min(1, dt * 1.5);
   const t = ctx.currentTime, base = paused ? 0.03 : 0.055;
   st.bedGain.gain.setTargetAtTime(base + st.excite * 0.09 + Math.sin(t * 0.37) * 0.008, t, 0.25);

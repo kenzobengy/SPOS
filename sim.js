@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v75';
+export const VERSION = 'v76';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -71,6 +71,7 @@ export const DIFFICULTIES = ['FACILE', 'NORMALE', 'DIFFICILE', 'CAMPIONE'];
 export const PITCHES = {
   GHIACCIATO: { fr: -2, bh: 24, bv: 88 }, FANGOSO: { fr: 2, bh: 80, bv: 112 }, BAGNATO: { fr: 3, bh: 80, bv: 104 },
   MORBIDO: { fr: 0, bh: 72, bv: 104 }, NORMALE: { fr: 0, bh: 64, bv: 96 }, SECCO: { fr: -1, bh: 40, bv: 88 }, DURO: { fr: -1, bh: 32, bv: 80 },
+  LAVA: { fr: -1, bh: 48, bv: 84 },   // v76: campo di lava (solo amichevoli): roccia dura, rimbalzi vivaci
 };
 export const PITCH_KEYS = Object.keys(PITCHES);
 export const SKILLS = ['spd', 'ctl', 'pas', 'sho', 'tac', 'hea'];
@@ -217,6 +218,14 @@ export function createGame(cfgOverrides = {}) {
   setTeamLevel(g, 1, g.teams[1].level);
   setTactic(g, 0, cfg.tactics[0]); setTactic(g, 1, cfg.tactics[1]);
   makeBench(g);
+  // v76: squadre vere di SWOS: nomi, numeri, abilita', pelle, panchina e modulo dai dischi
+  if (cfg.teamsData) for (let t = 0; t < 2; t++) {
+    const T = cfg.teamsData[t]; if (!T) continue;
+    g.teams[t].name = T.name; g.teams[t].key = T.key;
+    g.players.filter(p => p.team === t).forEach((p, i) => { const d = T.players[i]; p.name = d.name; p.num = d.num; p.sk = { ...d.sk }; p.skin = d.skin; if (d.injured) p.injured = true; });
+    g.bench[t] = T.players.slice(11, 16).map((d, i) => ({ name: d.name, num: d.num, role: d.role, sk: { ...d.sk }, skin: d.skin, injured: !!d.injured, used: false, lk: 60 + t * 11 + i * 5 }));
+    if (T.tactic && TACTICS[T.tactic] && !(t === 0 && cfg.humanTactic)) setTactic(g, t, T.tactic);
+  }
   setKickoff(g, 0);
   return g;
 }
@@ -514,7 +523,7 @@ function setKickoff(g, team) {
 
 function setRestart(g, type, team, x, z, forcedTaker) {
   g.penLive = false;
-  if (g.bench && g.subsLeft) { cpuSubs(g); applySubs(g); } // v51: i cambi si fanno a palla ferma
+  if (g.bench && g.subsLeft && !g.so) { cpuSubs(g); applySubs(g); } // v51: i cambi si fanno a palla ferma
   const b = g.ball;
   b.x = x; b.z = z; b.y = 0; b.vx = b.vy = b.vz = 0; b.spin = 0;
   if (g.kick) { g.kick.touched = true; g.kick.spinT = -1; g.kick.dest = null; g.kick.sp = null; } // v46: niente effetto 'fantasma' dopo un fischio
@@ -625,12 +634,12 @@ function setFreeKick(g, team, x, z) {
   }
 }
 
-function setPenalty(g, team) {
+function setPenalty(g, team, forced) {
   g.pkSide = null;
   const a = g.teams[team].attack, og = oppGoalZ(g, team);
   const spotZ = og - a * 11;
   const shooters = active(g).filter(p => p.team === team && p.role !== 'GK').sort((p1, p2) => p2.sk.sho - p1.sk.sho);
-  const taker = shooters[0];
+  const taker = forced || shooters[0];
   setRestart(g, 'penalty', team, 0, spotZ, taker);
   // disposizione realistica: al limite dell'area piu' difensori che attaccanti, difensori nelle posizioni centrali;
   // fuori dalla lunetta (9.15 m dal dischetto); dietro i difensori di chi tira e le punte di chi difende
@@ -1014,13 +1023,13 @@ function applySubs(g) {
     // v61: chi esce cammina fino alla sua panchina e si siede; chi entra parte dalla panchina
     const bz = BENCH.z[q.team];
     g.leavers = g.leavers || [];
-    const L = { k: (g.leaverK = (g.leaverK || 0) + 1), team: q.team, role: p.role, num: old.num, lk: old.lk, x: p.x, z: p.z, fx: 0, fz: 1, anim: 0, tx: BENCH.x - 0.4, tz: bz + (q.benchIdx - 2) * 1.3, stage: 'wait', bx: BENCH.x - 0.4, bz: bz + (q.benchIdx - 2) * 1.3 };
+    const L = { k: (g.leaverK = (g.leaverK || 0) + 1), team: q.team, role: p.role, num: old.num, lk: old.lk, skin: p.skin, x: p.x, z: p.z, fx: 0, fz: 1, anim: 0, tx: BENCH.x - 0.4, tz: bz + (q.benchIdx - 2) * 1.3, stage: 'wait', bx: BENCH.x - 0.4, bz: bz + (q.benchIdx - 2) * 1.3 };
     g.leavers.push(L);
     // v70: prima di uscire si battono il cinque a bordo campo, davanti al quarto uomo con la lavagnetta
     g.subSeq = g.subSeq || { list: [], i: 0, phase: 'start', t: 0 };
     g.subSeq.list.push({ L, pid: p.id, team: q.team, outNum: old.num, outName: old.name, inNum: b.num, inName: b.name });
-    p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id;
-    p.injured = false; p.hurt = 0; p.yellow = 0; if (p.state === 'down') p.state = 'run';
+    p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id; { const sk0 = p.skin; p.skin = b.skin; b.skin = sk0; }
+    p.injured = !!b.injured; p.hurt = 0; p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
     b.used = true; b.name = old.name; b.num = old.num; b.sk = old.sk; b.lk = old.lk; b.out = true;
     g.subsLeft[q.team]--;
     p.enterTo = { x: p.x, z: p.z };
@@ -1066,6 +1075,82 @@ function walkTeams(g, dt, dest) {
   return still;
 }
 
+// ---------- v76: serie di rigori dopo i supplementari (5 a testa, poi a oltranza) ----------
+function startShootout(g) {
+  const first = rnd() < 0.5 ? 0 : 1;
+  g.so = { goals: [0, 0], kicks: [[], []], turn: first, first, n: [0, 0], phase: 'next', t: 0, done: false };
+  g.mode = 'restart'; g.modeT = 0; g.restart = { type: 'penalty', team: first, taker: active(g).find(p => p.team === first && p.role !== 'GK').id, placed: true, fade: false, readyT: 0 };
+  g.events.push({ type: 'shootout', first });
+}
+function soKickers(g, team) { return active(g).filter(p => p.team === team && p.role !== 'GK').sort((a, b) => (b.sk.sho * 2 + b.sk.ctl) - (a.sk.sho * 2 + a.sk.ctl)); }
+function soSetup(g) {
+  const S = g.so, t = S.turn;
+  g.teams[t].attack = -1; g.teams[1 - t].attack = 1;        // si tira sempre verso la stessa porta
+  const ks = soKickers(g, t), taker = ks[S.n[t] % ks.length];
+  setPenalty(g, t, taker);
+  g.restart.fade = false; placeRestart(g); g.restart.placed = true;
+  // tutti gli altri a centrocampo, i portieri: chi para sulla linea, l'altro vicino al cerchio
+  let k = 0;
+  for (const p of active(g)) {
+    if (p.id === taker.id) continue;
+    if (p.role === 'GK' && p.team !== t) { p.x = 0; p.z = -HL + 0.4; p.fx = 0; p.fz = 1; continue; }
+    const a = (k++ / 19) * Math.PI * 2; p.x = Math.cos(a) * 7.5; p.z = Math.sin(a) * 4 + 2; p.vx = p.vz = 0; p.fx = 0; p.fz = -1; p.rt = null;
+  }
+  S.taker = taker.id; S.phase = 'wait'; S.t = 0;
+  g.events.push({ type: 'sokick', team: t, taker: taker.id, name: taker.name });
+}
+function soResult(g, scored) {
+  const S = g.so; if (S.phase !== 'kicked') return;
+  const t = S.turn; S.kicks[t].push(scored ? 1 : 0); if (scored) S.goals[t]++; S.n[t]++;
+  S.phase = 'result'; S.t = 0; g.mode = 'restart'; g.modeT = 0;
+  g.restart = { type: 'penalty', team: t, taker: S.taker, placed: true, fade: false, readyT: 0 };
+  g.ball.vx = g.ball.vz = g.ball.vy = 0;
+  g.events.push({ type: 'soresult', team: t, scored, goals: [...S.goals] });
+  // e' finita?
+  const left = [Math.max(0, 5 - S.n[0]), Math.max(0, 5 - S.n[1])];
+  if (S.n[0] <= 5 && S.n[1] <= 5 && (S.n[0] < 5 || S.n[1] < 5)) {
+    if (S.goals[0] > S.goals[1] + left[1]) S.win = 0; else if (S.goals[1] > S.goals[0] + left[0]) S.win = 1;
+  } else if (S.n[0] === S.n[1] && S.goals[0] !== S.goals[1]) S.win = S.goals[0] > S.goals[1] ? 0 : 1;
+  S.turn = 1 - t;
+}
+function stepShootout(g, dt, inp) {
+  const S = g.so; S.t += dt;
+  if (S.phase === 'next') { if (S.win != null) { g.so.done = true; g.winner = S.win; g.mode = 'fulltime'; g.modeT = 0; g.events.push({ type: 'fulltime', shootout: true }); g.so = { ...S, phase: 'over' }; g.soOver = g.so; g.so = null; return true; } soSetup(g); return false; }
+  if (S.phase === 'wait' && g.mode === 'play') { S.phase = 'kicked'; S.t = 0; }
+  if (S.phase === 'kicked') {
+    const b = g.ball, sp = Math.hypot(b.vx, b.vz);
+    if (g.gkHold || (S.t > 0.7 && sp < 1.5) || S.t > 4.5 || (b.z * 1 > -HL + 13 && b.vz > 2 && S.t > 0.3)) soResult(g, false); // parata, palla ferma o respinta indietro
+    for (const p of g.players) if (!p.off && p.role !== 'GK' && p.id !== S.taker) { p.dvx = p.dvz = 0; p.vx = p.vz = 0; } // gli altri restano a centrocampo
+  }
+  if (S.phase === 'result') { if (S.t > 2.2) S.phase = 'next'; return true; }
+  return false;
+}
+// ---------- v76: tornado finto sul campo di lava: attraversa il campo e fa girare la palla ----------
+function stepTornado(g, dt) {
+  if (!g.tornadoNext) g.tornadoNext = 18 + rnd() * 15;
+  const T = g.tornado;
+  if (!T) {
+    if (g.mode === 'play') g.tornadoNext -= dt;
+    if (g.tornadoNext <= 0) {
+      const side = rnd() < 0.5 ? -1 : 1, z = (rnd() - 0.5) * L * 0.7;
+      g.tornado = { x: side * (HW + 6), z, vx: -side * (2.6 + rnd() * 1.2), vz: (rnd() - 0.5) * 2, t: 0, k: (g.tornadoK = (g.tornadoK || 0) + 1) };
+      g.tornadoNext = 28 + rnd() * 20; g.events.push({ type: 'tornado' });
+    }
+    return;
+  }
+  T.t += dt; T.vz += (rnd() - 0.5) * 3 * dt; T.vz = clamp(T.vz, -2.5, 2.5);
+  T.x += T.vx * dt; T.z += T.vz * dt;
+  if (Math.abs(T.x) > HW + 8 || Math.abs(T.z) > HL + 6 || T.t > 40) { g.tornado = null; return; }
+  const b = g.ball;
+  if (g.mode === 'play' && !g.gkHold) {
+    const dx = b.x - T.x, dz = b.z - T.z, d = Math.hypot(dx, dz), R = 7;
+    if (d < R && d > 0.05) {
+      const k = 1 - d / R, sw = 11 * k, pull = 4 * k;
+      b.vx += (-dz / d * sw - dx / d * pull) * dt; b.vz += (dx / d * sw - dz / d * pull) * dt;  // gira intorno e viene risucchiata
+      if (d < 2.2 && b.y < 2) b.vy += 9 * k * dt;                                               // al centro si alza un po'
+    }
+  }
+}
 export function step(g, input, dtReal) {
   const dt = dtReal * g.cfg.gameSpeed;
   g.events = [];
@@ -1086,12 +1171,14 @@ export function step(g, input, dtReal) {
   const inp = { dx: input.dx || 0, dz: input.dz || 0, fire: !!input.fire };
   g.inp = inp;
   // v51: rigore contro di te: la leva destra/sinistra sceglie il lato del tuffo del portiere
-  if (g.cfg.pkGuide && inp.dx && ((g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && g.restart.team === 1) ||
+  if ((g.cfg.pkGuide || g.so) && inp.dx && ((g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && g.restart.team === 1) ||
       (g.mode === 'play' && ((g.kick && g.kick.penalty && g.kick.team === 1 && !g.kick.touched) || g.penLive)))) g.pkSide = Math.sign(inp.dx);
 
+  if (g.so) { if (stepShootout(g, dt, inp)) { g.prevFire = inp.fire; return; } }
+  if (g.cfg.pitchType === 'LAVA') stepTornado(g, dt);
   if (g.mode === 'fulltime') {
     // v57: a fine partita prima si festeggia (o si piange), poi si esce
-    if (g.modeT < FT_CELEB) { if (!g.ftMood) setMoods(g, g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1), null); for (const p of g.players) if (!p.off) moodMove(g, p, dt, null); }
+    if (g.modeT < FT_CELEB) { if (!g.ftMood) setMoods(g, g.winner != null ? g.winner : (g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1)), null); for (const p of g.players) if (!p.off) moodMove(g, p, dt, null); }
     else { for (const p of g.players) if (p.mood === 'kneel') p.mood = 'sad'; if (g.modeT < FT_CELEB + WALK_OFF + 2) walkTeams(g, dt, p => TUNNEL); } // v70: escono continuando a festeggiare o a testa bassa
     g.prevFire = inp.fire; return;
   }
@@ -1122,10 +1209,10 @@ export function step(g, input, dtReal) {
   }
   if (g.mode === 'card') updateReferee(g, dt);
 
-  if (g.mode === 'play' || g.mode === 'restart') {
+  if ((g.mode === 'play' || g.mode === 'restart') && !g.so) {
     g.clock += dt;
     // v30: recupero: allo scadere si annunciano i minuti in base al tempo perso nel tempo appena giocato
-    if (g.cfg.stoppage && g.clock >= g.cfg.halfSeconds && g.extra == null) {
+    if (g.cfg.stoppage && g.clock >= halfSec(g) && g.extra == null) {
       const ps = g.periodStart || { goals: 0, cards: 0, fouls: 0 };
       const goals = g.score[0] + g.score[1] - ps.goals;
       const cards = g.stats[0].yellow + g.stats[1].yellow + g.stats[0].red + g.stats[1].red - ps.cards;
@@ -1136,12 +1223,14 @@ export function step(g, input, dtReal) {
       g.extra = Math.max(1, Math.min(Math.ceil(8 * scale), Math.round(lost)));
       g.events.push({ type: 'stoppage', minutes: g.extra, show: g.cfg.stoppageShow });
     }
-    const endClock = g.cfg.halfSeconds * (1 + (g.extra || 0) / g.cfg.periodMinutes);
+    const endClock = halfSec(g) * (1 + (g.extra || 0) / perMin(g));
     if (g.clock >= endClock && g.mode === 'play') {
       g.extra = null;
       g.periodStart = { goals: g.score[0] + g.score[1], cards: g.stats[0].yellow + g.stats[1].yellow + g.stats[0].red + g.stats[1].red, fouls: g.stats[0].fouls + g.stats[1].fouls };
-      if (g.half < g.cfg.periods) { g.mode = 'halftime'; g.modeT = 0; g.events.push({ type: 'halftime', half: g.half }); }
-      else { g.mode = 'fulltime'; g.modeT = 0; g.events.push({ type: 'fulltime' }); }
+      const P = g.cfg.periods, draw = g.score[0] === g.score[1];
+      if (g.half < P || (g.cfg.cup && draw && g.half === P) || (g.cfg.cup && g.half === P + 1)) { g.mode = 'halftime'; g.modeT = 0; g.events.push({ type: 'halftime', half: g.half, extra: g.half >= P }); }
+      else if (g.cfg.cup && draw && g.half === P + 2) startShootout(g);   // v76: coppa: pari anche dopo i supplementari -> rigori
+      else { g.winner = draw ? -1 : (g.score[0] > g.score[1] ? 0 : 1); g.mode = 'fulltime'; g.modeT = 0; g.events.push({ type: 'fulltime' }); }
       g.prevFire = inp.fire; return;
     }
   }
@@ -1149,8 +1238,11 @@ export function step(g, input, dtReal) {
   computeAerial(g);
   selectControlled(g);
   humanControl(g, inp, dt);
+  const soFrozen = p => g.so && p.id !== g.so.taker && !(p.role === 'GK' && p.team !== g.so.turn); // v76: ai rigori finali si muovono solo chi tira e chi para
+  if (g.so) for (const p of g.players) if (soFrozen(p)) { p.dvx = p.dvz = 0; p.vx = p.vz = 0; }
   for (const p of g.players) {
     if (p.off) continue;
+    if (soFrozen(p)) continue;
     if (g.mode === 'goal') { celebrate(g, p, dt); continue; }   // v57: esultanza e tristezza dopo il gol
     if (p.team === 0 && p.id === g.controlled) continue;
     if (p.role === 'GK') aiKeeper(g, p, dt); else aiPlayer(g, p, dt);
@@ -2245,6 +2337,11 @@ function moveOutBall(g, dt) {
 export function shownBall(g) { return g.outBall && g.mode === 'restart' && g.restart && !g.restart.placed ? g.outBall : g.ball; }
 function checkBallOut(g) {
   const b = g.ball;
+  if (g.so && g.so.phase === 'kicked') { // v76: rigori finali: dentro e' gol, fuori e' sbagliato, niente rimesse
+    if (Math.abs(b.z) > HL + 0.11) { soResult(g, Math.abs(b.x) < PITCH.goalW / 2 && b.y < PITCH.goalH); return; }
+    if (Math.abs(b.x) > HW + 0.11) { soResult(g, false); return; }
+    return;
+  }
   if (Math.abs(b.x) > HW + 0.11) {
     const team = g.lastTouch.team === 0 ? 1 : 0;
     saveOutBall(g, b);
@@ -2281,15 +2378,19 @@ function checkBallOut(g) {
   }
 }
 
+// v76: supplementari: due tempi da 15' (un terzo di un tempo normale, anche in secondi veri)
+const halfSec = g => g.half > g.cfg.periods ? g.cfg.halfSeconds / 3 : g.cfg.halfSeconds;
+const perMin = g => g.half > g.cfg.periods ? g.cfg.periodMinutes / 3 : g.cfg.periodMinutes;
+const baseMin = g => g.half <= g.cfg.periods ? (g.half - 1) * g.cfg.periodMinutes : g.cfg.periods * g.cfg.periodMinutes + (g.half - g.cfg.periods - 1) * g.cfg.periodMinutes / 3;
 export function matchMinute(g) {
-  const pm = g.cfg.periodMinutes;
-  const m = Math.min(pm, Math.floor(g.clock / g.cfg.halfSeconds * pm));
-  return (g.half - 1) * pm + m;
+  const pm = perMin(g);
+  const m = Math.min(pm, Math.floor(g.clock / halfSec(g) * pm));
+  return baseMin(g) + m;
 }
 // v30: minuto con il recupero: "30+2" se annunciato, fermo a "30" se a sorpresa
 export function matchClockText(g) {
-  const pm = g.cfg.periodMinutes, base = g.half * pm;
-  const over = Math.floor(g.clock / g.cfg.halfSeconds * pm) - pm;
+  const pm = perMin(g), base = baseMin(g) + pm;
+  const over = Math.floor(g.clock / halfSec(g) * pm) - pm;
   if (g.extra != null && over >= 0) return g.cfg.stoppageShow ? `${base}+${Math.min(over + 1, g.extra)}` : `${base}`;
   return `${matchMinute(g)}`;
 }

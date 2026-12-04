@@ -6,6 +6,14 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v76
+- Squadre vere dai dischi di SWOS 96/97: Inter, Milan, Juventus (serie A) e Palermo (serie B), con nomi, numeri, ruoli, abilità originali (0-7), colore della pelle, modulo e maglie (strisce rossonere, nerazzurre, bianconere; Palermo rosanero; maglia di riserva se i colori si somigliano). Panchine, radar e pubblico nei colori delle squadre.
+- Selezione squadre come in SWOS: un tocco rossa (computer), due tocchi blu (tu), tre tocchi libera.
+- Due modalità: AMICHEVOLE (2 squadre, poi campo/stadio/orario/durata) e COPPA a 4 squadre (semifinali sorteggiate, finale, tabellone; le partite senza di te si simulano; trofeo al vincitore).
+- Coppa: campo, stadio e orario a sorpresa; prima di ogni partita la FORMAZIONE (modulo e titolari, scambi con un tocco); chi si infortuna resta infortunato per la partita dopo e si vede nella formazione.
+- Coppa: in caso di pareggio due tempi supplementari (15') e poi i calci di rigore (5 a testa, poi a oltranza), sempre visti da dietro chi tira (anche con la vista dall'alto); il tuo portiere lo guidi tu (sinistra/destra).
+- Sorpresa (solo amichevoli): campo di LAVA, con le crepe incandescenti che pulsano, meteoriti che cadono con la scia di fuoco e lasciano crateri accesi (e un botto), e ogni tanto un tornado che attraversa il campo e fa girare la palla.
+
 ## v75
 - Menu sul telefono in orizzontale: più compatti (caratteri più piccoli, etichette più strette, pulsanti su una riga), pannelli che scorrono col dito, titolo e freccia indietro fermi in alto, GIOCA/Indietro sempre visibili in fondo; spiegazioni lunghe nascoste. Il computer resta com'era.
 

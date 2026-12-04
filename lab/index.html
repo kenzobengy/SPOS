@@ -31,6 +31,30 @@
   .bnp { display: flex; width: 100%; justify-content: space-between; gap: 8px; margin: 2px 0; padding: 4px 8px; font-size: calc(13px * var(--ui, 1)); }
   .bnp.pick { background: #ffe94a; color: #000; }
   .bnp.used { opacity: .35; }
+  /* v76: selezione squadre (stile SWOS: rossa = computer, blu = tu) e tabellone della coppa */
+  .panel.teamsel, .panel.cupv { max-width: 720px; }
+  #tsgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 8px 0; }
+  .tcard { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 3px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; text-align: left; font-weight: bold; }
+  .tcard canvas { width: 46px; height: 46px; flex: 0 0 46px; }
+  .tcard .tn { font-size: 18px; letter-spacing: 2px; } .tcard .ts { font-size: 11px; opacity: .8; font-weight: normal; } .tcard .tr { color: #ffe94a; font-size: 13px; }
+  .tcard.cpu { background: #8a1414; border-color: #ff5050; } .tcard.me { background: #1438a8; border-color: #6aa0ff; }
+  .tcard .tag { margin-left: auto; font-size: 11px; padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,.35); }
+  .panel.lineup { max-width: 760px; }
+  .lutop { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; } #luhint { font-size: 11.5px; opacity: .8; }
+  #lutac { padding: 6px 12px; border: 2px solid #ffe94a; border-radius: 6px; background: #2e5a27; color: #ffe94a; font-weight: bold; }
+  #lugrid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+  #lugrid .cap { font-size: 11px; color: #ffe94a; letter-spacing: 1px; margin: 2px 0; }
+  .lrow { display: flex; align-items: center; gap: 6px; width: 100%; margin: 2px 0; padding: 3px 6px; border: 2px solid #2d5a26; border-radius: 5px; background: #183a15; color: #fff; font-size: 12.5px; text-align: left; }
+  .lrow .n { width: 22px; text-align: right; color: #ffe94a; font-weight: bold; } .lrow .rl { width: 28px; font-size: 10.5px; opacity: .8; } .lrow .nm { flex: 1; font-weight: bold; } .lrow .sk { font-size: 10.5px; opacity: .85; font-family: monospace; }
+  .lrow.pick { border-color: #ffe94a; background: #3a5a12; } .lrow.inj .nm { color: #ff6060; } .lrow .ij { color: #ff4040; font-weight: bold; }
+  .tsinfo { font-size: 12px; opacity: .9; margin: 4px 0; min-height: 16px; text-align: center; }
+  #cupbr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; align-items: center; margin: 8px 0; }
+  .cupcol { display: flex; flex-direction: column; gap: 14px; }
+  .cupm { border: 2px solid #4c9c40; border-radius: 6px; padding: 4px 8px; background: #183a15; font-size: 13px; }
+  .cupm .r { display: flex; justify-content: space-between; gap: 6px; } .cupm .w { color: #ffe94a; font-weight: bold; } .cupm .me { text-decoration: underline; }
+  .cupm .x { font-size: 10.5px; opacity: .8; text-align: right; }
+  .cupchamp { text-align: center; font-size: 15px; font-weight: bold; color: #ffe94a; } .cupchamp .cup { font-size: 40px; }
+  @media (max-height: 640px), (pointer: coarse) and (max-height: 780px) { .tcard { padding: 4px 8px; } .tcard .tn { font-size: 15px; } .tcard canvas { width: 34px; height: 34px; flex-basis: 34px; } #tsgrid { gap: 6px; margin: 4px 0; } .cupm { font-size: 11.5px; } #cupbr { margin: 4px 0; } }
   /* v70: finestrella del cambio (pixel) */
   #cutbox { position: fixed; left: 50%; top: 9%; transform: translateX(-50%) scale(.9); z-index: 6; display: none; background: #000; border: 3px solid #ffe94a; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s, transform .25s; }
   #cutbox.show { display: block; opacity: 1; transform: translateX(-50%) scale(1); }
@@ -267,7 +291,8 @@
     <p class="sub">Sensible Peppe of Soccer</p>
     <p id="menuinfo" class="small"></p>
     <div class="mainbtns">
-      <button id="play" class="nav big">GIOCA</button>
+      <button id="play" class="nav big">AMICHEVOLE</button>
+      <button id="cupbtn" class="nav big">COPPA</button>
       <button id="optmenu" class="nav big">OPZIONI</button>
     </div>
     <p class="small">Due tempi · scegli difficoltà e tattica in Opzioni › Partita</p>
@@ -388,12 +413,36 @@
 <div id="pitchsel" class="overlay">
   <div class="panel prematch">
     <h2>PRIMA DELLA PARTITA</h2>
-    <div class="optrow nav choice"><div class="t">Campo</div><div class="optbtns wrapbtns pitchrow"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button></div></div>
+    <div class="optrow nav choice"><div class="t">Campo</div><div class="optbtns wrapbtns pitchrow"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button><button data-opt="pitch" data-val="LAVA">🌋 Lava!</button></div></div>
     <div class="optrow nav choice"><div class="t">Stadio</div><div class="optbtns"><button data-opt="stadium" data-val="small">Piccolo</button><button data-opt="stadium" data-val="big">Grande · tre anelli</button></div></div>
     <div class="optrow nav choice"><div class="t">Orario</div><div class="optbtns"><button data-opt="tod" data-val="day">Pranzo</button><button data-opt="tod" data-val="sunset">Tramonto</button><button data-opt="tod" data-val="night">Sera · fari accesi</button></div></div>
     <div class="optrow nav choice"><div class="t">Durata della partita</div><div class="optbtns"><button data-opt="halfSeconds" data-val="90">3 min</button><button data-opt="halfSeconds" data-val="120">4 min</button><button data-opt="halfSeconds" data-val="150">5 min</button><button data-opt="halfSeconds" data-val="210">7 min</button><button data-opt="halfSeconds" data-val="300">10 min</button></div></div>
     <div class="help">Ghiacciato: la palla scivola e rimbalza tanto, nevica · Fangoso: la palla si ferma, piove forte · Bagnato: piove · Secco e Duro: palla veloce e rimbalzi alti. Durata: minuti veri di gioco, il cronometro conta sempre fino a 90'.</div>
     <div class="btns"><button id="pitchgo" class="nav">GIOCA</button><button id="pitchback" class="nav">Indietro</button></div>
+  </div>
+</div>
+<div id="teamsel" class="overlay">
+  <div class="panel teamsel">
+    <h2 id="tstitle">AMICHEVOLE</h2>
+    <div id="tsgrid"></div>
+    <div id="tsinfo" class="tsinfo"></div>
+    <div class="btns"><button id="tsgo" class="nav">AVANTI</button><button id="tsback" class="nav ghost">Indietro</button></div>
+  </div>
+</div>
+<div id="lineup" class="overlay">
+  <div class="panel lineup">
+    <h2 id="lutitle">FORMAZIONE</h2>
+    <div class="lutop"><button id="lutac" class="nav">Modulo: 4-4-2 ◀ ▶</button><span id="luhint">Tocca un giocatore, poi quello con cui scambiarlo</span></div>
+    <div id="lugrid"><div id="lustart"></div><div id="lubench"></div></div>
+    <div class="btns"><button id="lugo" class="nav">GIOCA</button><button id="luback" class="nav ghost">Indietro</button></div>
+  </div>
+</div>
+<div id="cupview" class="overlay">
+  <div class="panel cupv">
+    <h2>COPPA SPOS</h2>
+    <div id="cupbr"></div>
+    <div id="cupmsg" class="tsinfo"></div>
+    <div class="btns"><button id="cupgo" class="nav">GIOCA</button><button id="cupquit" class="nav ghost">Esci</button></div>
   </div>
 </div>
 <div id="bench" class="overlay">
@@ -411,7 +460,7 @@
     <div id="stscore" class="stscore"></div>
     <table id="sttable"></table>
     <div class="help" id="sthelp"></div>
-    <div class="btns"><button id="stclose" class="nav">Chiudi</button><button id="sthl" class="nav">Highlights</button><button id="stnew" class="nav">Nuova partita</button><button id="recdl2" class="nav">Scarica registro</button></div>
+    <div class="btns"><button id="stclose" class="nav">Chiudi</button><button id="sthl" class="nav">Highlights</button><button id="stcup" class="nav" style="display:none">CONTINUA LA COPPA</button><button id="stnew" class="nav">Nuova partita</button><button id="recdl2" class="nav">Scarica registro</button></div>
   </div>
 </div>
 
