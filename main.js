@@ -24,6 +24,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   gkHoldLimit: false,          // v30: il portiere tiene la palla in mano al massimo 6 s
   stoppage: true,              // v30: recupero
   stoppageShow: true,          // v30: recupero annunciato
+  injuries: true,              // v34: infortuni
   tapDesk: 0.23,               // v26: soglia misurata su SWOS (colpetti fino a ~250 ms, tiri da ~300 ms)
   tapTouch: 0.25,              // v26: col dito un filo di piu'
   debugRec: false,             // v22: registro di debug (tasti e azioni)               // v21: durata del colpetto col dito (il tocco sullo schermo e' piu' lungo)
@@ -48,7 +49,7 @@ function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringif
 
 let game = null;
 function newGame() {
-  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow });
+  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries });
   applyTap();
   if (typeof recStart === 'function') recStart();
 }
@@ -451,7 +452,7 @@ function makeSprite(colors) {
   const cv = document.createElement('canvas'); cv.width = SW; cv.height = SH;
   const tex = new THREE.CanvasTexture(cv);
   tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.3 }));
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.3, depthTest: false, depthWrite: false }));
   spr.center.set(0.5, 3 / SH); spr.visible = false; scene.add(spr);
   return { spr, tex, ctx: cv.getContext('2d'), colors, key: '' };
 }
@@ -466,6 +467,7 @@ function updateSprite(o, x, z, fx, fz, state, anim, speed, extra) {
   if (key !== o.key) { o.key = key; drawSprite(o.ctx, o.colors, fx, fz, state, anim, speed, extra); o.tex.needsUpdate = true; }
   const sc = playerScale * (settings.playerScale || 1) * 1.8 / 19 * SW; // un pixel della figura = altezza del giocatore / 19
   o.spr.scale.set(sc, sc, 1); o.spr.position.set(x, 0, z); o.spr.visible = true;
+  o.spr.renderOrder = 1000 + z * 10; // v34: disegnati dal fondo verso chi guarda, palla compresa
 }
 function buildPlayers() {
   for (const m of meshes) { scene.remove(m.root); scene.remove(m.blob); }
@@ -595,7 +597,7 @@ document.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click',
   if (game && k === 'offside') game.cfg.offside = v;
   if (game && k === 'bicycle') game.cfg.bicycle = v;
   if (game && k === 'headerAftertouch') game.cfg.headerAftertouch = v;
-  if (game && ['backpass', 'gkHoldLimit', 'stoppage', 'stoppageShow'].includes(k)) game.cfg[k] = v;
+  if (game && ['backpass', 'gkHoldLimit', 'stoppage', 'stoppageShow', 'injuries'].includes(k)) game.cfg[k] = v;
   if (game && k === 'debugRec') { if (v && !rec) recStart(); if (!v) { rec = null; $('recdl').style.display = 'none'; } }
 }));
 window.addEventListener('resize', resize); resize();
@@ -951,6 +953,31 @@ function updateLabel() {
   $('ctlname').textContent = `${p.num} ${p.name.toUpperCase()}`;
 }
 
+// ---------- v34: croce rossa sopra l'infortunato quando prende palla ----------
+const injuryCross = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 16; const c = cv.getContext('2d');
+  c.fillStyle = '#ffffff'; c.fillRect(2, 2, 12, 12); c.fillStyle = '#e01818'; c.fillRect(6, 3, 4, 10); c.fillRect(3, 6, 10, 4);
+  c.strokeStyle = '#111'; c.lineWidth = 1; c.strokeRect(1.5, 1.5, 13, 13);
+  const tex = new THREE.CanvasTexture(cv); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true }));
+  spr.renderOrder = 5000; spr.visible = false; scene.add(spr); return { spr, id: -1, t: 0, last: null };
+})();
+function updateInjuryCross(g) {
+  const lt = g.lastTouch && g.lastTouch.id, now = performance.now();
+  if (lt != null && lt !== injuryCross.last) { // nuovo giocatore sulla palla
+    injuryCross.last = lt;
+    const p = g.players[lt];
+    if (p && p.injured) { injuryCross.id = lt; injuryCross.t = now; }
+  }
+  const p = g.players[injuryCross.id], on = p && p.injured && now - injuryCross.t < 2000 && g.mode !== 'replay';
+  injuryCross.spr.visible = !!on;
+  if (on) {
+    const sc = playerScale * (settings.playerScale || 1), blink = Math.floor((now - injuryCross.t) / 250) % 2 === 0 || now - injuryCross.t < 1000;
+    injuryCross.spr.visible = blink;
+    injuryCross.spr.position.set(p.x, 2.75 * sc, p.z); injuryCross.spr.scale.set(0.75 * sc, 0.75 * sc, 1);
+  }
+}
+
 // ---------- disegno ----------
 // v29: sbuffi d'erba durante la scivolata
 const PUFFS = [];
@@ -1022,6 +1049,13 @@ function drawFrame(g = game) {
     ballMesh.position.set(tk.x - tk.fx * 0.12 * sc, 2.2 * sc, tk.z - tk.fz * 0.12 * sc);
   }
   ballMesh.rotation.x += b.vz * 0.05; ballMesh.rotation.z -= b.vx * 0.05;
+  // v34: con gli sprite la palla segue lo stesso ordine di disegno: se e' dietro al giocatore, il corpo la copre
+  { const sp = settings.sprites === 'swos', bm = ballMesh.material;
+    if (bm.depthTest === sp) { bm.depthTest = !sp; bm.transparent = sp; bm.needsUpdate = true; }
+    let bz = b.z;
+    if (g.mode === 'restart' && g.restart.type === 'throw') bz = g.players[g.restart.taker].z - 0.05; // tra le mani, dietro la testa
+    ballMesh.renderOrder = sp ? 1000 + bz * 10 : 0; }
+  updateInjuryCross(g);
   ballShadow.position.set(b.x + b.y * 0.25, 0.016, b.z + b.y * 0.15);
   const ss = Math.max(0.4, 1 - b.y * 0.08); ballShadow.scale.setScalar(ss);
   const cp = g.players[g.controlled];
@@ -1041,6 +1075,7 @@ function handleEvents() {
     else if (e.type === 'card') { const p = game.players[e.player]; message(e.card === 'yellow' ? `AMMONITO  ${p.name}` : (e.second ? `SECONDO GIALLO · ESPULSO  ${p.name}` : `ESPULSO  ${p.name}`), 2); }
     else if (e.type === 'fulltime') whistleEnd(), message(`FINALE  ${game.teams[0].name} ${game.score[0]} - ${game.score[1]} ${game.teams[1].name}`, 999);
     else if (e.type === 'stoppage') { if (e.show) message(`RECUPERO  +${e.minutes}'`, 2.2); }
+    else if (e.type === 'injury') { const p = game.players[e.player]; setTimeout(() => message(`INFORTUNATO  ${p.name}`, 1.6), 1500); }
     else if (e.type === 'gkDrop') message('IL PORTIERE METTE LA PALLA A TERRA', 1.4);
     else if (e.type === 'post') message('PALO!', 1);
     else if (e.type === 'bar') message('TRAVERSA!', 1);

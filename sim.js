@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v33';
+export const VERSION = 'v34';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -35,6 +35,7 @@ export const DEFAULTS = {
   backpass: true,        // v30: retropassaggio: niente presa con le mani su passaggio di piede del compagno
   gkHoldLimit: false,    // v30: palla in mano al massimo 6 s, poi a terra
   stoppage: false,       // v30: recupero calcolato sul tempo perso
+  injuries: true,        // v34: infortuni semplici (giocatore piu' lento)
   stoppageShow: true,    // v30: minuti di recupero annunciati (false = a sorpresa)
   aftertouchTime: 0.5,   // v26: dal registro del joystick l'effetto si da' fino a ~0,5 s
   curve: 24,
@@ -148,7 +149,7 @@ export function createGame(cfgOverrides = {}) {
         x: 0, z: 0, vx: 0, vz: 0, dvx: 0, dvz: 0,
         fx: 0, fz: t === 0 ? -1 : 1,
         state: 'run', st: 0, cool: 0, slideCool: 0, aiT: rnd() * 0.3, anim: rnd() * 6,
-        sk: {}, yellow: 0, off: false, wall: false, lastBallTouch: -9,
+        sk: {}, yellow: 0, off: false, wall: false, lastBallTouch: -9, injured: false,
       });
     });
   }
@@ -168,7 +169,7 @@ export function setTeamLevel(g, team, level) {
 
 const ownGoalZ = (g, team) => -g.teams[team].attack * HL;
 const oppGoalZ = (g, team) => g.teams[team].attack * HL;
-const speedOf = (g, p) => g.cfg.playerSpeed * (0.86 + 0.24 * sk(p, 'spd'));
+const speedOf = (g, p) => g.cfg.playerSpeed * (0.86 + 0.24 * sk(p, 'spd')) * (p.injured ? 0.88 : 1); // v34: l'infortunato corre il 12% piu' piano
 
 function homePos(g, p, squeeze = 1) {
   const a = g.teams[p.team].attack;
@@ -447,6 +448,10 @@ function foul(g, off, vic, behind) {
   g.hold.on = false;
   g.pending = { type: inBox ? 'penalty' : 'freekick', team: vTeam, x: vic.x, z: vic.z, card, offender: off.id };
   g.events.push({ type: 'foul', offender: off.id, victim: vic.id, penalty: inBox });
+  // v34: infortunio semplice: piu' probabile sui falli da dietro e su quelli da cartellino; resta fino a fine partita
+  if (g.cfg.injuries && !vic.injured && vic.role !== 'GK' && rnd() < (behind ? 0.22 : 0.08) + (card ? 0.08 : 0)) {
+    vic.injured = true; g.events.push({ type: 'injury', player: vic.id });
+  }
 }
 
 function startReferee(g) {

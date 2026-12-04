@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v34
+- Niente più giocatori "fantasma": con gli omini stile SWOS i giocatori e la palla sono disegnati dal fondo verso chi guarda, quindi se la palla è dietro al giocatore il corpo la copre (anche nella rimessa laterale, tra le mani dietro la testa).
+- Infortuni semplici (Opzioni → Realismo, attivi di base): chi subisce un fallo può infortunarsi (più facile su falli da dietro o da cartellino), corre il 12% più piano fino a fine partita e, quando prende palla, sopra di lui lampeggia una croce rossa per 2 secondi.
+
 ## v33
 - Rimessa dal fondo come in SWOS (dal video SWOSIT): nell'area resta solo il portiere, i difensori si allargano sul limite dell'area, gli avversari più indietro; nessuno attaccato al portiere.
 - Il portiere del computer rinvia quasi sempre lungo (corto solo se il compagno è libero).
