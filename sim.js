@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v60';
+export const VERSION = 'v61';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -953,11 +953,13 @@ function celebrate(g, p, dt) {
 }
 
 // ---------- v51: panchina e sostituzioni come in SWOS (5 in panchina, 3 cambi) ----------
+// v61: panchine a bordo campo (lato sinistro, come il tunnel), una per parte della meta' campo
+export const BENCH = { x: -(HW + 2.2), z: [-9, 9] };
 function makeBench(g) {
   g.bench = [0, 1].map(t => BENCH_NAMES[t].map((name, i) => {
     const [mean, spread] = LEVELS[g.teams[t].level] || LEVELS.MEDI, sk = {};
     for (const k of SKILLS) sk[k] = clamp(Math.round(mean + (rnd() * 2 - 1) * spread), 0, 7);
-    return { name, num: 12 + i, role: BENCH_ROLES[i], sk, used: false };
+    return { name, num: 12 + i, role: BENCH_ROLES[i], sk, used: false, lk: 60 + t * 11 + i * 5 };
   }));
   g.subsLeft = [3, 3]; g.subQueue = [];
 }
@@ -977,14 +979,19 @@ function applySubs(g) {
   for (const q of g.subQueue) {
     const p = g.players[q.outId], b = g.bench[q.team][q.benchIdx];
     if (p.off || b.used || g.subsLeft[q.team] <= 0) continue;
-    const old = { name: p.name, num: p.num, sk: p.sk };
-    p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = (p.look || 0) + 17 + q.benchIdx;
+    const old = { name: p.name, num: p.num, sk: p.sk, lk: p.id + (p.look || 0) };
+    // v61: chi esce cammina fino alla sua panchina e si siede; chi entra parte dalla panchina
+    const bz = BENCH.z[q.team];
+    g.leavers = g.leavers || [];
+    g.leavers.push({ k: (g.leaverK = (g.leaverK || 0) + 1), team: q.team, role: p.role, num: old.num, lk: old.lk, x: p.x, z: p.z, fx: 0, fz: 1, anim: 0, tx: BENCH.x - 0.4, tz: bz + (q.benchIdx - 2) * 1.3 });
+    p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id;
     p.injured = false; p.hurt = 0; p.yellow = 0; if (p.state === 'down') p.state = 'run';
-    b.used = true; b.name = old.name; b.num = old.num; b.sk = old.sk; b.out = true;
+    b.used = true; b.name = old.name; b.num = old.num; b.sk = old.sk; b.lk = old.lk; b.out = true;
     g.subsLeft[q.team]--;
-    // entra dalla linea laterale a centrocampo
-    p.x = -(HW + 0.5); p.z = (rnd() - 0.5) * 4;
-    g.events.push({ type: 'sub', team: q.team, id: p.id, inName: p.name, outName: old.name });
+    p.enterTo = { x: p.x, z: p.z };
+    p.x = BENCH.x + 1.4; p.z = bz + (rnd() - 0.5) * 2; p.vx = p.vz = 0;
+    g.subBoard = { t: 0, team: q.team, pairs: [...((g.subBoard && g.subBoard.t < 1 && g.subBoard.team === q.team) ? g.subBoard.pairs : []), [old.num, p.num]] };
+    g.events.push({ type: 'sub', team: q.team, id: p.id, inName: p.name, outName: old.name, outNum: old.num, inNum: p.num });
   }
   g.subQueue = [];
 }
@@ -1031,6 +1038,14 @@ export function step(g, input, dtReal) {
   if (g.mode === 'restart' && g.restart.fade && !g.restart.placed && g.modeT >= FADE.black) { placeRestart(g); g.outBall = null; }
   if (g.outBall && g.mode === 'restart') moveOutBall(g, dt); else g.outBall = null;
   g.time = (g.time || 0) + dt;
+  if (g.subBoard) { g.subBoard.t += dt; if (g.subBoard.t > 4) g.subBoard = null; }
+  if (g.leavers && g.leavers.length) for (const L of g.leavers) {   // v61: chi esce cammina verso la panchina
+    const dx = L.tx - L.x, dz = L.tz - L.z, d = Math.hypot(dx, dz);
+    if (d < 0.2) { L.done = true; continue; }
+    const v = Math.min(d / dt, 4.2); L.x += dx / d * v * dt; L.z += dz / d * v * dt; L.fx = dx / d; L.fz = dz / d; L.anim += dt * 4.2 * 1.6;
+  }
+  if (g.leavers) g.leavers = g.leavers.filter(L => !L.done);
+  if (g.mode === 'play') for (const p of g.players) if (p.enterTo) p.enterTo = null;
   const inp = { dx: input.dx || 0, dz: input.dz || 0, fire: !!input.fire };
   g.inp = inp;
   // v51: rigore contro di te: la leva destra/sinistra sceglie il lato del tuffo del portiere
@@ -1360,6 +1375,7 @@ function aiPlayer(g, p, dt) {
       if (sinceReady(g) > wait && ready) aiRestartKick(g, p);
       return;
     }
+    if (p.enterTo && g.restart.type === 'kickoff') { if (Math.hypot(p.enterTo.x - p.x, p.enterTo.z - p.z) > 0.4) { goTo(g, p, p.enterTo.x, p.enterTo.z, 1.0); return; } p.enterTo = null; } // v61: chi entra va al posto di chi e' uscito
     if (p.wall || g.restart.type === 'kickoff') { p.dvx = p.dvz = 0; return; } // al calcio d'inizio tutti fermi nella propria meta'
     // v40: sulla rimessa laterale non si sta fermi: chi aspetta il pallone si smarca, gli avversari lo seguono
     if (g.restart.type === 'throw' && g.restart.placed && p.rt && dist2(p, b) < 22) {

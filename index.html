@@ -31,6 +31,10 @@
   .bnp { display: flex; width: 100%; justify-content: space-between; gap: 8px; margin: 2px 0; padding: 4px 8px; font-size: calc(13px * var(--ui, 1)); }
   .bnp.pick { background: #ffe94a; color: #000; }
   .bnp.used { opacity: .35; }
+  /* v61: panchina in chiave moderna: si vede il campo (telecamera sulla panchina), pannello a destra */
+  #bench.overlay { background: linear-gradient(90deg, rgba(0,0,0,0) 35%, rgba(0,0,0,.55) 62%); justify-content: flex-end; }
+  #bench .panel { margin-right: 3vw; max-width: min(560px, 58vw); max-height: 92vh; overflow: auto; background: rgba(12,16,24,.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: bnin .35s ease-out; }
+  @keyframes bnin { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
   #msg .mcard { display: inline-block; width: .62em; height: .86em; margin-right: .45em; vertical-align: -0.08em; border: 2px solid #000; box-shadow: 2px 2px 0 #000; transform: rotate(-8deg); }
   #ver { position: fixed; z-index: 5; right: calc(var(--gr) + 10px); bottom: 6px; font-size: 11px; opacity: .6; }
   #pausebtn { position: fixed; z-index: 5; top: 10px; right: calc(var(--gr) + 12px); width: 40px; height: 40px; border-radius: 6px; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 18px; }
@@ -353,7 +357,7 @@
     <h2>PANCHINA <small id="bnsubs"></small></h2>
     <div class="optrow nav choice" id="bntac"><div class="t">Tattica</div><div class="optbtns wrapbtns" id="bntacbtns"></div></div>
     <div class="bncols"><div><div class="sect">In campo · esce</div><div id="bnon"></div></div><div><div class="sect">In panchina · entra</div><div id="bnoff"></div></div></div>
-    <div class="help" id="bnhelp">Scegli chi esce e chi entra: il cambio si fa alla prossima palla ferma (massimo 3, il portiere solo col portiere).</div>
+    <div class="help" id="bnhelp">Scegli chi esce e chi entra: il cambio si fa alla prossima palla ferma (massimo 3, il portiere solo col portiere). A palla ferma la panchina si apre anche con due colpetti rapidi a destra o a sinistra.</div>
     <div class="btns"><button id="bngo" class="nav">Fai il cambio</button><button id="bnclose" class="nav">Torna</button></div>
   </div>
 </div>

@@ -534,7 +534,7 @@ function pose(m, o) {
   const J = POSE_J(m);
   const prev = m.pp ? m.pp : null;
   poseTarget(m, o);
-  const special = o.state !== 'run' || (m.lastState && m.lastState !== 'run') || o.holding || o.throwin || o.raised || o.mood;
+  const special = o.state !== 'run' || (m.lastState && m.lastState !== 'run') || o.holding || o.throwin || o.raised || o.mood || o.sit || o.coach || o.board;
   if (prev && special) {
     const rate = o.state === 'dive' || o.state === 'slide' ? 22 : 13, k = 1 - Math.exp(-rate * poseDt);
     J.forEach((r, i) => { r.x = prev[i][0] + (r.x - prev[i][0]) * k; r.y = prev[i][1] + (r.y - prev[i][1]) * k; r.z = prev[i][2] + (r.z - prev[i][2]) * k; });
@@ -611,6 +611,14 @@ function poseTarget(m, o) {
     m.hips[0].rotation.x = -0.35; m.hips[1].rotation.x = 0.25; m.knees[0].rotation.x = 0.2; m.knees[1].rotation.x = 0.35;
   }
   if (o.raised) { m.shoulders[1].rotation.set(-2.95, 0, -0.1); m.elbows[1].rotation.x = 0; }
+  // v61: seduti in panchina (mani sulle ginocchia), allenatore a braccia conserte, quarto uomo con la tabella alzata
+  if (o.sit) {
+    m.body.rotation.set(0.12, 0, 0); m.body.position.y = -0.44;
+    m.hips[0].rotation.set(-1.5, 0, 0.06); m.hips[1].rotation.set(-1.5, 0, -0.06); m.knees[0].rotation.x = m.knees[1].rotation.x = 1.5;
+    m.shoulders[0].rotation.set(-0.75, 0, 0.12); m.shoulders[1].rotation.set(-0.75, 0, -0.12); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.35;
+  }
+  if (o.coach) { m.shoulders[0].rotation.set(-0.5, 0, 0.6); m.shoulders[1].rotation.set(-0.5, 0, -0.6); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -2.0; }
+  if (o.board) { m.shoulders[0].rotation.set(-2.7, 0, 0.25); m.shoulders[1].rotation.set(-2.7, 0, -0.25); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.3; }
 }
 
 // ---------- pallone ----------
@@ -628,6 +636,94 @@ const refMesh = makePlayerMesh({ id: 3, role: 'REF', team: 0, num: 0, hairStyle:
 const cardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.03), new THREE.MeshBasicMaterial({ color: 0xffe000 }));
 cardMesh.position.set(0, -0.5, 0.05); refMesh.elbows[1].add(cardMesh); // cartellino in mano (v51: grande, rivolto verso di noi)
 refMesh.root.visible = refMesh.blob.visible = false;
+
+// ---------- v61: panchine a bordo campo (tettoia trasparente, riserve sedute, allenatore), quarto uomo con la tabella ----------
+const benchFig = [[], []], benchCoach = [null, null];
+(function buildBenchStructures() {
+  const glass = new THREE.MeshPhongMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.28, shininess: 90, side: THREE.DoubleSide, depthWrite: false });
+  const frame = lam(0xd8d8d8), dark = lam(0x2a2a2a);
+  for (let t = 0; t < 2; t++) {
+    const gr = new THREE.Group(), x0 = S.BENCH.x, z0 = S.BENCH.z[t], len = 8.2;
+    const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; gr.add(m); return m; };
+    box(1.9, 0.08, len, dark, x0 - 0.1, 0.04, z0);                                  // pedana
+    box(0.12, 2.15, len, lam(TEAM_COLORS[t].shirt), x0 - 1.05, 1.08, z0);           // schienale nei colori della squadra
+    box(0.55, 0.12, len - 0.4, lam(TEAM_COLORS[t].shorts === 0xffffff ? 0xf2f2f2 : TEAM_COLORS[t].shorts), x0 - 0.62, 0.46, z0); // seduta
+    box(0.08, 0.5, len - 0.4, lam(TEAM_COLORS[t].shirt), x0 - 0.88, 0.75, z0);      // spalliera
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.05, len), glass); roof.position.set(x0 - 0.1, 2.05, z0); roof.rotation.z = -0.12; gr.add(roof); // tettoia in plexiglass
+    for (const sz of [-1, 1]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.0, 0.04), glass); side.position.set(x0 - 0.1, 1.05, z0 + sz * len / 2); gr.add(side);
+      box(0.07, 2.2, 0.07, frame, x0 + 0.85, 1.0, z0 + sz * len / 2);                // montanti
+    }
+    box(0.07, 0.07, len, frame, x0 + 0.85, 1.93, z0);
+    scene.add(gr);
+  }
+})();
+const fourth = makePlayerMesh({ id: 5, role: 'REF', team: 0, num: 0, hairStyle: 'short' }, { shirt: 0x161616, shorts: 0x161616, socks: 0x161616 });
+fourth.root.visible = fourth.blob.visible = false;
+const boardCv = document.createElement('canvas'); boardCv.width = 256; boardCv.height = 192;
+const boardTex = new THREE.CanvasTexture(boardCv);
+const subBoardMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.68), new THREE.MeshBasicMaterial({ map: boardTex, side: THREE.DoubleSide }));
+subBoardMesh.visible = false; scene.add(subBoardMesh);
+let boardKey = '';
+function drawSubBoard(pairs) {
+  const c = boardCv.getContext('2d'), n = pairs.length, rh = 192 / n;
+  c.fillStyle = '#111'; c.fillRect(0, 0, 256, 192); c.strokeStyle = '#555'; c.lineWidth = 6; c.strokeRect(3, 3, 250, 186);
+  c.font = `bold ${Math.round(rh * 0.72)}px monospace`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  pairs.forEach(([o, i], k) => { const y = rh * (k + 0.5);
+    c.shadowBlur = 14; c.shadowColor = '#ff2a2a'; c.fillStyle = '#ff3b3b'; c.fillText(String(o), 70, y);
+    c.shadowColor = '#2aff5a'; c.fillStyle = '#3bff6a'; c.fillText(String(i), 186, y); c.shadowBlur = 0; });
+  boardTex.needsUpdate = true;
+}
+function buildBenchFigures() {
+  for (let t = 0; t < 2; t++) {
+    for (const m of benchFig[t]) { scene.remove(m.root); scene.remove(m.blob); }
+    benchFig[t] = [];
+    if (!game.bench) continue;
+    game.bench[t].forEach((b, i) => {
+      const m = makePlayerMesh({ id: 0, look: b.lk, role: b.role === 'GK' ? 'GK' : 'MF', team: t, num: b.num });
+      m.num = b.num; m.blob.visible = false; benchFig[t].push(m);
+    });
+    if (!benchCoach[t]) { benchCoach[t] = makePlayerMesh({ id: 7 + t * 4, role: 'REF', team: t, num: 0, hairStyle: 'short' }, { shirt: 0x23262e, shorts: 0x23262e, socks: 0x111111 }); benchCoach[t].blob.visible = false; }
+  }
+}
+const leaverMesh = new Map();
+function drawBench(g) {
+  const sw = settings.sprites === 'swos';
+  for (let t = 0; t < 2; t++) {
+    const z0 = S.BENCH.z[t];
+    benchFig[t].forEach((m, i) => {
+      const walking = (g.leavers || []).some(L => L.team === t && L.num === m.num);
+      m.root.visible = !sw && !walking;
+      m.root.position.set(S.BENCH.x - 0.4, 0, z0 + (i - 2) * 1.3); m.root.rotation.set(0, Math.PI / 2, 0);
+      pose(m, { state: 'run', speed: 0, anim: 0, sit: true });
+    });
+    const c = benchCoach[t];
+    if (c) { c.root.visible = !sw; c.root.position.set(S.BENCH.x + 1.3, 0, z0 + (t ? -4.6 : 4.6)); c.root.rotation.set(0, Math.PI / 2, 0); pose(c, { state: 'run', speed: 0, anim: 0, coach: true }); }
+  }
+  // chi esce cammina verso la panchina
+  const alive = new Set();
+  for (const L of g.leavers || []) {
+    alive.add(L.k);
+    let m = leaverMesh.get(L.k);
+    if (!m) { m = makePlayerMesh({ id: 0, look: L.lk, role: L.role, team: L.team, num: L.num }); m.blob.visible = false; leaverMesh.set(L.k, m); }
+    m.root.visible = !sw; m.root.position.set(L.x, 0, L.z); m.root.rotation.set(0, Math.atan2(L.fx, L.fz), 0);
+    pose(m, { state: 'run', anim: L.anim, speed: 4.2 });
+  }
+  for (const [k, m] of leaverMesh) if (!alive.has(k)) { scene.remove(m.root); scene.remove(m.blob); leaverMesh.delete(k); }
+  // quarto uomo con la tabella luminosa
+  const sb = g.subBoard, show = !!sb && !sw;
+  fourth.root.visible = show; subBoardMesh.visible = !!sb;
+  if (sb) {
+    const key = sb.pairs.map(p => p.join('-')).join('|'); if (key !== boardKey) { boardKey = key; drawSubBoard(sb.pairs); }
+    const fx = -HW - 0.9, fz = 0;
+    fourth.root.position.set(fx, 0, fz); fourth.root.rotation.set(0, Math.PI / 2, 0);
+    pose(fourth, { state: 'run', speed: 0, anim: 0, board: true });
+    const sc = playerScale * (settings.playerScale || 1);
+    subBoardMesh.scale.setScalar(sw ? 3 : sc * 1.1);
+    subBoardMesh.position.set(fx + 0.15, sw ? 0.2 : 2.35 * sc, fz);
+    if (sw) subBoardMesh.rotation.set(-Math.PI / 2, 0, 0); else subBoardMesh.lookAt(camera.position.x, subBoardMesh.position.y, camera.position.z);
+  }
+}
 
 let meshes = [];
 // v31: sprite 2D stile SWOS (debug): uno per giocatore, ridisegnato solo quando cambia posa o direzione
@@ -661,7 +757,7 @@ function buildPlayers() {
   for (const o of sprites) scene.remove(o.spr);
   meshes = game.players.map(p => makePlayerMesh(p)); // attenzione: map passa anche l'indice, che finiva al posto dei colori
   sprites = game.players.map(p => makeSprite(playerSpriteColors(p)));
-  applyPitchLook(); setupWeather();
+  applyPitchLook(); setupWeather(); buildBenchFigures();
 }
 // v51: un giocatore e' cambiato (sostituzione): si ridisegna solo lui
 function rebuildPlayer(id) {
@@ -1062,6 +1158,24 @@ function setupTouch() {
 
 let padPausePrev = false;
 let padSeen = false;
+// v61: due colpetti rapidi a destra o a sinistra a palla ferma aprono la panchina, come in SWOS
+let rawSX = 0, tapPrev = 0, taps = [];
+function benchTaps() {
+  const sx = rawSX, edge = sx && sx !== tapPrev; tapPrev = sx;
+  if (!game || !started || replay || menuName) { taps = []; return; }
+  const ok = ['restart', 'goal', 'foul', 'card'].includes(game.mode) && !(game.restart && game.restart.type === 'penalty');
+  if (!ok) { taps = []; return; }
+  const now = performance.now();
+  if (!edge) return;
+  const r = game.restart, tk = r && r.taker >= 0 ? game.players[r.taker] : null;
+  taps = taps.filter(q => now - q.t < 420 && q.sx === sx);
+  taps.push({ t: now, sx, aim: r ? { fx: r.fx, fz: r.fz, pfx: tk && tk.fx, pfz: tk && tk.fz } : null });
+  if (taps.length >= 2) {
+    const a = taps[0].aim; taps = [];
+    if (a && r) { r.fx = a.fx; r.fz = a.fz; if (tk && a.pfx != null) { tk.fx = a.pfx; tk.fz = a.pfz; } } // la mira del calcio resta quella di prima
+    openBench();
+  }
+}
 function readInput() {
   let dx = 0, dz = 0, fire = false;
   const mode = inputMode();
@@ -1093,6 +1207,7 @@ function readInput() {
   }
   if (mode === 'touch') { dx += touch.dx; dz += touch.dz; if (touch.fire) fire = true; }
   document.body.classList.toggle('nopad', mode === 'gamepad' && !padSeen);
+  rawSX = Math.abs(dx) > 0.5 ? Math.sign(dx) : 0; // v61: leva destra/sinistra sullo schermo (per i colpetti che aprono la panchina)
   // v51: con la telecamera TV la leva segue lo schermo: destra = verso destra sullo schermo, su = verso la tribuna di fronte
   if (camBehind() && tvc.bp && tvc.lk) { // v56: vista da dietro: su = dove guarda la telecamera (verso la porta), destra = destra dello schermo
     let fx = tvc.lk.x - tvc.bp.x, fz = tvc.lk.z - tvc.bp.z; const l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l;
@@ -1459,6 +1574,7 @@ function drawFrame(g = game) {
     cardMesh.material.color.setHex(r.card === 'yellow' ? 0xffe000 : 0xe01010);
     if (!walking) { refMesh.root.updateMatrixWorld(true); cardMesh.lookAt(camera.position); }
   }
+  if (g === game) drawBench(g);
   refSprite.spr.visible = false;
   if (r && settings.sprites === 'swos') {
     refMesh.root.visible = false;
@@ -1501,7 +1617,7 @@ function handleEvents() {
     else if (e.type === 'bicycle') message('ROVESCIATA!', 1.2);
     else if (e.type === 'halftime') { message(`FINE ${e.half}° TEMPO`, 3); whistle('short'); whistle('long', 0.5); if (rec) { recDownload(true); recStart(); } } // v38: un registro per ogni tempo
     else if (e.type === 'secondhalf') { message('2° TEMPO', 2.4); }
-    else if (e.type === 'sub') { const t = game.teams[e.team].name; message(`CAMBIO ${t}: ESCE ${e.outName} · ENTRA ${e.inName}`, 2.4); rebuildPlayer(e.id); }
+    else if (e.type === 'sub') { const t = game.teams[e.team].name; message(`CAMBIO ${t}: ESCE ${e.outName} · ENTRA ${e.inName}`, 2.4); rebuildPlayer(e.id); buildBenchFigures(); }
     else if (e.type === 'turnLoss' && e.id === game.controlled) { /* palla persa girando: nessuna scritta, come in SWOS */ }
     else if (e.type === 'offside') { message('FUORIGIOCO!', 1.4); whistle('short'); }
     else if (e.type === 'foul') { message(e.penalty ? 'RIGORE!' : 'FALLO!', 1.4); whistle('short'); }
@@ -1776,7 +1892,19 @@ $('statspause').addEventListener('click', () => openStats(false));
 const bn = { out: null, in: null };
 const TAC_NAMES = { '442': '4-4-2', '541': '5-4-1', '451': '4-5-1', '532': '5-3-2', '352': '3-5-2', '433': '4-3-3', '424': '4-2-4', '343': '3-4-3', Sweep: 'Libero', '523': '5-2-3', Attack: 'Attacco', Defend: 'Difesa' };
 const ROLE_IT = { GK: 'POR', DF: 'DIF', MF: 'CEN', FW: 'ATT' };
-function openBench() { if (!started) return; bn.out = bn.in = null; renderBench(); focusIdx.bench = 0; showMenu('bench'); }
+// v61: aprendo la panchina la telecamera vola sulla tua panchina (inquadratura TV), il pannello resta a destra
+const bcam = { p: null, l: null };
+function benchCamera(dt) {
+  const z0 = S.BENCH.z[0], x0 = S.BENCH.x;
+  const w0 = renderer.domElement.clientWidth || 1, h0 = renderer.domElement.clientHeight || 1;
+  tvCam.aspect = w0 / h0; tvCam.fov = 40; tvCam.updateProjectionMatrix();
+  const P = new THREE.Vector3(x0 + 7.5, 2.4, z0 + 4.2), Lk = new THREE.Vector3(x0, 1.0, z0 - 2.6);
+  if (!bcam.p) { bcam.p = camera.position.clone(); bcam.l = new THREE.Vector3(game.ball.x, 0, game.ball.z); }
+  const k = 1 - Math.exp(-3.2 * dt);
+  bcam.p.lerp(P, k); bcam.l.lerp(Lk, k);
+  tvCam.position.copy(bcam.p); tvCam.lookAt(bcam.l);
+}
+function openBench() { bcam.p = null; if (!started) return; bn.out = bn.in = null; renderBench(); focusIdx.bench = 0; showMenu('bench'); }
 function renderBench() {
   const g = game, t = g.teams[0];
   $('bnsubs').textContent = `· cambi rimasti ${g.subsLeft[0] - g.subQueue.filter(q => q.team === 0).length}`;
@@ -1931,6 +2059,7 @@ let acc = 0, last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; poseDt = dt;
   const input = readInput();
+  benchTaps();
   if (replay) { acc = 0; advanceReplay(dt); if (menuName) pollMenuPad(dt); }
   else if (menuName) { acc = 0; pollMenuPad(dt); }
   else if (noteOpen) { acc = 0; }
@@ -1952,7 +2081,8 @@ function frame(now) {
   { const wb = replay ? view.ball : game.ball; updateWeather((menuName || noteOpen) ? 0 : dt, wb.x, wb.z); }
   outlineMat.visible = !camBehind(); // v56: niente contorno scuro nella vista da dietro (da vicino si vedeva a pezzi)
   drawFrame(view);
-  if (replay && replay.cam !== 'swos') { updateReplayCam(view, dt); renderer.render(scene, pcam); }
+  if (menuName === 'bench' && !replay) { benchCamera(dt); renderer.render(scene, tvCam); }
+  else if (replay && replay.cam !== 'swos') { updateReplayCam(view, dt); renderer.render(scene, pcam); }
   else {
     let tgt = replay ? view.ball : S.shownBall(game);
     if (!replay && game.mode === 'goal' && game.hero != null && game.modeT > 0.8) { const h = game.players[game.hero]; tgt = { x: h.x, y: 0, z: h.z, vx: 0, vz: 0 }; } // v57: la telecamera segue chi esulta

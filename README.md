@@ -6,6 +6,11 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v61
+- Panchine a bordo campo (lato del tunnel): tettoia in plexiglass, schienale nei colori della squadra, le 5 riserve sedute con il loro numero, l'allenatore in piedi a braccia conserte.
+- A palla ferma (non sui rigori) due colpetti rapidi a destra o a sinistra aprono la panchina, come in SWOS (resta anche il tasto B). Il gioco va in pausa, la telecamera vola sulla tua panchina e il pannello cambi/tattica entra da destra; la mira del calcio piazzato non cambia.
+- Sostituzione in campo: il quarto uomo alza la tabella luminosa (numero rosso esce, verde entra), chi esce cammina fino alla panchina e si siede, chi entra parte dalla panchina e va al suo posto. Vale anche per i cambi del computer.
+
 ## v60
 - Rimessa del portiere: la vista da dietro resta solo il tempo per dare l'effetto (~0,6 s), poi torna laterale.
 - Dopo il gol chi subisce si ferma subito a testa bassa, insieme all'esultanza degli altri; poi torna piano in posizione.
