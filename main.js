@@ -577,6 +577,7 @@ function setSky(top, mid, low) {
 }
 // la telecamera TV sta in tribuna dal lato x+: lassu' i due anelli alti e il muro le starebbero davanti
 function stadiumCull(rc) {
+  smallLights.visible = settings.stadium !== 'big' && !rc.isOrthographicCamera; // v64: dall'alto le torri faro (alte 40 m) finivano sopra il campo come quadrati chiari
   if (!bigStad || !bigStad.visible) return;
   const hide = rc.isPerspectiveCamera && rc.position.x > HW + 20, top = !!rc.isOrthographicCamera, key = hide + '/' + top;
   if (bigStad.userData.key === key) return; bigStad.userData.key = key;
