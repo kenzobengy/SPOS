@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>LAB · SPOS - Sensible Peppe of Soccer</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1d3b1a; font-family: "Trebuchet MS", Arial, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; }
+  #app canvas { display: block; }
+  :root { --gx: 0px; --gw: 100vw; --gr: 0px; }
+  #app { position: fixed; top: 0; left: 0; height: 100%; overflow: hidden; }
+  .hud { position: fixed; top: 8px; left: calc(var(--gx) + 12px); z-index: 5; font-weight: bold; letter-spacing: 1px; text-shadow: 2px 2px 0 #000; pointer-events: none; }
+  #score { font-size: calc(20px * var(--ui, 1)); }
+  #clock { font-size: calc(13px * var(--ui, 1)); color: #ffe94a; }
+  #ctlname { font-size: calc(13px * var(--ui, 1)); color: #fff; letter-spacing: 1px; }
+  #radar { position: fixed; top: 0; display: none; z-index: 3; }
+  #radar.overlay { border-radius: 7px; backdrop-filter: blur(6px) brightness(.75); -webkit-backdrop-filter: blur(6px) brightness(.75); }
+  #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; background: #10260e; z-index: 50; font-size: 20px; font-weight: bold; padding: 30px; }
+  body.portrait #rotate { display: flex; }
+  #rotate .ico { font-size: 60px; display: block; margin-bottom: 14px; }
+  #label { position: fixed; z-index: 4; transform: translate(-50%, -100%); font-size: calc(15px * var(--ui, 1)); font-weight: bold; color: #ffffff; text-shadow: calc(1.5px * var(--ui, 1)) calc(1.5px * var(--ui, 1)) 0 #000; pointer-events: none; white-space: nowrap; }
+  #msg { position: fixed; top: 30px; left: calc(var(--gx) + var(--gw) / 2); z-index: 6; transform: translate(-50%, -50%); font-size: calc(22px * var(--ui, 1)); font-weight: bold; letter-spacing: 3px; text-shadow: 3px 3px 0 #000; opacity: 0; transition: opacity .2s, top .25s; pointer-events: none; text-align: center; }
+  #msg.show { opacity: 1; }
+  body.nolab .labonly { display: none !important; }
+  .optbtns.wrapbtns { flex-wrap: wrap; }
+  .pitchgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+  .pitchgrid button { padding: 14px 6px; font-weight: bold; border-radius: 8px; border: 3px solid rgba(255,255,255,.25); color: #fff; text-shadow: 2px 2px 0 #000; }
+  .bncols { display: flex; gap: 14px; margin: 8px 0; }
+  .bncols > div { flex: 1; }
+  .bnp { display: flex; width: 100%; justify-content: space-between; gap: 8px; margin: 2px 0; padding: 4px 8px; font-size: calc(13px * var(--ui, 1)); }
+  .bnp.pick { background: #ffe94a; color: #000; }
+  .bnp.used { opacity: .35; }
+  #msg .mcard { display: inline-block; width: .62em; height: .86em; margin-right: .45em; vertical-align: -0.08em; border: 2px solid #000; box-shadow: 2px 2px 0 #000; transform: rotate(-8deg); }
+  #ver { position: fixed; z-index: 5; right: calc(var(--gr) + 10px); bottom: 6px; font-size: 11px; opacity: .6; }
+  #pausebtn { position: fixed; z-index: 5; top: 10px; right: calc(var(--gr) + 12px); width: 40px; height: 40px; border-radius: 6px; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 18px; }
+  .overlay { z-index: 20; position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
+  .overlay.show { display: flex; }
+  .panel { background: #10260e; border: 2px solid #ffe94a; border-radius: 8px; padding: 16px 20px; max-width: 420px; width: 88%; }
+  .panel h2 { margin: 0 0 10px; color: #ffe94a; letter-spacing: 2px; font-size: 20px; }
+  .row { padding: 2px 4px; display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 14px; }
+  .row label { flex: 0 0 130px; }
+  .row input { flex: 1; }
+  .row span { flex: 0 0 64px; text-align: right; color: #ffe94a; }
+  .btns { display: flex; gap: 10px; margin-top: 14px; }
+  .btns button { flex: 1; padding: 10px; border: 0; border-radius: 6px; font-weight: bold; font-size: 15px; background: #ffe94a; color: #10260e; }
+  .help { font-size: 12px; opacity: .85; line-height: 1.5; margin-top: 10px; }
+  #platform .panel, #menu .panel { text-align: center; }
+  .pfhead { margin-top: 12px; font-weight: bold; }
+  #infobtn { margin-left: 6px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #ffe94a; background: none; color: #ffe94a; font-weight: bold; font-style: italic; font-family: Georgia, serif; }
+  .pfs { display: flex; gap: 8px; margin: 10px 0; }
+  .pfs button { flex: 1; padding: 10px 4px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 14px; }
+  .pfs button small { display: block; font-weight: normal; font-size: 11px; color: #cfe8c8; margin-top: 3px; }
+  .pfs button.sel { border-color: #ffe94a; background: #2e5a27; }
+  .info { display: none; text-align: left; font-size: 12px; line-height: 1.5; background: #183a15; border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; }
+  .info.show { display: block; }
+  .startkey { color: #ffe94a; font-weight: bold; margin: 10px 0 0; }
+  .btns button.ghost { background: none; border: 2px solid #ffe94a; color: #ffe94a; }
+  #platform h1, #menu h1 { margin: 0; font-size: 34px; letter-spacing: 6px; color: #ffe94a; }
+  #platform .sub, #menu .sub { margin: 2px 0 6px; font-style: italic; opacity: .85; }
+  /* formato 4:3 e cornici */
+  #blurbg { position: fixed; inset: 0; width: 100%; height: 100%; display: none; }
+  .hidden { display: none !important; }
+  .opthead { display: flex; align-items: center; gap: 10px; }
+  #optback { flex: 0 0 auto; width: 34px; height: 30px; padding: 0 0 3px; border: 2px solid #ffe94a; border-radius: 6px; background: none; color: #ffe94a; font-size: 26px; line-height: 1; font-weight: bold; }
+  #optback.focus { background: #ffe94a; color: #10260e; }
+  #opttitle small { color: #cfe8c8; font-size: .8em; letter-spacing: 1px; }
+  #optlist { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+  .optsub { text-align: left; padding: 10px 14px; font-size: 18px; letter-spacing: 2px; }
+  .optsub span { display: block; font-size: 12px; letter-spacing: 0; opacity: .75; font-weight: normal; margin-top: 2px; }
+  #fsbtn { position: fixed; top: 10px; right: calc(var(--gr, 0px) + 60px); z-index: 15; width: 40px; height: 40px; padding: 7px; border: 0; border-radius: 8px;
+    background: rgba(0,0,0,0.45); cursor: pointer; opacity: 0.75; -webkit-tap-highlight-color: transparent; }
+  #fsbtn:hover { opacity: 1; } #fsbtn svg { width: 26px; height: 26px; display: block; } #fsbtn .ex { display: none; }
+  body.fs #fsbtn .en { display: none; } body.fs #fsbtn .ex { display: block; } #fsbtn.nofs { display: none; }
+  #notebtn { position: fixed; z-index: 6; top: 10px; right: calc(var(--gr, 0px) + 108px); width: 40px; height: 40px; border-radius: 6px; border: 0; background: rgba(0,0,0,.55); color: #ffd54a; font-size: 20px; }
+  #notebox { position: fixed; z-index: 40; left: 50%; top: 18%; transform: translateX(-50%); width: min(560px, 92vw); background: rgba(10,20,10,.94); border: 2px solid #ffd54a; border-radius: 10px; padding: 12px; color: #fff; font: 15px system-ui, sans-serif; }
+  #notebox .nt { font-weight: bold; color: #ffd54a; margin-bottom: 8px; }
+  #notetxt { width: 100%; box-sizing: border-box; font-size: 17px; padding: 8px; border-radius: 6px; border: 0; }
+  #notebox .nb { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; } #notebox .nb button { padding: 8px 14px; border: 0; border-radius: 6px; font-weight: bold; }
+  #noteok { background: #ffd54a; }
+  #recclock { position: fixed; z-index: 7; left: 50%; bottom: 4px; transform: translateX(-50%); font: bold 12px/1.2 ui-monospace, Menlo, monospace; color: #ff5050; background: rgba(0,0,0,.55); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+  #fade { position: fixed; left: var(--gx, 0); top: 0; width: var(--gw, 100%); height: 100%; background: #000; opacity: 0; pointer-events: none; z-index: 3; }
+  body.frame-blur #blurbg { display: block; }
+  body.frame-black { background: #000; }
+  #frame { position: fixed; inset: 0; display: none; }
+  body.frame-tv #frame { display: block; background: radial-gradient(ellipse at 50% 40%, #4a3a2e 0%, #2b211a 60%, #1a130e 100%); }
+  body.frame-tv #frame::before { content: ''; position: absolute; left: calc(var(--gx) * 0.2); top: 18%; width: calc(var(--gx) * 0.6); height: 64%;
+    background: repeating-linear-gradient(0deg, #15100c 0 4px, #3a2e24 4px 9px); border-radius: 10px; box-shadow: inset 0 0 12px #000; }
+  body.frame-tv #app { border-radius: 26px / 22px; box-shadow: 0 0 0 6px #111, 0 0 0 9px #3d3d3d; }
+  #glass { position: fixed; top: 0; left: var(--gx); width: var(--gw); height: 100%; pointer-events: none; display: none; z-index: 2; }
+  body.frame-tv #glass { display: block; border-radius: 26px / 22px;
+    background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 62%, rgba(0,0,0,.45) 100%), linear-gradient(160deg, rgba(255,255,255,.07) 0%, rgba(255,255,255,0) 35%); }
+  #scan { position: fixed; top: 0; left: var(--gx); width: var(--gw); height: 100%; pointer-events: none; display: none; z-index: 2;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, rgba(0,0,0,0) 1px 3px); }
+  body.scan #scan { display: block; }
+  body.frame-tv #scan { border-radius: 26px / 22px; }
+  .sect { margin-top: 12px; color: #ffe94a; font-weight: bold; letter-spacing: 1px; border-bottom: 1px solid #4c9c40; padding-bottom: 3px; }
+  #padwarn { display: none; position: fixed; bottom: 18px; left: calc(var(--gx) + var(--gw) / 2); transform: translateX(-50%); z-index: 30; background: rgba(0,0,0,.75); color: #ffe94a; padding: 8px 14px; border-radius: 6px; font-weight: bold; }
+  body.nopad #padwarn { display: block; }
+  .nav.focus { outline: 3px solid #ffe94a; outline-offset: 3px; border-radius: 6px; }
+  button.nav.focus { background: #fff27a; color: #10260e; }
+  .optrow.nav.focus, .row.nav.focus { background: rgba(255,233,74,.08); }
+  .mainbtns { display: flex; flex-direction: column; gap: 10px; margin: 16px auto; max-width: 260px; }
+  .mainbtns button.big { padding: 14px; font-size: 20px; letter-spacing: 3px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #ffe94a; font-weight: bold; }
+  .mainbtns button.big.focus { background: #ffe94a; color: #10260e; border-color: #ffe94a; }
+  #menu .panel { text-align: center; }
+  .small { font-size: 13px; opacity: .85; }
+  #pause .btns { margin: 6px 0 12px; }
+  .optrow { margin: 10px 0; padding: 2px 4px; }
+  .optrow .t { font-size: 13px; margin-bottom: 5px; color: #cfe8c8; }
+  .optrow.off { opacity: .35; pointer-events: none; }
+  .optbtns { display: flex; gap: 6px; }
+  .optbtns button { flex: 1; padding: 9px 4px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 13px; }
+  .optbtns button.sel { border-color: #ffe94a; background: #2e5a27; }
+  /* statistiche */
+  .panel.stats { max-width: 460px; }
+  .stscore { text-align: center; font-size: 22px; font-weight: bold; margin: 4px 0 10px; }
+  .stscore .r { color: #ff5a5a; } .stscore .b { color: #7aa8ff; }
+  #sttable { width: 100%; border-collapse: collapse; font-size: 15px; }
+  #sttable td { padding: 5px 4px; border-bottom: 1px solid rgba(76,156,64,.45); }
+  #sttable td.v { width: 60px; text-align: center; font-weight: bold; color: #ffe94a; font-size: 17px; }
+  #sttable td.l { text-align: center; }
+  .btns.wrap { flex-wrap: wrap; } .btns.wrap button { flex: 1 1 30%; }
+  /* replay */
+  #replay.overlay { inset: auto; left: var(--gx); width: var(--gw); bottom: 0; height: auto; background: none; display: none; }
+  #replay.overlay.show { display: block; }
+  .rpbar { background: rgba(0,0,0,.72); padding: 8px 12px 10px; }
+  .rphead { display: flex; align-items: center; gap: 8px; color: #ffe94a; font-weight: bold; letter-spacing: 2px; margin-bottom: 6px; }
+  .rphead .rphelp { margin-left: auto; font-size: 12px; letter-spacing: 0; color: #ddd; font-weight: normal; }
+  .rec { width: 12px; height: 12px; border-radius: 50%; background: #e01010; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .rprow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .rprow > button, .rprow .choice button { padding: 7px 10px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 13px; }
+  .rprow .choice { display: flex; gap: 4px; padding: 2px; border-radius: 6px; }
+  .rprow .choice button.sel { border-color: #ffe94a; background: #2e5a27; }
+  .rprow > button.focus { background: #ffe94a; color: #10260e; }
+  body.replaying #radar, body.replaying #pausebtn, body.replaying #stick, body.replaying #firebtn { visibility: hidden; }
+  /* comandi touch */
+  #stick, #firebtn { display: none; }
+  body.touch #stick { display: block; position: fixed; z-index: 5; left: calc(var(--gx) + 24px); bottom: 20px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); }
+  #knob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.5); }
+  body.touch #firebtn { display: flex; align-items: center; justify-content: center; position: fixed; right: calc(var(--gr) + 30px); bottom: 30px; z-index: 5; width: 96px; height: 96px; border-radius: 50%; background: rgba(216,38,42,.6); border: 3px solid rgba(255,255,255,.6); font-weight: bold; letter-spacing: 1px; }
+  #firebtn.on { background: rgba(255,80,80,.9); }
+  #firebtn.charge { background: rgba(255,200,40,.95); color: #000; }   /* tenuto: diventa tiro */
+  body.touch #firebtn { width: 120px; height: 120px; font-size: 20px; }
+  /* v21: schermi bassi (telefono in orizzontale, browser con barre): menu compatti e scorrevoli */
+  .overlay .panel { max-height: calc(100% - 12px); overflow-y: auto; }
+  @media (max-height: 520px) {
+    .panel { padding: 8px 14px; }
+    #msg { font-size: calc(17px * var(--ui, 1)); letter-spacing: 1px; }
+    #platform h1, #menu h1 { font-size: 24px; letter-spacing: 4px; }
+    #platform .sub, #menu .sub { font-size: 13px; margin: 0 0 2px; }
+    .panel button, .panel .btn { padding-top: 6px; padding-bottom: 6px; }
+    .panel .help, #menu .info { font-size: 12px; }
+    /* v33: menu del telefono: piu' larghi, voci in griglia, righe compatte, pulsanti sempre visibili in fondo */
+    .overlay .panel { max-width: min(94vw, 780px); width: 94%; max-height: calc(100% - 8px); }
+    .overlay .panel.stats { max-width: min(94vw, 780px); }
+    .panel h2 { font-size: 16px; margin: 0 0 4px; }
+    #optlist { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 2px 0; }
+    .optsub { font-size: 14px; letter-spacing: 1px; padding: 7px 8px; }
+    .optsub span { font-size: 10.5px; line-height: 1.25; }
+    .sect { margin-top: 6px; font-size: 13px; }
+    .optrow { display: flex; align-items: center; gap: 10px; margin: 4px 0; }
+    .optrow .t { flex: 1 1 44%; margin: 0; font-size: 12px; line-height: 1.25; }
+    .optbtns { flex: 1 1 56%; gap: 4px; }
+    .optbtns button { padding: 5px 3px; font-size: 11.5px; }
+    .row { margin: 3px 0; font-size: 12px; } .row label { flex: 0 0 120px; }
+    .btns { margin-top: 6px; } .btns button { font-size: 13px; }
+    #options .help, #pause .help { display: none; }
+    .optbtns button small { display: block; font-weight: normal; font-size: 10px; opacity: .8; }
+    #pause .btns.wrap button { flex: 1 1 15%; padding: 7px 4px; }
+    #pause .panel { display: flex; flex-wrap: wrap; justify-content: space-between; align-content: flex-start; }
+    #pause .panel > h2, #pause .panel > .btns, #pause .panel > .help { flex: 0 0 100%; }
+    #pause .row { flex: 0 0 calc(50% - 8px); margin: 3px 0; box-sizing: border-box; }
+    #pause .row label { flex: 0 0 105px; } #pause .row span { flex: 0 0 46px; }
+    #options .btns, .panel.stats .btns:last-child { position: sticky; bottom: -8px; background: #10260e; padding: 6px 0 8px; margin-bottom: -8px; z-index: 2; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="blurbg"></canvas>
+<div id="fade"></div>
+<div id="recclock" style="display:none"></div>
+<button id="notebtn" title="Nota per il collaudo (N)" style="display:none">✎</button>
+<div id="notebox" style="display:none"><div class="nt">NOTA PER IL COLLAUDO</div><input id="notetxt" type="text" maxlength="400" placeholder="Scrivi cosa hai notato…" autocomplete="off">
+  <div class="nb"><button id="notecancel">ANNULLA</button><button id="noteok">SALVA</button></div></div>
+<div id="frame"></div>
+<div id="app"></div>
+<div id="glass"></div>
+<div id="scan"></div>
+<canvas id="radar"></canvas>
+<div id="rotate"><div><span class="ico">&#x21BB;</span>Gira il telefono in orizzontale per giocare</div></div>
+<div class="hud"><div id="ctlname"></div><div id="score"></div><div id="clock"></div></div>
+<div id="label"></div>
+<div id="msg"></div>
+<div id="padwarn">Collega il gamepad e premi un tasto</div>
+<div id="ver"></div>
+<button id="pausebtn" title="Pausa (P)">II</button>
+<div id="stick"><div id="knob"></div></div>
+<div id="firebtn">TIRO</div>
+
+<div id="platform" class="overlay show">
+  <div class="panel">
+    <h1>SPOS</h1>
+    <p class="sub">Sensible Peppe of Soccer</p>
+    <div class="pfhead">Su cosa giochi? <button id="infobtn" title="Differenze tra i tasti">i</button></div>
+    <div class="pfs nav choice" id="pfrow">
+      <button data-pf="win">Windows<small>tastiera Ctrl o gamepad</small></button>
+      <button data-pf="mac">Mac<small>tastiera Alt o gamepad</small></button>
+      <button data-pf="touch">Telefono<br>Tablet<small>touch o gamepad</small></button>
+    </div>
+    <div id="info" class="info">
+      <b>Windows:</b> il tasto unico è <b>Ctrl</b>, sinistro o destro. Alt non si usa perché Alt + freccia sinistra fa tornare indietro il browser.<br>
+      <b>Mac:</b> il tasto unico è <b>Alt (Option)</b>, sinistro o destro. Ctrl non si usa perché Ctrl + frecce fa cambiare scrivania al Mac.<br>
+      <b>Telefono / Tablet:</b> joystick a sinistra, tasto TIRO a destra.<br>
+      <b>Gamepad:</b> si sceglie nelle Opzioni, su ogni piattaforma (levetta o croce + un tasto, Start = pausa). Funziona solo il comando scelto.<br>
+      La piattaforma si sceglie qui all'avvio e non cambia durante il gioco. Lo <b>Spazio</b> è tenuto libero per funzioni future.
+    </div>
+    <p class="startkey">Frecce per scegliere · Invio, Ctrl o Alt per confermare</p>
+    <div class="btns"><button id="pfgo" class="nav">CONFERMA</button></div>
+  </div>
+</div>
+
+<div id="menu" class="overlay">
+  <div class="panel menu">
+    <h1>SPOS</h1>
+    <p class="sub">Sensible Peppe of Soccer</p>
+    <p id="menuinfo" class="small"></p>
+    <div class="mainbtns">
+      <button id="play" class="nav big">GIOCA</button>
+      <button id="optmenu" class="nav big">OPZIONI</button>
+    </div>
+    <p class="small">Due tempi · scegli difficoltà e tattica in Opzioni › Partita</p>
+    <div class="help">
+      Frecce: muovi · Tocco breve = passaggio · tenuto premuto = tiro<br>
+      Subito dopo il calcio, le frecce danno l'effetto (aftertouch)<br>
+      Senza palla: scivolata · palla alta: colpo di testa · P o Esc = pausa<br>
+      C = inquadratura (SWOS / TV vicina / TV lontana) · B = panchina (cambi e tattica)
+    </div>
+    <p id="menukey" class="startkey"></p>
+  </div>
+</div>
+
+<div id="options" class="overlay">
+  <div class="panel">
+    <h2 class="opthead"><button id="optback" class="nav hidden" aria-label="Indietro">&#8249;</button><span id="opttitle">OPZIONI</span></h2>
+    <div id="optlist">
+      <button class="nav optsub" data-open="partita">PARTITA<span>difficoltà, campo, tattica, rigori</span></button>
+      <button class="nav optsub" data-open="comandi">COMANDI<span>tastiera, gamepad, touch</span></button>
+      <button class="nav optsub" data-open="schermo">SCHERMO<span>formato, cornice, radar, TV vecchie, pixel</span></button>
+      <button class="nav optsub" data-open="regole">GIOCO<span>rovesciata</span></button>
+      <button class="nav optsub" data-open="realismo">REALISMO<span>fuorigioco, retropassaggio, portiere, infortuni, recupero</span></button>
+      <button class="nav optsub" data-open="collaudo">COLLAUDO<span>omini stile SWOS, registro di debug, prove</span></button>
+    </div>
+    <div class="sub hidden" data-sub="partita">
+      <div class="sect">Partita (vale dalla prossima partita)</div>
+    <div class="optrow nav choice"><div class="t">Difficoltà del computer</div>
+      <div class="optbtns"><button data-opt="difficulty" data-val="FACILE">Facile</button><button data-opt="difficulty" data-val="NORMALE">Normale</button><button data-opt="difficulty" data-val="DIFFICILE">Difficile</button><button data-opt="difficulty" data-val="CAMPIONE">Campione</button></div></div>
+    <div class="optrow nav choice"><div class="t">Campo (i 7 di SWOS: cambiano scorrimento e rimbalzi della palla)</div>
+      <div class="optbtns wrapbtns"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button></div></div>
+    <div class="optrow nav choice"><div class="t">Tattica della tua squadra (si cambia anche in partita, dalla panchina)</div>
+      <div class="optbtns wrapbtns"><button data-opt="tactic" data-val="442">4-4-2</button><button data-opt="tactic" data-val="541">5-4-1</button><button data-opt="tactic" data-val="451">4-5-1</button><button data-opt="tactic" data-val="532">5-3-2</button><button data-opt="tactic" data-val="352">3-5-2</button><button data-opt="tactic" data-val="433">4-3-3</button><button data-opt="tactic" data-val="424">4-2-4</button><button data-opt="tactic" data-val="343">3-4-3</button><button data-opt="tactic" data-val="Sweep">Libero</button><button data-opt="tactic" data-val="523">5-2-3</button><button data-opt="tactic" data-val="Attack">Attacco</button><button data-opt="tactic" data-val="Defend">Difesa</button></div></div>
+    <div class="optrow nav choice"><div class="t">Rigori contro: scegli tu il lato del tuffo (leva a destra o a sinistra quando tira). In SWOS decideva il portiere da solo</div>
+      <div class="optbtns"><button data-opt="pkGuide" data-val="true">Sì</button><button data-opt="pkGuide" data-val="false">No, come SWOS</button></div></div>
+    </div>
+    <div class="sub hidden" data-sub="comandi">
+      <div class="sect">Comandi</div>
+    <div class="optrow nav choice"><div class="t" id="intitle">Con cosa giochi</div>
+      <div class="optbtns"><button data-in="own">Tastiera</button><button data-in="pad">Gamepad</button></div></div>
+    </div>
+    <div class="sub hidden" data-sub="schermo">
+      <div class="sect">Schermo</div>
+    <div class="optrow nav choice"><div class="t">Inquadratura (C in partita per cambiarla)</div>
+      <div class="optbtns"><button data-opt="camera" data-val="swos">SWOS dall'alto</button><button data-opt="camera" data-val="tvnear">TV vicina</button><button data-opt="camera" data-val="tvfar">TV lontana</button></div></div>
+    <div class="optrow nav choice"><div class="t">Formato</div>
+      <div class="optbtns"><button data-opt="format" data-val="16:9">16:9 con radar</button><button data-opt="format" data-val="4:3">4:3 originale</button></div></div>
+    <div class="optrow nav choice" id="framerow"><div class="t">Cornice del 4:3</div>
+      <div class="optbtns"><button data-opt="frame" data-val="black">Nera</button><button data-opt="frame" data-val="blur">Sfocata</button><button data-opt="frame" data-val="tv">TV anni '90</button></div></div>
+    <div class="optrow nav choice" id="radarrow"><div class="t">Grandezza del radar (16:9)</div>
+      <div class="optbtns"><button data-opt="radarSize" data-val="small">Ridotto</button><button data-opt="radarSize" data-val="normal">Normale</button><button data-opt="radarSize" data-val="large">Largo</button></div></div>
+    <div class="optrow nav choice"><div class="t">Simulazione televisioni vecchie</div>
+      <div class="optbtns"><button data-opt="scanlines" data-val="false">Spenta</button><button data-opt="scanlines" data-val="true">Accesa</button></div></div>
+    <div class="optrow nav choice"><div class="t">Filtro pixel</div>
+      <div class="optbtns"><button data-opt="pixel" data-val="off">Spento</button><button data-opt="pixel" data-val="light">Leggero</button><button data-opt="pixel" data-val="amiga">Amiga</button></div></div>
+    </div>
+    <div class="sub hidden" data-sub="regole">
+      <div class="sect">Gioco</div>
+    <div class="optrow nav choice"><div class="t">Rovesciata (palla alta: leva indietro + fire)</div>
+      <div class="optbtns"><button data-opt="bicycle" data-val="false">No</button><button data-opt="bicycle" data-val="true">Sì</button></div></div>
+    </div>
+    <div class="sub hidden" data-sub="realismo">
+      <div class="sect">Realismo</div>
+    <div class="optrow nav choice"><div class="t">Fuorigioco (in SWOS non c'era)</div>
+      <div class="optbtns"><button data-opt="offside" data-val="false">No</button><button data-opt="offside" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice"><div class="t">Retropassaggio: il portiere non può prendere con le mani un passaggio di piede del compagno</div>
+      <div class="optbtns"><button data-opt="backpass" data-val="false">No</button><button data-opt="backpass" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice"><div class="t">Portiere: se non rilancia entro 6 secondi, mette la palla a terra e la gioca coi piedi</div>
+      <div class="optbtns"><button data-opt="gkHoldLimit" data-val="false">No</button><button data-opt="gkHoldLimit" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice"><div class="t">Infortuni: chi subisce un fallo può infortunarsi, corre più piano e ha una croce rossa quando prende palla</div>
+      <div class="optbtns"><button data-opt="injuries" data-val="false">No</button><button data-opt="injuries" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice"><div class="t">Recupero a fine tempo, calcolato sul tempo perso (gol, falli, cartellini)</div>
+      <div class="optbtns"><button data-opt="stoppage" data-val="false">No</button><button data-opt="stoppage" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice" id="stoprow"><div class="t">Minuti di recupero</div>
+      <div class="optbtns"><button data-opt="stoppageShow" data-val="true">Annunciati (+3')</button><button data-opt="stoppageShow" data-val="false">A sorpresa</button></div></div>
+    </div>
+    <div class="sub hidden" data-sub="collaudo">
+      <div class="sect">Collaudo</div>
+    <div class="optrow nav choice"><div class="t">Omini: 3D SPOS oppure sprite in stile SWOS (per confrontare il gioco)</div>
+      <div class="optbtns"><button data-opt="sprites" data-val="3d">3D</button><button data-opt="sprites" data-val="swos">Stile SWOS</button></div></div>
+    <div class="optrow nav choice labonly"><div class="t">Registro di debug (tasti e azioni, da scaricare e mandare)</div>
+      <div class="optbtns"><button data-opt="debugRec" data-val="false">No</button><button data-opt="debugRec" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice labonly"><div class="t">Video della scheda insieme al registro (solo col debug; Chrome chiede quale scheda registrare)</div>
+      <div class="optbtns"><button data-opt="debugVideo" data-val="false">No</button><button data-opt="debugVideo" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice"><div class="t">Effetto dopo il colpo di testa</div>
+      <div class="optbtns"><button data-opt="headerAftertouch" data-val="false">No</button><button data-opt="headerAftertouch" data-val="true">Sì</button></div></div>
+        </div>
+<div class="help">Frecce su/giù per la voce, sinistra/destra per cambiarla · Esc per tornare. Le scelte restano salvate.</div>
+    <div class="btns" id="optfoot"><button id="optclose" class="nav">Chiudi</button></div>
+  </div>
+</div>
+
+<div id="pause" class="overlay">
+  <div class="panel">
+    <h2>PAUSA · REGOLAZIONI</h2>
+    <div class="btns wrap"><button id="resume" class="nav">Riprendi</button><button id="statspause" class="nav">Statistiche</button><button id="benchpause" class="nav">Panchina</button><button id="replaypause" class="nav">Replay</button><button id="optpause" class="nav">Opzioni</button><button id="restart" class="nav">Nuova partita</button><button id="recdl" class="nav" style="display:none">Scarica registro</button></div>
+    <div class="row nav slider"><label>Velocità gioco</label><input id="s_speed" type="range" min="0.6" max="1.5" step="0.05"><span id="s_speedv"></span></div>
+    <div class="row nav slider"><label>Velocità giocatori</label><input id="s_pspeed" type="range" min="5" max="10" step="0.1"><span id="s_pspeedv"></span></div>
+    <div class="row nav slider"><label>Effetto (aftertouch)</label><input id="s_curve" type="range" min="0" max="45" step="1"><span id="s_curvev"></span></div>
+    <div class="row nav slider"><label>Velocità in verticale</label><input id="s_vscale" type="range" min="1" max="1.5" step="0.05"><span id="s_vscalev"></span></div>
+    <div class="row nav slider"><label id="s_taplab">Durata colpetto</label><input id="s_tap" type="range" min="0.08" max="0.4" step="0.01"><span id="s_tapv"></span></div>
+    <div class="row nav slider"><label>Velocità palla</label><input id="s_bspeed" type="range" min="0.7" max="1.3" step="0.05"><span id="s_bspeedv"></span></div>
+    <div class="row nav slider"><label>Controllo palla</label><input id="s_ctl" type="range" min="0.5" max="1.5" step="0.05"><span id="s_ctlv"></span></div>
+    <div class="row nav slider"><label>Grandezza giocatori</label><input id="s_pscale" type="range" min="0.75" max="1.3" step="0.05"><span id="s_pscalev"></span></div>
+    <div class="row nav slider"><label>Zoom</label><input id="s_zoom" type="range" min="0.6" max="1.5" step="0.05"><span id="s_zoomv"></span></div>
+    <div class="row nav slider"><label>Durata di un tempo</label><input id="s_half" type="range" min="60" max="420" step="30"><span id="s_halfv"></span></div>
+    <div class="help">Frecce su/giù per la voce, sinistra/destra per regolare · Esc o P per riprendere. Le regolazioni restano salvate.</div>
+  </div>
+</div>
+
+<div id="pitchsel" class="overlay">
+  <div class="panel">
+    <h2>SCEGLI IL CAMPO</h2>
+    <div class="pitchgrid" id="pitchbtns"></div>
+    <div class="help">Ghiacciato: la palla scivola e rimbalza tanto, nevica · Fangoso: la palla si ferma, piove forte · Bagnato: piove · Secco e Duro: palla veloce e rimbalzi alti</div>
+    <div class="btns"><button id="pitchback" class="nav">Indietro</button></div>
+  </div>
+</div>
+<div id="bench" class="overlay">
+  <div class="panel">
+    <h2>PANCHINA <small id="bnsubs"></small></h2>
+    <div class="optrow nav choice" id="bntac"><div class="t">Tattica</div><div class="optbtns wrapbtns" id="bntacbtns"></div></div>
+    <div class="bncols"><div><div class="sect">In campo · esce</div><div id="bnon"></div></div><div><div class="sect">In panchina · entra</div><div id="bnoff"></div></div></div>
+    <div class="help" id="bnhelp">Scegli chi esce e chi entra: il cambio si fa alla prossima palla ferma (massimo 3, il portiere solo col portiere).</div>
+    <div class="btns"><button id="bngo" class="nav">Fai il cambio</button><button id="bnclose" class="nav">Torna</button></div>
+  </div>
+</div>
+<div id="stats" class="overlay">
+  <div class="panel stats">
+    <h2 id="sttitle">STATISTICHE</h2>
+    <div id="stscore" class="stscore"></div>
+    <table id="sttable"></table>
+    <div class="help" id="sthelp"></div>
+    <div class="btns"><button id="stclose" class="nav">Chiudi</button><button id="sthl" class="nav">Highlights</button><button id="stnew" class="nav">Nuova partita</button><button id="recdl2" class="nav">Scarica registro</button></div>
+  </div>
+</div>
+
+<div id="replay" class="overlay">
+  <div class="rpbar">
+    <div class="rphead"><span class="rec"></span><span id="rptitle">REPLAY</span><span class="rphelp">R = rallentatore · Spazio = salva · Esc = esci</span></div>
+    <div class="rprow">
+      <div class="nav choice rpcams"><button data-cam="swos">Dall'alto</button><button data-cam="tv">TV laterale</button><button data-cam="goal">Dietro la porta</button><button data-cam="follow">Segui la palla</button></div>
+      <button id="rpagain" class="nav">Rivedi</button>
+      <div class="nav choice rpslow"><button data-slow="false">Normale</button><button data-slow="true">Rallentatore</button></div>
+      <button id="rpsave" class="nav">Salva negli highlights</button>
+      <button id="rpback" class="nav">Torna alla partita</button>
+    </div>
+  </div>
+</div>
+
+<div id="replayask" class="overlay">
+  <div class="panel" style="text-align:center">
+    <h2>SALVARE IL GOL NEGLI HIGHLIGHTS?</h2>
+    <div class="btns"><button id="askyes" class="nav">Sì</button><button id="askno" class="nav">No</button></div>
+  </div>
+</div>
+
+<button id="fsbtn" title="Tutto schermo" aria-label="Tutto schermo">
+  <svg class="en" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+  <svg class="ex" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+</button>
+<script>window.SPOS_LAB = true;</script>
+<script type="module" src="../main.js"></script>
+</body>
+</html>

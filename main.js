@@ -7,7 +7,7 @@ const { W, L } = S.PITCH;
 const HW = W / 2, HL = L / 2;
 
 // ---------- impostazioni salvate ----------
-const SETTINGS_KEY = 'swosremake-settings';
+const SETTINGS_KEY = window.SPOS_LAB ? 'swosremake-settings' : 'spos-settings'; // v56: la pagina principale ha impostazioni sue (partono da zero)
 let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.DEFAULTS.curve, zoom: 1.0, halfSeconds: S.DEFAULTS.halfSeconds, platform: null,
   vScale: S.DEFAULTS.vScale,   // movimento "alla CRT"
   format: '16:9',              // '16:9' oppure '4:3'
@@ -55,6 +55,9 @@ if (!settings.v3) { settings.halfSeconds = S.DEFAULTS.halfSeconds; settings.v3 =
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
 
 let game = null;
+// v56: pagina principale senza debug (da far provare agli amici); la sottopagina /lab/ ha tutto il debug
+const LAB = !!window.SPOS_LAB;
+if (!LAB) { settings.debugRec = false; settings.debugVideo = false; document.body.classList.add('nolab'); }
 function newGame() {
   game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries,
     difficulty: settings.difficulty, pitch: settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide });
@@ -601,7 +604,7 @@ function buildPlayers() {
   for (const o of sprites) scene.remove(o.spr);
   meshes = game.players.map(p => makePlayerMesh(p)); // attenzione: map passa anche l'indice, che finiva al posto dei colori
   sprites = game.players.map(p => makeSprite(playerSpriteColors(p)));
-  applyPitchLook();
+  applyPitchLook(); setupWeather();
 }
 // v51: un giocatore e' cambiato (sostituzione): si ridisegna solo lui
 function rebuildPlayer(id) {
@@ -610,6 +613,45 @@ function rebuildPlayer(id) {
   meshes[id] = makePlayerMesh(p);
   if (sprites[id]) scene.remove(sprites[id].spr);
   sprites[id] = makeSprite(playerSpriteColors(p));
+}
+
+// v56: meteo (invenzione nostra, in SWOS non c'era): pioggerella sul campo bagnato, pioggia forte sul fangoso,
+// neve sul ghiacciato; le gocce cadono in un volume che segue l'azione
+const WX = { obj: null, kind: null, pos: null, n: 0 };
+function setupWeather() {
+  if (WX.obj) { scene.remove(WX.obj); WX.obj.geometry.dispose(); WX.obj = null; }
+  const t = game && game.cfg.pitchType;
+  const kind = t === 'GHIACCIATO' ? 'snow' : t === 'FANGOSO' ? 'heavy' : t === 'BAGNATO' ? 'rain' : null;
+  WX.kind = kind;
+  sun.intensity = kind === 'heavy' ? 0.75 : kind ? 1.0 : 1.4;
+  if (!kind) return;
+  const n = kind === 'heavy' ? 4200 : kind === 'rain' ? 1800 : 2200, geo = new THREE.BufferGeometry();
+  WX.n = n;
+  if (kind === 'snow') {
+    WX.pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { WX.pos[i * 3] = (Math.random() - 0.5) * 110; WX.pos[i * 3 + 1] = Math.random() * 32; WX.pos[i * 3 + 2] = (Math.random() - 0.5) * 110; }
+    geo.setAttribute('position', new THREE.BufferAttribute(WX.pos, 3));
+    WX.obj = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.28, transparent: true, opacity: 0.9, depthWrite: false }));
+  } else {
+    WX.pos = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 110, y = Math.random() * 32, z = (Math.random() - 0.5) * 110; WX.pos.set([x, y, z, x + 0.12, y + 0.9, z + 0.05], i * 6); }
+    geo.setAttribute('position', new THREE.BufferAttribute(WX.pos, 3));
+    WX.obj = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xc8d8e8, transparent: true, opacity: kind === 'heavy' ? 0.55 : 0.4, depthWrite: false }));
+  }
+  WX.obj.frustumCulled = false; WX.obj.renderOrder = 900; scene.add(WX.obj);
+}
+function updateWeather(dt, cx, cz) {
+  if (!WX.obj) return;
+  WX.obj.position.set(cx, 0, cz);
+  const P = WX.pos, n = WX.n, tm = performance.now() / 1000;
+  if (WX.kind === 'snow') {
+    for (let i = 0; i < n; i++) { const k = i * 3; P[k + 1] -= dt * (1.2 + (i % 5) * 0.15); P[k] += Math.sin(tm * 0.8 + i) * dt * 0.4; if (P[k + 1] < 0) P[k + 1] += 32; }
+  } else {
+    const v = WX.kind === 'heavy' ? 26 : 19;
+    for (let i = 0; i < n; i++) { const k = i * 6; P[k + 1] -= v * dt; P[k + 4] -= v * dt; P[k] -= v * dt * 0.12; P[k + 3] -= v * dt * 0.12;
+      if (P[k + 1] < 0) { const x = (Math.random() - 0.5) * 110, z = (Math.random() - 0.5) * 110; P.set([x, 32, z, x + 0.12, 32.9, z + 0.05], k); } }
+  }
+  WX.obj.geometry.attributes.position.needsUpdate = true;
 }
 
 // ---------- telecamera dall'alto ----------
@@ -685,16 +727,24 @@ function updateTvCamera(dt, snap, b) {
   if (game && !replay && setPieceCam(game)) {
     if (game.mode !== 'restart') spc.t += dt;
     const w0 = renderer.domElement.clientWidth || 1, h0 = renderer.domElement.clientHeight || 1;
-    const gs = Math.sign(spc.gz) || 1, bx = game.mode === 'play' ? THREE.MathUtils.lerp(b.x, 0, 0.5) : b.x;
-    const bz = game.mode !== 'restart' ? spc.bz : (spc.bz = b.z);
-    tvCam.aspect = w0 / h0; tvCam.fov = 42; tvCam.updateProjectionMatrix();
-    const P = new THREE.Vector3(bx * 0.85, 4.2, bz - gs * 11), T = new THREE.Vector3(0, 1.2, spc.gz);
-    tvc.bp = tvc.bp && !snap ? tvc.bp.lerp(P, 1 - Math.exp(-6 * dt)) : P.clone();
-    tvCam.position.copy(tvc.bp); tvCam.lookAt(T);
+    tvCam.aspect = w0 / h0; tvCam.fov = 40; tvCam.updateProjectionMatrix();
+    // v56: sulla linea palla-porta, dietro la palla; piu' la punizione e' lontana, piu' la telecamera sale e arretra
+    if (game.mode === 'restart' || !spc.cp) {
+      const bx = b.x, bz = b.z, gx = 0, gz = spc.gz;
+      const d = Math.hypot(gx - bx, gz - bz) || 1, ux = (gx - bx) / d, uz = (gz - bz) / d;
+      const back = 9 + d * 0.16, up = 3.6 + d * 0.11;
+      spc.cp = new THREE.Vector3(bx - ux * back, up, bz - uz * back);
+      spc.lk0 = new THREE.Vector3(bx + ux * d * 0.45, 0.8, bz + uz * d * 0.45);
+    }
+    // durante il tiro la telecamera resta ferma e segue la palla con lo sguardo
+    const look = game.mode === 'restart' ? spc.lk0 : spc.lk0.clone().lerp(new THREE.Vector3(b.x, Math.max(0.5, b.y), b.z), 0.6);
+    tvc.bp = tvc.bp && !snap ? tvc.bp.lerp(spc.cp, 1 - Math.exp(-6 * dt)) : spc.cp.clone();
+    tvc.lk = tvc.lk && !snap ? tvc.lk.lerp(look, 1 - Math.exp(-8 * dt)) : look.clone();
+    tvCam.position.copy(tvc.bp); tvCam.lookAt(tvc.lk);
     tvc.init = false; // al ritorno la vista laterale riparte dalla palla
     return;
   }
-  tvc.bp = null;
+  tvc.bp = null; tvc.lk = null; spc.cp = null;
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   const far = settings.camera === 'tvfar';
   // v52: piu' stretta sull'azione, come PES/FIFA; segue la palla anche in larghezza e anticipa dove va il gioco
@@ -873,7 +923,7 @@ window.addEventListener('keydown', e => {
   if (e.metaKey || e.shiftKey || e.key === 'Meta' || e.key === 'OS') return;
   if (e.code === 'KeyP' || e.code === 'Escape') openPause();
   if (!started) return;
-  if (e.code === 'KeyN' && !e.repeat) { e.preventDefault(); openNote(); return; }
+  if (e.code === 'KeyN' && !e.repeat && LAB) { e.preventDefault(); openNote(); return; }
   if (e.code === 'KeyB' && !e.repeat) { openBench(); return; }
   if (e.code === 'KeyR' && !e.repeat) startReplay(lastClip(), 'manual');
   if (e.code === 'KeyC' && !e.repeat) { // v51: cambio inquadratura
@@ -957,7 +1007,10 @@ function readInput() {
   if (mode === 'touch') { dx += touch.dx; dz += touch.dz; if (touch.fire) fire = true; }
   document.body.classList.toggle('nopad', mode === 'gamepad' && !padSeen);
   // v51: con la telecamera TV la leva segue lo schermo: destra = verso destra sullo schermo, su = verso la tribuna di fronte
-  if (camBehind()) { if (spc.gz > 0) { dx = -dx; dz = -dz; } }   // v54: vista da dietro: su = verso la porta
+  if (camBehind() && tvc.bp && tvc.lk) { // v56: vista da dietro: su = dove guarda la telecamera (verso la porta), destra = destra dello schermo
+    let fx = tvc.lk.x - tvc.bp.x, fz = tvc.lk.z - tvc.bp.z; const l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l;
+    const sx = dx, sz = dz; dx = -fz * sx + fx * (-sz); dz = fx * sx + fz * (-sz);
+  }
   else if (tvMode()) { const sx = dx, sz = dz; dx = sz; dz = -sx; }
   const q = S.quantize8(dx, dz);
   return { dx: q.x, dz: q.z, fire };
@@ -1021,7 +1074,7 @@ function placeMessage() {
 let menuName = 'platform';        // menu aperto; null durante la partita
 let optionsReturn = 'menu';
 const focusIdx = {};
-const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'replay', 'replayask', 'bench'];
+const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'replay', 'replayask', 'bench', 'pitchsel'];
 const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'frecce + Alt / Option'], touch: ['Touch', 'joystick a schermo'] };
 
 function navItems() {
@@ -1089,7 +1142,21 @@ $('infobtn').addEventListener('click', e => { e.stopPropagation(); $('info').cla
 $('pfgo').addEventListener('click', () => { saveSettings(); initAudio(); showMenu('menu'); });
 
 // menu principale
-$('play').addEventListener('click', startGame);
+// v56: prima della partita si sceglie il campo
+const PITCH_COL = { GHIACCIATO: '#9cc4d8', FANGOSO: '#6b5a33', BAGNATO: '#3f7a52', MORBIDO: '#6fa055', NORMALE: '#4f9636', SECCO: '#9a9a45', DURO: '#8a8a3a', CASUALE: '#444' };
+let pitchThen = null;
+function openPitchSel(then) {
+  pitchThen = then; const box = $('pitchbtns'); box.innerHTML = '';
+  for (const k of [...S.PITCH_KEYS, 'CASUALE']) {
+    const b = document.createElement('button'); b.className = 'nav'; b.textContent = k === 'CASUALE' ? 'A CASO' : k; b.style.background = PITCH_COL[k];
+    if (settings.pitch === k) b.style.borderColor = '#ffe94a';
+    b.addEventListener('click', () => { settings.pitch = k; saveSettings(); const f = pitchThen; pitchThen = null; f && f(); }); box.appendChild(b);
+  }
+  focusIdx.pitchsel = Math.max(0, [...S.PITCH_KEYS, 'CASUALE'].indexOf(settings.pitch)); showMenu('pitchsel');
+}
+$('pitchback').addEventListener('click', () => showMenu(started ? 'pause' : 'menu'));
+function freshMatch() { newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); }
+$('play').addEventListener('click', () => openPitchSel(() => { freshMatch(); startGame(); }));
 $('optmenu').addEventListener('click', () => { optionsReturn = 'menu'; showMenu('options'); });
 $('optback').addEventListener('click', () => openOptSub(null));
 $('optclose').addEventListener('click', () => { if (optSub) { openOptSub(null); return; } if (optionsReturn === 'pause') showMenu('pause'); else showMenu('menu'); });
@@ -1100,7 +1167,7 @@ function resumeGame() { for (const o of OVERLAYS) $(o).classList.remove('show');
 $('pausebtn').addEventListener('click', openPause);
 $('resume').addEventListener('click', resumeGame);
 $('restart').addEventListener('click', () => { if (rec && !rec.saved && rec.in.length > 10) recDownload(true); // v37: partita interrotta: salva prima di ricominciare
-  newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); resumeGame(); message(`1° TEMPO · CAMPO ${game.cfg.pitchType} · ${game.teams[1].name} ${game.teams[1].level}`, 2.4); whistle('short', 0.3); });
+  openPitchSel(() => { freshMatch(); resumeGame(); message(`1° TEMPO · CAMPO ${game.cfg.pitchType} · ${game.teams[1].name} ${game.teams[1].level}`, 2.4); whistle('short', 0.3); }); });
 $('optpause').addEventListener('click', () => { optionsReturn = 'pause'; showMenu('options'); });
 
 function startGame() {
@@ -1165,6 +1232,7 @@ function menuAction(act) {
     else if (menuName === 'replay') replayEnd(false);
     else if (menuName === 'replayask') $('askno').click();
     else if (menuName === 'bench') $('bnclose').click();
+    else if (menuName === 'pitchsel') $('pitchback').click();
   }
 }
 
@@ -1794,6 +1862,8 @@ function frame(now) {
   }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show'); placeMessage(); }
   const view = replay ? replayView() : game;
+  { const wb = replay ? view.ball : game.ball; updateWeather((menuName || noteOpen) ? 0 : dt, wb.x, wb.z); }
+  outlineMat.visible = !camBehind(); // v56: niente contorno scuro nella vista da dietro (da vicino si vedeva a pezzi)
   drawFrame(view);
   if (replay && replay.cam !== 'swos') { updateReplayCam(view, dt); renderer.render(scene, pcam); }
   else { updateCamera(dt, fadeLevel() > 0.95, replay ? view.ball : S.shownBall(game)); renderer.render(scene, camera); } // a schermo nero la telecamera salta sul pallone

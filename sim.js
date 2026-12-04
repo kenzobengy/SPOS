@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v55';
+export const VERSION = 'v56';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -1267,7 +1267,7 @@ const sinceReady = g => g.restart ? g.modeT - g.restart.readyT : 0;
 
 function afterRestartKick(g, type) {
   g.mode = 'play'; g.restart = null;
-  { const tk = g.players[g.lastTouch.id]; if (tk) tk.cool = Math.max(tk.cool || 0, 0.5); }
+  { const tk = g.players[g.lastTouch.id]; if (tk) tk.kickT = g.time || 0; }
   g.penLive = type === 'penalty';
   for (const p of g.players) { if (p.wall && type === 'freekick') p.wallT = g.time || 0; p.wall = false; }
   // v52: sul rigore niente piu' tuffo a caso al momento del tiro: il portiere reagisce alla palla come in SWOS
@@ -1340,7 +1340,7 @@ function aiPlayer(g, p, dt) {
   const nearBall = dist2(p, b) < 1.2 && b.y < 0.8;
 
   // v42: con la palla vicina il computer la gioca solo se e' sua; se e' tua ci va addosso per rubartela (prima "scappava" in avanti)
-  if (nearBall && p.team !== 0 && g.lastTouch.team === p.team && p.cool <= 0) { aiWithBall(g, p); return; } // v55: chi ha appena calciato non ricalcia (era il doppio calcio del rigore)
+  if (nearBall && p.team !== 0 && g.lastTouch.team === p.team && !((g.time || 0) - (p.kickT ?? -9) < 0.4)) { aiWithBall(g, p); return; } // v55/v56: chi ha appena calciato non ricalcia subito (doppio calcio del rigore)
   // v27: chi riceve il passaggio va incontro alla traiettoria del pallone
   if (g.passTo && g.passTo.id === p.id && g.mode === 'play' && g.lastTouch.team === p.team) {
     const sp = Math.hypot(b.vx, b.vz);

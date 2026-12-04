@@ -22,7 +22,10 @@
   #label { position: fixed; z-index: 4; transform: translate(-50%, -100%); font-size: calc(15px * var(--ui, 1)); font-weight: bold; color: #ffffff; text-shadow: calc(1.5px * var(--ui, 1)) calc(1.5px * var(--ui, 1)) 0 #000; pointer-events: none; white-space: nowrap; }
   #msg { position: fixed; top: 30px; left: calc(var(--gx) + var(--gw) / 2); z-index: 6; transform: translate(-50%, -50%); font-size: calc(22px * var(--ui, 1)); font-weight: bold; letter-spacing: 3px; text-shadow: 3px 3px 0 #000; opacity: 0; transition: opacity .2s, top .25s; pointer-events: none; text-align: center; }
   #msg.show { opacity: 1; }
+  body.nolab .labonly { display: none !important; }
   .optbtns.wrapbtns { flex-wrap: wrap; }
+  .pitchgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+  .pitchgrid button { padding: 14px 6px; font-weight: bold; border-radius: 8px; border: 3px solid rgba(255,255,255,.25); color: #fff; text-shadow: 2px 2px 0 #000; }
   .bncols { display: flex; gap: 14px; margin: 8px 0; }
   .bncols > div { flex: 1; }
   .bnp { display: flex; width: 100%; justify-content: space-between; gap: 8px; margin: 2px 0; padding: 4px 8px; font-size: calc(13px * var(--ui, 1)); }
@@ -230,7 +233,7 @@
       <button id="play" class="nav big">GIOCA</button>
       <button id="optmenu" class="nav big">OPZIONI</button>
     </div>
-    <p class="small">Modalità test: 3 tempi · ROSSI (tu) sempre forti · BLU scarsi, poi medi, poi forti</p>
+    <p class="small">Due tempi · scegli difficoltà e tattica in Opzioni › Partita</p>
     <div class="help">
       Frecce: muovi · Tocco breve = passaggio · tenuto premuto = tiro<br>
       Subito dopo il calcio, le frecce danno l'effetto (aftertouch)<br>
@@ -307,9 +310,9 @@
       <div class="sect">Collaudo</div>
     <div class="optrow nav choice"><div class="t">Omini: 3D SPOS oppure sprite in stile SWOS (per confrontare il gioco)</div>
       <div class="optbtns"><button data-opt="sprites" data-val="3d">3D</button><button data-opt="sprites" data-val="swos">Stile SWOS</button></div></div>
-    <div class="optrow nav choice"><div class="t">Registro di debug (tasti e azioni, da scaricare e mandare)</div>
+    <div class="optrow nav choice labonly"><div class="t">Registro di debug (tasti e azioni, da scaricare e mandare)</div>
       <div class="optbtns"><button data-opt="debugRec" data-val="false">No</button><button data-opt="debugRec" data-val="true">Sì</button></div></div>
-    <div class="optrow nav choice"><div class="t">Video della scheda insieme al registro (solo col debug; Chrome chiede quale scheda registrare)</div>
+    <div class="optrow nav choice labonly"><div class="t">Video della scheda insieme al registro (solo col debug; Chrome chiede quale scheda registrare)</div>
       <div class="optbtns"><button data-opt="debugVideo" data-val="false">No</button><button data-opt="debugVideo" data-val="true">Sì</button></div></div>
     <div class="optrow nav choice"><div class="t">Effetto dopo il colpo di testa</div>
       <div class="optbtns"><button data-opt="headerAftertouch" data-val="false">No</button><button data-opt="headerAftertouch" data-val="true">Sì</button></div></div>
@@ -337,6 +340,14 @@
   </div>
 </div>
 
+<div id="pitchsel" class="overlay">
+  <div class="panel">
+    <h2>SCEGLI IL CAMPO</h2>
+    <div class="pitchgrid" id="pitchbtns"></div>
+    <div class="help">Ghiacciato: la palla scivola e rimbalza tanto, nevica · Fangoso: la palla si ferma, piove forte · Bagnato: piove · Secco e Duro: palla veloce e rimbalzi alti</div>
+    <div class="btns"><button id="pitchback" class="nav">Indietro</button></div>
+  </div>
+</div>
 <div id="bench" class="overlay">
   <div class="panel">
     <h2>PANCHINA <small id="bnsubs"></small></h2>

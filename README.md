@@ -6,6 +6,13 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v56
+- Due pagine: quella principale (senza debug, inquadratura dall'alto di base, impostazioni sue) e la sottopagina /lab/ con tutto il debug.
+- Scelta del campo prima di ogni partita (i 7 di SWOS o a caso).
+- Meteo (invenzione SPOS): pioggerella sul campo bagnato, pioggia forte sul fangoso, neve sul ghiacciato.
+- Corretto il giocatore del computer che restava "imbambolato" sulla palla (errore della v55).
+- Vista da dietro su punizioni e rigori: telecamera sulla linea palla-porta, più alta e arretrata se la punizione è lontana; la leva segue lo schermo; niente contorno scuro sui giocatori.
+
 ## v55
 - Rigori contro: il computer non calcia più due volte (il secondo calcio cancellava il rigore e il portiere non seguiva la tua leva); il lato scelto vale finché la difesa non tocca la palla. Chi batte un calcio da fermo non può ritoccarla subito.
 - Inquadratura da dietro: punizioni dalla metà campo avversaria in poi; sul rigore resta ancora ~1,5 s dopo la parata o il gol.
