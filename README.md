@@ -6,6 +6,9 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v58
+- Con le inquadrature TV, la vista da dietro si vede anche sui calci piazzati del computer (punizioni, rimesse dal fondo, rigori, portiere con la palla in mano): il computer aspetta circa un secondo in più prima di battere.
+
 ## v57
 - Prato di SWOS: i 5 disegni del taglio dell'erba (strisce verticali, orizzontali, rombi, scacchi, diagonali), ricavati dai campi dei dischi Amiga e ridisegnati in alta qualità; il disegno cambia a caso a ogni partita.
 - Colori di ogni tipo di campo dalle palette originali; brina sul ghiacciato, pozzanghere su bagnato e fangoso.

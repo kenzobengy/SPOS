@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v57';
+export const VERSION = 'v58';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -1304,6 +1304,13 @@ function placeRestart(g) {
   r.placed = true;
 }
 const sinceReady = g => g.restart ? g.modeT - g.restart.readyT : 0;
+// v58: con le telecamere TV, sui calci piazzati del computer c'e' la vista da dietro: si aspetta ~1,3 s in piu' per vederla
+function camWait(g) {
+  const r = g.restart;
+  if (!g.cfg.behindCam || !r) return 0;
+  const near = r.type === 'penalty' || r.type === 'goalkick' || (r.type === 'freekick' && g.ball.z * g.teams[r.team].attack > 0);
+  return near ? 1.3 : 0;
+}
 
 function afterRestartKick(g, type) {
   g.mode = 'play'; g.restart = null;
@@ -1357,7 +1364,7 @@ function aiPlayer(g, p, dt) {
       if (g.restart.type === 'throw' || g.restart.type === 'corner') // aspetta che i compagni siano in posizione (max 3 s)
         ready = sinceReady(g) > 2.5 || active(g).every(q => !q.rt || q.team !== p.team || Math.hypot(q.x - q.rt.x, q.z - q.rt.z) < 4);
       if (g.restart.type === 'throw') { aiThrowIn(g, p); return; }
-      if (sinceReady(g) > wait && ready) aiRestartKick(g, p);
+      if (sinceReady(g) > wait + camWait(g) && ready) aiRestartKick(g, p);
       return;
     }
     if (p.wall || g.restart.type === 'kickoff') { p.dvx = p.dvz = 0; return; } // al calcio d'inizio tutti fermi nella propria meta'
@@ -1625,7 +1632,7 @@ function aiKeeper(g, k, dt) {
     k.dvx = k.dvz = 0;
     g.gkHold.t += dt;
     if (dropBall(g, k)) return;
-    if (k.team === 1 && g.gkHold.t > 1.8) {
+    if (k.team === 1 && g.gkHold.t > (g.cfg.behindCam ? 2.6 : 1.8)) {
       const t = bestForwardMate(g, k);
       g.gkHold = null; b.y = 0.8;
       if (t && rnd() < 0.6) { const d = norm(t.x - k.x, t.z - k.z); k.fx = d.x; k.fz = d.z; doKick(g, k, 'throw', 0.3, d, false, t); }
@@ -1649,7 +1656,7 @@ function aiKeeper(g, k, dt) {
           if (best) { r.helper = best.id; best.rt = { x: Math.sign(r.tx || 1) * (PITCH.boxW / 2 - 3), z: end * (HL - PITCH.boxD - 1.0) }; }
         }
       }
-      if (sinceReady(g) > (r.helper != null ? 2.8 : 0.9)) aiRestartKick(g, k);
+      if (sinceReady(g) > (r.helper != null ? 2.8 : 0.9) + camWait(g)) aiRestartKick(g, k);
       return;
     }
     if (g.restart.type === 'penalty' && g.restart.team !== k.team) { k.dvx = k.dvz = 0; return; }

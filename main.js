@@ -1936,6 +1936,7 @@ function frame(now) {
   else if (!document.body.classList.contains('portrait')) {
     acc += dt;
     while (acc >= STEP && !menuName) {
+      game.cfg.behindCam = tvMode(); // v58: il computer aspetta un attimo sulle punizioni/rimesse/rigori per farti vedere la vista da dietro
       S.step(game, input, STEP);
       recStep(input);
       handleEvents();
