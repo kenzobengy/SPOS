@@ -6,6 +6,9 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v67
+- Fine partita: le statistiche finali non si chiudono più da sole. Il fuoco dei menu finiva sul pulsante "Chiudi" nascosto, e premendo fire si chiudevano e la partita restava ferma sul FINALE. Ora i pulsanti nascosti si saltano, le statistiche finali non si possono chiudere per errore e, se spariscono, si riaprono.
+
 ## v66
 - Neve nelle inquadrature TV: fiocchi tondi e sfumati (prima erano quadrati, e quelli vicini alla telecamera sembravano quadrati fermi in aria); la neve cade su tutto il campo e non scivola più insieme all'azione.
 - Pioggia e neve tornano a scurire un po' il sole anche con il nuovo orario.

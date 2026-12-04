@@ -1479,7 +1479,7 @@ const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'fre
 
 function navItems() {
   if (!menuName) return [];
-  return [...document.querySelectorAll('#' + menuName + ' .nav')].filter(el => !el.classList.contains('off') && !el.closest('.hidden'));
+  return [...document.querySelectorAll('#' + menuName + ' .nav')].filter(el => !el.classList.contains('off') && !el.closest('.hidden') && el.getClientRects().length > 0); // v67: mai il fuoco su un pulsante nascosto
 }
 // v30: opzioni divise in sottomenu
 let optSub = null;
@@ -2081,7 +2081,7 @@ function openStats(final) {
   statsReturn = final ? 'final' : (menuName === 'pause' ? 'pause' : 'game');
   focusIdx.stats = 0; showMenu('stats');
 }
-$('stclose').addEventListener('click', () => { if (statsReturn === 'pause') showMenu('pause'); else resumeGame(); });
+$('stclose').addEventListener('click', () => { if (statsReturn === 'final') return; if (statsReturn === 'pause') showMenu('pause'); else resumeGame(); });
 $('sthl').addEventListener('click', () => { if (highlights.length) startReplay(highlights[0], 'highlights', highlights); else message('NESSUNA AZIONE SALVATA', 1.2); });
 $('stnew').addEventListener('click', () => { $('restart').click(); });
 $('statspause').addEventListener('click', () => openStats(false));
@@ -2282,7 +2282,7 @@ function frameBody(now) {
     }
   }
   // v63: le statistiche finali si aprono appena possibile dopo il fischio (prima un timer poteva saltarle)
-  if (game && game.mode === 'fulltime' && !game.statsOpened && game.modeT > 2.6 && !menuName && !replay && !noteOpen) { game.statsOpened = true; openStats(true); }
+  if (game && game.mode === 'fulltime' && game.modeT > 2.6 && !menuName && !replay && !noteOpen) openStats(true); // v67: se le statistiche finali si chiudono, si riaprono
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show'); placeMessage(); }
   const view = replay ? replayView() : game;
   { const wb = replay ? view.ball : game.ball; updateWeather((menuName || noteOpen) ? 0 : dt, wb.x, wb.z); }
