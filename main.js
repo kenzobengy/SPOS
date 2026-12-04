@@ -1,6 +1,7 @@
 // SPOS - Sensible Peppe of Soccer - grafica 3D (Three.js) e comandi
 import * as THREE from 'three';
 import * as S from './sim.js';
+import { drawSprite, dir8, SW, SH } from './sprites.js';
 
 const { W, L } = S.PITCH;
 const HW = W / 2, HL = L / 2;
@@ -18,6 +19,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   headerAftertouch: false,     // effetto dopo il colpo di testa (opzione)
   ballSpeed: 1.0,              // cursore Velocita' palla
   pixel: 'off',                // v29: filtro pixel (off, light, amiga)
+  sprites: '3d',               // v31: omini 3D oppure sprite stile SWOS (debug)
   backpass: true,              // v30: regola del retropassaggio
   gkHoldLimit: false,          // v30: il portiere tiene la palla in mano al massimo 6 s
   stoppage: true,              // v30: recupero
@@ -443,9 +445,33 @@ cardMesh.position.set(0, -0.32, 0.03); refMesh.elbows[1].add(cardMesh); // carte
 refMesh.root.visible = refMesh.blob.visible = false;
 
 let meshes = [];
+// v31: sprite 2D stile SWOS (debug): uno per giocatore, ridisegnato solo quando cambia posa o direzione
+let sprites = [];
+function makeSprite(colors) {
+  const cv = document.createElement('canvas'); cv.width = SW; cv.height = SH;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.3 }));
+  spr.center.set(0.5, 3 / SH); spr.visible = false; scene.add(spr);
+  return { spr, tex, ctx: cv.getContext('2d'), colors, key: '' };
+}
+function playerSpriteColors(p) {
+  const c = p.role === 'GK' ? GK_COLORS[p.team] : TEAM_COLORS[p.team];
+  return { shirt: c.shirt, shorts: c.shorts, socks: c.socks, skin: SKIN[(p.id * 7) % SKIN.length], hair: HAIR_COLORS[(p.id * 5 + 3) % HAIR_COLORS.length] };
+}
+const refSprite = makeSprite({ shirt: 0x161616, shorts: 0x161616, socks: 0x161616, skin: 0xe0ac69, hair: 0x151515 });
+function updateSprite(o, x, z, fx, fz, state, anim, speed, extra) {
+  const frame = speed > 1 ? Math.floor(((anim || 0) * 2.2) / (Math.PI / 2)) & 3 : -1;
+  const key = `${state}|${dir8(fx, fz)}|${frame}|${extra.throwin ? 1 : 0}|${extra.raised ? 1 : 0}|${extra.holding ? 1 : 0}|${extra.diveSide}|${Math.sign(fx)}${Math.sign(fz)}`;
+  if (key !== o.key) { o.key = key; drawSprite(o.ctx, o.colors, fx, fz, state, anim, speed, extra); o.tex.needsUpdate = true; }
+  const sc = playerScale * (settings.playerScale || 1) * 1.8 / 19 * SW; // un pixel della figura = altezza del giocatore / 19
+  o.spr.scale.set(sc, sc, 1); o.spr.position.set(x, 0, z); o.spr.visible = true;
+}
 function buildPlayers() {
   for (const m of meshes) { scene.remove(m.root); scene.remove(m.blob); }
+  for (const o of sprites) scene.remove(o.spr);
   meshes = game.players.map(p => makePlayerMesh(p)); // attenzione: map passa anche l'indice, che finiva al posto dei colori
+  sprites = game.players.map(p => makeSprite(playerSpriteColors(p)));
 }
 
 // ---------- telecamera dall'alto ----------
@@ -950,8 +976,15 @@ function drawFrame(g = game) {
     let throwin = 0;
     if (g.mode === 'restart' && g.restart.type === 'throw' && g.restart.taker === p.id) { throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
     else if (throwVis && throwVis.id === p.id && performance.now() - throwVis.t < 380) throwin = 0.001;
-    pose(m, { state: p.state, anim: p.anim, speed: Math.hypot(p.vx, p.vz), diveSide: -Math.sign(p.vx * att || 1),
-      holding: !!(g.gkHold && g.gkHold.id === p.id), throwin });
+    const extra = { diveSide: -Math.sign(p.vx * att || 1), holding: !!(g.gkHold && g.gkHold.id === p.id), throwin };
+    if (settings.sprites === 'swos' && sprites[i]) {
+      m.root.visible = false;
+      if (show) updateSprite(sprites[i], p.x, p.z, p.fx, p.fz, p.state, p.anim, Math.hypot(p.vx, p.vz), { ...extra, diveSide: Math.sign(p.vx) || 1 });
+      else sprites[i].spr.visible = false;
+      return;
+    }
+    if (sprites[i]) sprites[i].spr.visible = false;
+    pose(m, { state: p.state, anim: p.anim, speed: Math.hypot(p.vx, p.vz), ...extra });
   });
   const r = g.ref;
   refMesh.root.visible = refMesh.blob.visible = !!r;
@@ -962,6 +995,11 @@ function drawFrame(g = game) {
     pose(refMesh, { state: 'run', anim: performance.now() / 160, speed: walking ? 6 : 0, raised: !walking });
     cardMesh.visible = !walking;
     cardMesh.material.color.setHex(r.card === 'yellow' ? 0xffe000 : 0xe01010);
+  }
+  refSprite.spr.visible = false;
+  if (r && settings.sprites === 'swos') {
+    refMesh.root.visible = false;
+    updateSprite(refSprite, r.x, r.z, r.fx, r.fz, 'run', performance.now() / 160, r.state !== 'show' ? 6 : 0, { raised: r.state === 'show', diveSide: 1 });
   }
   const b = g.ball;
   ballMesh.position.set(b.x, b.y + 0.26, b.z);
@@ -1318,3 +1356,25 @@ requestAnimationFrame(frame);
 $('ver').textContent = 'SPOS ' + S.VERSION;
 // accesso per i collaudi automatici (non usato dal gioco)
 window.__spos = { get rec() { return rec; }, recDownload, get game() { return game; }, get highlights() { return highlights; }, get replay() { return replay; } };
+
+// v31: pulsante tutto schermo (entra / esci), utile soprattutto su Chrome per cellulare
+(function fullscreenButton() {
+  const btn = document.getElementById('fsbtn'); if (!btn) return;
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) { btn.classList.add('nofs'); return; } // es. Safari su iPhone non lo permette per le pagine
+  const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const sync = () => { document.body.classList.toggle('fs', isFs()); btn.title = isFs() ? 'Esci dal tutto schermo' : 'Tutto schermo'; setTimeout(() => { try { resize(); } catch (e) {} }, 150); };
+  btn.addEventListener('click', async e => {
+    e.stopPropagation(); btn.blur();
+    try {
+      if (isFs()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else {
+        await req.call(el, { navigationUI: 'hide' });
+        if (matchMedia('(pointer: coarse)').matches && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch (err) {}
+  });
+  btn.addEventListener('keydown', e => e.preventDefault()); // la barra spaziatrice resta per il tiro
+  document.addEventListener('fullscreenchange', sync); document.addEventListener('webkitfullscreenchange', sync);
+})();
