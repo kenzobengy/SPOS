@@ -6,6 +6,9 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v75
+- Menu sul telefono in orizzontale: più compatti (caratteri più piccoli, etichette più strette, pulsanti su una riga), pannelli che scorrono col dito, titolo e freccia indietro fermi in alto, GIOCA/Indietro sempre visibili in fondo; spiegazioni lunghe nascoste. Il computer resta com'era.
+
 ## v74
 - Neve a terra: tolto lo sfarfallio sui telefoni (il campo passava di colpo da bianco a verde). Lo strato di neve si aggiorna 5 volte al secondo con un metodo più sicuro e sta sempre sopra il prato.
 

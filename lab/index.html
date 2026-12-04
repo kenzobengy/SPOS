@@ -164,7 +164,7 @@
   body.touch #firebtn { width: 120px; height: 120px; font-size: 20px; }
   /* v21: schermi bassi (telefono in orizzontale, browser con barre): menu compatti e scorrevoli */
   .overlay .panel { max-height: calc(100% - 12px); overflow-y: auto; }
-  @media (max-height: 520px) {
+  @media (max-height: 640px), (pointer: coarse) and (max-height: 780px) { /* v75: vale per tutti i telefoni in orizzontale */
     .panel { padding: 8px 14px; }
     #msg { font-size: calc(17px * var(--ui, 1)); letter-spacing: 1px; }
     #platform h1, #menu h1 { font-size: 24px; letter-spacing: 4px; }
@@ -193,6 +193,23 @@
     #pause .row { flex: 0 0 calc(50% - 8px); margin: 3px 0; box-sizing: border-box; }
     #pause .row label { flex: 0 0 105px; } #pause .row span { flex: 0 0 46px; }
     #options .btns, .panel.stats .btns:last-child { position: sticky; bottom: -8px; background: #10260e; padding: 6px 0 8px; margin-bottom: -8px; z-index: 2; }
+    /* v75: ancora piu' compatti, intestazione e pulsanti finali sempre visibili */
+    .optrow .t { flex: 0 0 30%; font-size: 11.5px; }
+    .optbtns { flex: 1 1 70%; flex-wrap: wrap; }
+    .optbtns button { flex: 1 1 0; min-width: 0; padding: 4px 2px; font-size: 11px; line-height: 1.15; }
+    .optrow { margin: 3px 0; gap: 8px; }
+    .opthead { position: sticky; top: -8px; background: #10260e; z-index: 3; padding: 4px 0; margin-top: -4px; }
+    .opthead h2, .panel h2 { font-size: 15px; }
+    #pitchsel .btns, #bench .btns { position: sticky; bottom: -8px; background: #10260e; padding: 6px 0 8px; margin-bottom: -8px; z-index: 2; }
+    #pitchsel h2 { margin-bottom: 2px; }
+    #pitchsel .help { display: none; }
+    .prematch .optrow .t { flex: 0 0 18%; }
+    .pitchrow button { flex: 1 1 22%; }
+    .optsub { font-size: 13px; padding: 6px 8px; }
+    .sect { margin-top: 4px; font-size: 12px; }
+    .nav { scroll-margin: 40px 0 50px; }
+    .mainbtns { gap: 6px; margin: 8px auto; } .mainbtns button.big { padding: 8px; font-size: 18px; }
+    #menu .help { display: none; } #menu p.small { font-size: 11.5px; margin: 3px 0; }
   }
 </style>
 <script type="importmap">
