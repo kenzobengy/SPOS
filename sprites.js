@@ -112,7 +112,7 @@ export function drawSprite(ctx, colors, fx, fz, state, anim, speed, extra = {}) 
   const frame = speed > 1 ? Math.floor(((anim || 0) * 2.2) / (Math.PI / 2)) & 3 : -1;
   switch (state) {
     case 'slide': lying(G, c, -sx, -sy, { spread: 1.6 }); break;            // piedi verso la palla
-    case 'down': lying(G, c, -sx, -sy, {}); break;                          // caduto all'indietro
+    case 'down': lying(G, c, -sx, -sy, extra.hurt != null ? { spread: extra.hurt ? 2.2 : 0.6, armsFwd: !extra.hurt } : {}); break; // caduto (v36: se infortunato si contorce)
     case 'dive': lying(G, c, extra.diveSide * (mirror ? -1 : 1) || 1, 0.001, { armsFwd: true, lift: 4, spread: 0.8 }); break;
     case 'dhead': lying(G, c, sx, sy, { armsFwd: false, lift: 3 }); break;
     case 'bike': lying(G, c, -sx, -sy, { lift: 6, spread: 2 }); break;

@@ -6,6 +6,11 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v36
+- Le scritte (ammonizioni, falli, infortuni...) non coprono più l'arbitro e l'azione: vanno nella metà dello schermo opposta all'arbitro, a chi è a terra o al pallone. Sul telefono sono un po' più piccole.
+- Infortunio: il giocatore resta a terra circa 3,5 secondi contorcendosi dal dolore (omini 3D e stile SWOS), non viene spostato e non batte lui la punizione.
+- Touch: la telecamera può andare oltre la linea laterale quanto i comandi a schermo, così le rimesse laterali e le azioni sulla fascia non finiscono sotto il pulsante TIRO o la levetta.
+
 ## v35
 - Passaggi come in SWOS (verificato fotogramma per fotogramma sul video SWOSIT): mentre il passaggio viaggia il ricevitore lo guida il computer incontro alla palla, tu controlli il compagno più vicino; il ricevitore diventa tuo solo quando tocca il pallone. Non si perde più il passaggio muovendo il ricevitore troppo presto.
 

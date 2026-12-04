@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v35';
+export const VERSION = 'v36';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -270,7 +270,7 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   for (const p of g.players) { p.wall = false; p.wallF = null; }
   let taker = forcedTaker;
   if (!taker) {
-    const cand = active(g).filter(p => p.team === team && (type === 'goalkick' ? p.role === 'GK' : p.role !== 'GK'));
+    const cand = active(g).filter(p => p.team === team && !(p.hurt > 0) && (type === 'goalkick' ? p.role === 'GK' : p.role !== 'GK'));
     cand.sort((a, c) => dist2(a, b) - dist2(c, b));
     taker = cand[0];
   }
@@ -451,6 +451,7 @@ function foul(g, off, vic, behind) {
   // v34: infortunio semplice: piu' probabile sui falli da dietro e su quelli da cartellino; resta fino a fine partita
   if (g.cfg.injuries && !vic.injured && vic.role !== 'GK' && rnd() < (behind ? 0.22 : 0.08) + (card ? 0.08 : 0)) {
     vic.injured = true; g.events.push({ type: 'injury', player: vic.id });
+    vic.state = 'down'; vic.st = 3.5; vic.hurt = 3.5; vic.vx = vic.vz = 0; // v36: resta a terra dolorante per qualche secondo
   }
 }
 
@@ -865,6 +866,7 @@ function placeRestart(g) {
   const r = g.restart, b = g.ball;
   for (const p of active(g)) {
     if (p.id === r.taker) { p.x = r.tx; p.z = r.tz; p.fx = r.fx; p.fz = r.fz; }
+    else if (p.hurt > 0 && p.state === 'down') { /* v36: l'infortunato resta dove e' caduto */ }
     else if (p.rt) { p.x = p.rt.x; p.z = p.rt.z; const f = p.wallF || norm(b.x - p.x, b.z - p.z); p.fx = f.x; p.fz = f.z; }
     p.vx = p.vz = p.dvx = p.dvz = 0; if (p.state !== 'down') p.state = 'run';
   }
@@ -1190,7 +1192,8 @@ function movePlayers(g, dt) {
       const f = Math.exp((moving ? -2.2 : -14) * dt); p.vx *= f; p.vz *= f;
       if (p.st <= 0) { p.state = 'run'; }
     } else if (p.state === 'down') {
-      p.st -= dt; p.vx *= 0.8; p.vz *= 0.8; if (p.st <= 0) p.state = 'run';
+      p.st -= dt; p.vx *= 0.8; p.vz *= 0.8; if (p.st <= 0) { p.state = 'run'; p.hurt = 0; }
+      if (p.hurt > 0) p.hurt -= dt;
     } else if (p.state === 'dive') {
       p.st -= dt; const f = Math.exp(-1.5 * dt); p.vx *= f; p.vz *= f;
       if (p.st <= 0) { p.state = 'down'; p.st = 0.35; }

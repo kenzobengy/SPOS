@@ -20,7 +20,7 @@
   body.portrait #rotate { display: flex; }
   #rotate .ico { font-size: 60px; display: block; margin-bottom: 14px; }
   #label { position: fixed; z-index: 4; transform: translate(-50%, -100%); font-size: calc(15px * var(--ui, 1)); font-weight: bold; color: #ffffff; text-shadow: calc(1.5px * var(--ui, 1)) calc(1.5px * var(--ui, 1)) 0 #000; pointer-events: none; white-space: nowrap; }
-  #msg { position: fixed; top: 38%; left: calc(var(--gx) + var(--gw) / 2); z-index: 6; transform: translate(-50%, -50%); font-size: calc(34px * var(--ui, 1)); font-weight: bold; letter-spacing: 3px; text-shadow: 3px 3px 0 #000; opacity: 0; transition: opacity .2s; pointer-events: none; text-align: center; }
+  #msg { position: fixed; top: 38%; left: calc(var(--gx) + var(--gw) / 2); z-index: 6; transform: translate(-50%, -50%); font-size: calc(34px * var(--ui, 1)); font-weight: bold; letter-spacing: 3px; text-shadow: 3px 3px 0 #000; opacity: 0; transition: opacity .2s, top .25s; pointer-events: none; text-align: center; }
   #msg.show { opacity: 1; }
   #ver { position: fixed; z-index: 5; right: calc(var(--gr) + 10px); bottom: 6px; font-size: 11px; opacity: .6; }
   #pausebtn { position: fixed; z-index: 5; top: 10px; right: calc(var(--gr) + 12px); width: 40px; height: 40px; border-radius: 6px; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 18px; }
@@ -130,6 +130,7 @@
   .overlay .panel { max-height: calc(100% - 12px); overflow-y: auto; }
   @media (max-height: 520px) {
     .panel { padding: 8px 14px; }
+    #msg { font-size: calc(26px * var(--ui, 1)); letter-spacing: 2px; }
     #platform h1, #menu h1 { font-size: 24px; letter-spacing: 4px; }
     #platform .sub, #menu .sub { font-size: 13px; margin: 0 0 2px; }
     .panel button, .panel .btn { padding-top: 6px; padding-bottom: 6px; }

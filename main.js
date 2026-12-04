@@ -398,7 +398,13 @@ function pose(m, o) {
     case 'down':
       m.body.rotation.x = 1.45; m.body.position.y = 0.28;
       m.hips[0].rotation.x = m.hips[1].rotation.x = 0; m.knees[0].rotation.x = 0.3; m.knees[1].rotation.x = 0.6;
-      m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -2.6; break;
+      m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -2.6;
+      if (o.hurt != null) { // v36: infortunato: si tiene la gamba e si dondola dal dolore
+        const t = performance.now() / 1000, w = Math.sin(t * 7);
+        m.body.rotation.z = 0.25 * w; m.hips[0].rotation.x = -0.9 - 0.3 * w; m.knees[0].rotation.x = 1.6;
+        m.knees[1].rotation.x = 0.4 + 0.3 * Math.abs(w); m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -0.9; m.elbows[0].rotation.x = m.elbows[1].rotation.x = -1.2;
+      }
+      break;
     case 'dive':
       m.body.rotation.set(0, 0, o.diveSide * 1.3); m.body.position.y = 0.55;
       m.shoulders[0].rotation.set(-2.9, 0, 0); m.shoulders[1].rotation.set(-2.9, 0, 0);
@@ -463,7 +469,7 @@ function playerSpriteColors(p) {
 const refSprite = makeSprite({ shirt: 0x161616, shorts: 0x161616, socks: 0x161616, skin: 0xe0ac69, hair: 0x151515 });
 function updateSprite(o, x, z, fx, fz, state, anim, speed, extra) {
   const frame = speed > 1 ? Math.floor(((anim || 0) * 2.2) / (Math.PI / 2)) & 3 : -1;
-  const key = `${state}|${dir8(fx, fz)}|${frame}|${extra.throwin ? 1 : 0}|${extra.raised ? 1 : 0}|${extra.holding ? 1 : 0}|${extra.diveSide}|${Math.sign(fx)}${Math.sign(fz)}`;
+  const key = `${state}|${extra.hurt}|${dir8(fx, fz)}|${frame}|${extra.throwin ? 1 : 0}|${extra.raised ? 1 : 0}|${extra.holding ? 1 : 0}|${extra.diveSide}|${Math.sign(fx)}${Math.sign(fz)}`;
   if (key !== o.key) { o.key = key; drawSprite(o.ctx, o.colors, fx, fz, state, anim, speed, extra); o.tex.needsUpdate = true; }
   const sc = playerScale * (settings.playerScale || 1) * 1.8 / 19 * SW; // un pixel della figura = altezza del giocatore / 19
   o.spr.scale.set(sc, sc, 1); o.spr.position.set(x, 0, z); o.spr.visible = true;
@@ -490,7 +496,10 @@ function updateCamera(dt, snap, ballIn) {
   camera.updateProjectionMatrix();
   const tx = b.x + b.vx * 0.15, tz = b.z + b.vz * 0.15;
   const k = snap ? 1 : 1 - Math.exp(-5 * dt);
-  const mx = Math.max(0, HW + 2.5 - viewW / 2), mz = Math.max(0, HL + 14 - len / 2);
+  // v36: col touch la telecamera puo' uscire oltre la linea laterale quanto i comandi a schermo,
+  // cosi' rimesse laterali e azioni sulla fascia non finiscono sotto il pulsante TIRO o la levetta
+  const touchUI = document.body.classList.contains('touch') ? 170 / (h / viewH) : 0;
+  const mx = Math.max(0, HW + 2.5 + touchUI - viewW / 2), mz = Math.max(0, HL + 14 - len / 2);
   cam.z += (tz - cam.z) * k; cam.z = THREE.MathUtils.clamp(cam.z, -mz, mz);
   // radar sopra il campo (16:9): se il pallone sta nella fascia alta dello schermo, dove c'e' il radar,
   // la telecamera si sposta a destra quanto serve perche' l'azione resti nella parte libera
@@ -772,7 +781,20 @@ bindSlider('s_pscale', 'playerScale', v => v.toFixed(2) + '×', () => applyPlaye
 bindSlider('s_half', 'halfSeconds', v => Math.round(v / 60 * 10) / 10 + ' min', v => game.cfg.halfSeconds = v);
 
 let msgT = 0;
-function message(text, secs = 2) { $('msg').textContent = text; $('msg').classList.add('show'); msgT = secs; }
+function message(text, secs = 2) { $('msg').textContent = text; $('msg').classList.add('show'); msgT = secs; placeMessage(); }
+// v36: la scritta non copre l'azione: va nella meta' dello schermo opposta all'arbitro (se c'e'), a chi e' a terra o al pallone
+let msgLow = false;
+function placeMessage() {
+  if (!game) return;
+  const g = game, r = g.ref;
+  let fx = g.ball.x, fz = g.ball.z;
+  if (r) { fx = r.x; fz = r.z; }
+  else { const hurt = g.players.find(p => p.hurt > 0 && p.state === 'down'); if (hurt) { fx = hurt.x; fz = hurt.z; } }
+  v3.set(fx, 1, fz).project(camera);
+  const y = (1 - v3.y) / 2; // 0 = in alto, 1 = in basso
+  if (!msgLow && y < 0.45) msgLow = true; else if (msgLow && y > 0.55) msgLow = false;
+  $('msg').style.top = msgLow ? '76%' : '22%';
+}
 
 // ---------- menu navigabili ----------
 // frecce su/giu' = voce, sinistra/destra = cambia valore, Invio o tasto di tiro = conferma, Esc = indietro;
@@ -1017,7 +1039,8 @@ function drawFrame(g = game) {
     let throwin = 0;
     if (g.mode === 'restart' && g.restart.type === 'throw' && g.restart.taker === p.id) { throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
     else if (throwVis && throwVis.id === p.id && performance.now() - throwVis.t < 380) throwin = 0.001;
-    const extra = { diveSide: -Math.sign(p.vx * att || 1), holding: !!(g.gkHold && g.gkHold.id === p.id), throwin };
+    const writhe = p.state === 'down' && p.hurt > 0 ? (Math.floor(performance.now() / 280) % 2) : null; // v36: l'infortunato si contorce
+    const extra = { diveSide: -Math.sign(p.vx * att || 1), holding: !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe };
     if (settings.sprites === 'swos' && sprites[i]) {
       m.root.visible = false;
       if (show) updateSprite(sprites[i], p.x, p.z, p.fx, p.fz, p.state, p.anim, Math.hypot(p.vx, p.vz), { ...extra, diveSide: Math.sign(p.vx) || 1 });
@@ -1187,7 +1210,7 @@ function recordFrame() {
   const g = game;
   recBuf.push({
     ball: { x: g.ball.x, y: g.ball.y, z: g.ball.z, vx: g.ball.vx, vz: g.ball.vz },
-    ps: g.players.map(p => ({ x: p.x, z: p.z, fx: p.fx, fz: p.fz, vx: p.vx, vz: p.vz, state: p.state, anim: p.anim, off: p.off })),
+    ps: g.players.map(p => ({ x: p.x, z: p.z, fx: p.fx, fz: p.fz, vx: p.vx, vz: p.vz, state: p.state, anim: p.anim, off: p.off, hurt: p.hurt })),
     ref: g.ref ? { ...g.ref } : null, gkHold: g.gkHold ? { id: g.gkHold.id } : null,
     attack: g.teams.map(t => t.attack), controlled: g.controlled, minute: S.matchMinute(g),
   });
@@ -1391,7 +1414,7 @@ function frame(now) {
       acc -= STEP;
     }
   }
-  if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show'); }
+  if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show'); placeMessage(); }
   const view = replay ? replayView() : game;
   drawFrame(view);
   if (replay && replay.cam !== 'swos') { updateReplayCam(view, dt); renderer.render(scene, pcam); }
