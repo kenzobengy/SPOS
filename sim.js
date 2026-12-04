@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v48';
+export const VERSION = 'v51';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -13,8 +13,8 @@ export const PITCH = {
 
 // Valori regolabili: e' qui che si cerca il "sapore" SWOS.
 export const DEFAULTS = {
-  periods: 3,            // modalita' test: 3 tempi
-  periodMinutes: 30,     // minuti di gioco per tempo
+  periods: 2,            // v51: di nuovo due tempi (+ recupero)
+  periodMinutes: 45,     // minuti di gioco per tempo
   halfSeconds: 120,      // durata reale di un tempo in secondi
   gameSpeed: 1.0,
   playerSpeed: 8.2,      // m/s di un giocatore medio (v27: misurato sui video di SWOS)
@@ -27,6 +27,7 @@ export const DEFAULTS = {
   ballAirDrag: 0,
   gravity: 39.85,       // SWOS: 0,0703 unita'/fotogramma^2 (in altezza)
   crossVy: 22.7,         // v44: cross del computer: calcio alto di SWOS (2,0 unita'/fotogramma)
+  bounceH: 0.75,
   bounce: 0.625,        // SWOS (campo normale): ogni rimbalzo tiene 160/256 della velocita' verticale e 192/256 di quella orizzontale
   dribblePush: 1.32,
   touchCooldown: 0.12,
@@ -53,12 +54,25 @@ export const DEFAULTS = {
   offside: false,       // fuorigioco (in SWOS non c'era): opzione
   bicycle: false,       // rovesciata (opzione)
   // livelli della modalita' test: squadra 0 = tua, cambia a ogni tempo
-  testLevels: ['SCARSI', 'MEDI', 'FORTI'], // v38: livello del COMPUTER nei tre tempi di prova
-  humanLevel: 'FORTI',                    // v38: la tua squadra sempre al massimo
+  difficulty: 'NORMALE',                  // v51: livello del computer (FACILE, NORMALE, DIFFICILE, CAMPIONE)
+  humanLevel: 'FORTI',                    // la tua squadra
+  tactics: ['442', '442'],                // v51: tattiche di SWOS
+  pkGuide: true,                          // v51: sui rigori contro scegli tu il lato del tuffo
+  pitch: 'NORMALE',                       // v51: tipo di campo di SWOS
 };
 
 // abilita' da 0 a 7 come in SWOS: media e oscillazione per livello
-const LEVELS = { FORTI: [6, 1], MEDI: [4, 1], SCARSI: [2, 1] };
+const LEVELS = { FORTI: [6, 1], MEDI: [4, 1], SCARSI: [2, 1],
+  FACILE: [2, 1], NORMALE: [3, 1], DIFFICILE: [4, 1], CAMPIONE: [6, 1] };   // v51: i 4 livelli del computer
+const AI_SKILL = { FACILE: 0.35, NORMALE: 0.5, DIFFICILE: 0.7, CAMPIONE: 1.0 };
+export const DIFFICULTIES = ['FACILE', 'NORMALE', 'DIFFICILE', 'CAMPIONE'];
+// v51: i 7 campi di SWOS (FROZEN, MUDDY, WET, SOFT, NORMAL, DRY, HARD): fr = attrito in piu' a terra,
+// bh / bv = velocita' persa a ogni rimbalzo (in 256esimi) in orizzontale e in verticale
+export const PITCHES = {
+  GHIACCIATO: { fr: -2, bh: 24, bv: 88 }, FANGOSO: { fr: 2, bh: 80, bv: 112 }, BAGNATO: { fr: 3, bh: 80, bv: 104 },
+  MORBIDO: { fr: 0, bh: 72, bv: 104 }, NORMALE: { fr: 0, bh: 64, bv: 96 }, SECCO: { fr: -1, bh: 40, bv: 88 }, DURO: { fr: -1, bh: 32, bv: 80 },
+};
+export const PITCH_KEYS = Object.keys(PITCHES);
 export const SKILLS = ['spd', 'ctl', 'pas', 'sho', 'tac', 'hea'];
 
 const { W, L } = PITCH;
@@ -112,6 +126,8 @@ const NAMES = [
   ['Ferri', 'Bassi', 'Conti', 'Galli', 'Riva', 'Moretti', 'Sala', 'Testa', 'Longo', 'Villa', 'Marini'],
   ['Hale', 'Brook', 'Dunn', 'Foster', 'Grant', 'Kemp', 'Lowe', 'Marsh', 'Price', 'Shaw', 'Webb'],
 ];
+const BENCH_NAMES = [['Rossetti', 'Neri', 'Fabbri', 'Pace', 'Greco'], ['Lane', 'Croft', 'Reed', 'Ashby', 'North']];
+const BENCH_ROLES = ['GK', 'DF', 'MF', 'MF', 'FW'];
 
 // ---------- utilita' ----------
 const len = (x, z) => Math.hypot(x, z);
@@ -154,12 +170,17 @@ function towardGoal(g, team, x, z, dir, maxDist) {
 // ---------- creazione partita ----------
 export function createGame(cfgOverrides = {}) {
   const cfg = { ...DEFAULTS, ...cfgOverrides };
+  if (AI_SKILL[cfg.difficulty] != null) cfg.aiSkill = AI_SKILL[cfg.difficulty];
+  // v51: campo di SWOS: attrito a terra e rimbalzi (orizzontale e verticale) dalle tabelle originali
+  { const P = PITCHES[cfg.pitch === 'CASUALE' ? PITCH_KEYS[Math.floor(rnd() * 7)] : cfg.pitch] || PITCHES.NORMALE;
+    cfg.pitchType = Object.keys(PITCHES).find(k => PITCHES[k] === P);
+    cfg.ballRollFric = (16 + P.fr) * 10.36 / 16; cfg.bounceH = (256 - P.bh) / 256; cfg.bounce = (256 - P.bv) / 256; }
   const g = {
     cfg,
     half: 1, clock: 0, score: [0, 0],
     teams: [
       { name: 'ROSSI', attack: -1, level: cfg.humanLevel },
-      { name: 'BLU', attack: 1, level: cfg.testLevels[0] },
+      { name: 'BLU', attack: 1, level: cfg.difficulty },
     ],
     players: [],
     ball: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0 },
@@ -183,7 +204,7 @@ export function createGame(cfgOverrides = {}) {
   for (let t = 0; t < 2; t++) {
     FORMATION.forEach((f, i) => {
       g.players.push({
-        id: id++, team: t, num: i + 1, role: f.role, name: NAMES[t][i],
+        id: id++, team: t, num: i + 1, slot: i - 1, role: f.role, name: NAMES[t][i],
         hx: f.x, hd: f.d,
         x: 0, z: 0, vx: 0, vz: 0, dvx: 0, dvz: 0,
         fx: 0, fz: t === 0 ? -1 : 1,
@@ -194,6 +215,8 @@ export function createGame(cfgOverrides = {}) {
   }
   setTeamLevel(g, 0, g.teams[0].level);
   setTeamLevel(g, 1, g.teams[1].level);
+  setTactic(g, 0, cfg.tactics[0]); setTactic(g, 1, cfg.tactics[1]);
+  makeBench(g);
   setKickoff(g, 0);
   return g;
 }
@@ -219,18 +242,141 @@ function homePos(g, p, squeeze = 1) {
 
 // v48: posizioni di SWOS: per ogni giocatore una griglia di 35 caselle (5 x 7 zone del pallone),
 // ogni casella dice dove deve stare (4-4-2 dell'Amiga); la squadra segue il punto dove cadra' la palla
-const F442 = [
-  [16,33,49,49,66,19,34,34,50,66,20,20,36,52,52,23,37,36,36,53,23,39,38,39,54,25,41,40,56,55,26,42,58,40,24],
-  [80,80,112,112,112,65,97,96,96,112,97,97,97,98,98,66,82,98,99,115,68,67,83,99,115,68,84,84,84,100,87,87,87,87,87],
-  [112,112,128,144,144,112,128,129,129,161,130,130,130,129,129,115,131,131,146,162,115,116,132,148,164,133,149,149,149,165,136,136,136,136,136],
-  [162,177,177,193,208,162,178,194,194,211,180,180,196,212,212,181,196,196,197,215,182,199,198,199,215,183,184,200,201,217,216,200,186,202,218],
-  [51,67,68,68,84,22,36,37,52,68,24,22,23,39,55,25,9,24,40,57,26,58,26,42,42,27,29,43,59,59,29,61,61,61,60],
-  [81,113,96,113,145,82,82,113,146,146,67,83,115,147,163,69,85,117,149,165,71,87,119,151,167,73,105,121,137,169,74,91,123,155,170],
-  [84,100,115,132,148,84,100,116,132,148,85,102,118,134,149,88,104,119,136,152,74,106,121,138,170,91,75,123,171,155,141,125,125,125,109],
-  [148,164,164,163,179,164,180,197,196,214,183,199,215,214,216,185,200,216,233,217,202,202,218,186,218,187,187,203,221,219,188,189,189,189,221],
-  [36,68,84,101,133,39,71,87,88,120,41,57,73,106,122,58,74,75,91,107,60,76,93,109,125,94,94,110,126,126,95,111,111,111,127],
-  [101,133,149,164,196,120,152,152,167,199,122,138,170,185,201,139,155,171,170,186,125,141,157,172,188,126,126,142,158,158,127,143,143,143,159]
-];
+export const TACTICS = {
+  '442': { name: '4-4-2', p: [
+    [16,33,49,49,66,19,34,34,50,66,20,20,36,52,52,23,37,36,36,53,23,39,38,39,54,25,41,40,56,55,26,42,58,40,24],
+    [80,80,112,112,112,65,97,96,96,112,97,97,97,98,98,66,82,98,99,115,68,67,83,99,115,68,84,84,84,100,87,87,87,87,87],
+    [112,112,128,144,144,112,128,129,129,161,130,130,130,129,129,115,131,131,146,162,115,116,132,148,164,133,149,149,149,165,136,136,136,136,136],
+    [162,177,177,193,208,162,178,194,194,211,180,180,196,212,212,181,196,196,197,215,182,199,198,199,215,183,184,200,201,217,216,200,186,202,218],
+    [51,67,68,68,84,22,36,37,52,68,24,22,23,39,55,25,9,24,40,57,26,58,26,42,42,27,29,43,59,59,29,61,61,61,60],
+    [81,113,96,113,145,82,82,113,146,146,67,83,115,147,163,69,85,117,149,165,71,87,119,151,167,73,105,121,137,169,74,91,123,155,170],
+    [84,100,115,132,148,84,100,116,132,148,85,102,118,134,149,88,104,119,136,152,74,106,121,138,170,91,75,123,171,155,141,125,125,125,109],
+    [148,164,164,163,179,164,180,197,196,214,183,199,215,214,216,185,200,216,233,217,202,202,218,186,218,187,187,203,221,219,188,189,189,189,221],
+    [36,68,84,101,133,39,71,87,88,120,41,57,73,106,122,58,74,75,91,107,60,76,93,109,125,94,94,110,126,126,95,111,111,111,127],
+    [101,133,149,164,196,120,152,152,167,199,122,138,170,185,201,139,155,171,170,186,125,141,157,172,188,126,126,142,158,158,127,143,143,143,159]] },
+  '541': { name: '5-4-1', p: [
+    [16,33,65,65,80,2,33,49,65,66,20,19,19,51,51,6,22,21,38,38,9,24,23,40,72,11,26,42,58,74,12,27,43,59,75],
+    [80,96,112,128,144,96,96,112,128,128,81,97,113,129,145,84,100,115,132,148,86,102,118,134,150,88,104,120,136,152,90,106,122,138,154],
+    [112,128,128,144,177,113,113,129,161,178,114,130,146,162,178,133,133,148,163,179,133,133,149,165,181,135,151,167,183,199,136,152,168,184,200],
+    [144,161,161,193,208,162,161,177,193,226,179,179,211,211,212,198,198,213,214,230,168,200,215,216,233,170,186,202,218,235,171,187,203,219,236],
+    [19,35,51,67,67,21,36,52,36,37,7,22,38,22,55,9,9,9,25,41,28,28,27,42,42,30,29,45,60,60,29,61,61,61,77],
+    [49,80,96,96,112,50,65,97,113,113,50,66,82,98,114,51,67,84,101,101,53,69,85,101,101,39,55,71,87,103,40,56,72,88,104],
+    [82,81,113,145,146,67,83,115,147,163,53,85,117,149,181,70,86,119,150,166,56,89,121,153,184,58,74,123,170,186,60,92,125,156,188],
+    [163,163,179,195,211,197,196,180,196,213,183,214,198,214,231,201,217,233,233,233,202,202,219,220,220,188,188,205,221,222,173,189,189,189,221],
+    [50,82,114,146,178,69,101,117,133,165,88,103,119,135,152,73,89,121,153,169,75,107,123,139,171,93,92,109,156,157,94,110,111,142,158],
+    [69,101,117,133,165,72,104,120,136,168,74,90,122,154,170,91,107,123,139,155,109,125,125,125,141,126,110,142,142,126,127,143,143,111,127]] },
+  '451': { name: '4-5-1', p: [
+    [16,33,49,49,66,19,34,34,50,66,19,19,35,52,52,23,37,36,36,53,23,39,38,39,54,25,41,40,56,55,26,42,58,40,40],
+    [80,80,112,112,112,65,97,96,96,112,97,97,97,98,98,66,82,98,99,115,51,67,83,116,132,68,84,84,85,101,87,87,87,104,104],
+    [112,112,128,144,144,112,128,129,129,161,130,130,130,129,129,115,131,131,146,162,100,116,132,163,179,133,149,149,148,164,136,136,136,151,151],
+    [162,177,177,193,208,162,178,194,194,211,180,180,195,211,211,181,196,196,197,215,182,199,198,199,215,183,184,200,201,217,200,200,186,202,218],
+    [20,52,68,68,84,22,36,37,52,68,24,22,23,39,55,26,9,24,40,57,12,27,26,42,42,13,29,43,59,59,14,45,60,61,60],
+    [81,113,96,113,145,82,82,113,146,146,67,83,116,147,163,69,85,117,149,165,71,87,119,151,167,73,105,121,137,169,91,91,123,155,155],
+    [115,115,130,146,162,100,116,148,164,180,101,117,150,166,182,104,120,153,169,185,122,138,154,170,186,107,123,155,171,187,125,141,157,157,173],
+    [148,164,164,180,212,164,180,197,196,214,183,199,215,214,216,185,200,216,233,218,202,202,218,219,236,187,187,203,221,237,188,189,188,205,238],
+    [66,82,98,115,115,52,68,84,116,132,54,70,86,117,133,57,73,89,120,136,58,74,90,106,122,59,75,91,123,139,77,93,93,109,125],
+    [103,119,119,119,135,104,104,120,136,136,90,106,122,138,154,107,107,123,139,139,108,109,124,141,140,125,141,125,109,125,126,126,126,126,126]] },
+  '532': { name: '5-3-2', p: [
+    [64,80,80,80,80,49,65,65,81,81,50,50,50,66,66,21,37,36,68,69,37,53,53,38,54,39,54,54,54,70,57,56,56,56,56],
+    [112,112,112,112,112,112,112,112,112,112,113,114,113,114,113,99,99,115,131,131,100,116,116,116,132,101,117,117,117,133,119,119,119,119,119],
+    [81,113,129,145,177,99,115,131,146,162,101,116,132,164,180,102,118,150,166,182,104,120,151,167,183,90,121,153,169,201,107,123,155,171,187],
+    [144,144,144,144,160,145,145,161,161,177,162,162,178,178,178,165,164,196,197,213,182,198,181,181,197,166,182,182,182,199,184,184,184,184,185],
+    [18,34,50,66,82,19,51,51,36,36,21,21,37,22,38,8,8,8,24,40,26,58,26,42,42,27,29,43,59,59,29,61,61,60,76],
+    [49,81,97,113,145,66,82,99,115,131,52,68,100,116,133,54,70,86,118,134,55,71,87,120,136,41,73,89,121,154,59,75,91,123,139],
+    [67,83,114,147,163,68,101,116,133,164,87,103,119,135,151,105,121,121,121,137,91,107,123,139,155,92,108,124,140,156,93,109,125,141,157],
+    [146,162,178,194,210,196,196,179,179,211,198,214,197,213,213,200,216,232,232,232,202,202,218,186,218,187,187,203,221,219,172,188,189,189,221],
+    [36,68,84,101,133,39,71,87,88,120,41,57,73,106,122,58,74,75,91,107,60,76,93,109,125,94,94,110,126,126,95,111,111,111,127],
+    [101,133,149,164,196,120,152,152,167,199,122,138,170,185,201,139,155,171,170,186,125,141,157,172,188,126,126,142,158,158,127,143,143,143,159]] },
+  '352': { name: '3-5-2', p: [
+    [64,80,80,80,80,49,65,65,81,81,50,50,50,66,66,21,37,36,68,69,37,53,53,38,54,39,54,54,54,70,57,56,56,56,56],
+    [112,112,112,112,112,112,112,112,112,112,113,114,113,114,113,99,99,115,131,131,100,116,116,116,132,101,117,117,117,133,119,119,119,119,119],
+    [81,113,129,145,177,99,115,131,146,162,101,116,132,164,180,102,118,150,166,182,104,120,151,167,183,90,121,153,169,201,107,123,155,171,187],
+    [144,144,144,144,160,145,145,161,161,177,162,162,178,178,178,165,164,196,197,213,182,198,181,181,197,166,182,182,182,199,184,184,184,184,185],
+    [18,34,50,66,82,19,51,51,36,36,21,21,37,22,38,8,8,8,24,40,26,58,26,42,42,27,29,43,59,59,29,61,61,60,76],
+    [49,81,97,113,145,66,82,99,115,131,52,68,100,116,133,54,70,86,118,134,55,71,87,120,136,41,73,89,121,154,59,75,91,123,139],
+    [67,83,114,147,163,68,101,116,133,164,87,103,119,135,151,105,121,121,121,137,91,107,123,139,155,92,108,124,140,156,93,109,125,141,157],
+    [146,162,178,194,210,196,196,179,179,211,198,214,197,213,213,200,216,232,232,232,202,202,218,186,218,187,187,203,221,219,172,188,189,189,221],
+    [36,68,84,101,133,39,71,87,88,120,41,57,73,106,122,58,74,75,91,107,60,76,93,109,125,94,94,110,126,126,95,111,111,111,127],
+    [101,133,149,164,196,120,152,152,167,199,122,138,170,185,201,139,155,171,170,186,125,141,157,172,188,126,126,142,158,158,127,143,143,143,159]] },
+  '433': { name: '4-3-3', p: [
+    [16,33,49,49,66,19,34,34,50,66,20,20,36,52,52,23,37,36,36,53,23,39,38,39,54,25,41,40,56,55,26,42,58,40,24],
+    [80,80,112,112,112,65,97,96,96,112,97,97,97,98,98,66,82,98,99,115,68,67,83,99,115,68,84,84,84,100,87,87,87,87,87],
+    [112,112,128,144,144,112,128,129,129,161,130,130,130,129,129,115,131,131,146,162,115,116,132,148,164,133,149,149,149,165,136,136,136,136,136],
+    [162,177,177,193,208,162,178,194,194,211,180,180,196,212,212,181,196,196,197,215,182,199,198,199,215,183,184,200,201,217,200,200,186,202,218],
+    [35,67,83,99,84,22,36,37,52,68,23,22,23,39,55,25,9,24,40,57,26,58,26,42,42,27,29,43,59,59,29,61,61,61,60],
+    [82,97,113,129,146,83,82,114,146,147,68,84,116,148,164,71,87,118,151,167,72,89,120,153,168,74,90,122,154,170,92,108,124,140,156],
+    [149,165,181,197,213,135,151,167,183,199,136,152,168,184,200,154,154,170,186,186,140,156,172,188,204,141,157,157,173,189,142,142,142,158,174],
+    [148,131,147,163,179,164,180,197,196,214,183,199,215,214,215,185,200,216,233,217,202,202,218,186,218,187,187,203,221,219,188,189,189,189,221],
+    [21,37,53,69,85,39,55,71,87,103,40,56,72,88,104,58,58,74,90,90,44,60,76,92,108,61,77,93,93,109,78,94,110,110,110],
+    [87,103,119,135,151,88,104,120,136,152,90,106,122,138,154,107,107,123,139,139,93,109,125,141,157,110,126,126,126,142,127,127,127,127,127]] },
+  '424': { name: '4-2-4', p: [
+    [16,33,49,49,65,18,34,34,50,66,19,19,35,52,52,21,37,36,36,53,22,38,38,39,54,24,40,40,56,55,25,41,41,40,40],
+    [80,80,96,112,112,65,97,96,96,112,97,97,97,98,98,66,82,98,99,115,51,67,83,116,132,68,84,84,85,101,87,87,87,104,104],
+    [112,112,128,144,144,112,128,128,129,161,130,130,130,129,129,115,131,131,146,162,100,116,132,163,179,133,149,149,148,164,136,136,136,151,151],
+    [161,177,177,193,208,162,178,194,194,210,180,180,195,211,211,181,196,196,197,213,182,199,198,198,214,183,184,200,200,216,200,200,201,201,217],
+    [22,37,52,68,84,23,22,38,53,69,26,25,24,41,56,11,10,26,42,58,12,27,27,44,76,13,29,44,76,76,14,45,62,78,94],
+    [49,81,112,129,129,50,66,98,130,147,37,69,101,117,133,55,70,86,118,135,55,71,87,120,136,57,73,89,121,137,59,75,91,107,124],
+    [97,97,113,145,177,83,98,130,162,178,101,117,133,165,197,103,118,150,166,183,104,120,151,167,183,105,121,153,169,185,124,139,155,171,187],
+    [148,164,180,197,214,165,181,198,214,215,184,201,216,217,218,186,202,218,234,235,172,204,219,219,236,172,172,204,221,237,158,174,190,205,238],
+    [68,84,116,148,164,54,70,118,166,182,73,89,121,153,169,74,106,122,138,170,75,92,123,156,171,93,109,124,141,157,77,93,125,157,173],
+    [87,103,119,135,151,88,104,120,136,152,90,106,122,138,154,107,107,123,139,139,93,109,124,141,157,142,126,125,126,110,127,143,127,111,127]] },
+  '343': { name: '3-4-3', p: [
+    [64,80,80,80,80,49,65,65,81,81,50,50,50,66,66,21,37,36,68,69,37,53,53,38,54,39,54,54,54,70,57,56,56,56,56],
+    [112,112,112,112,112,112,112,112,112,112,113,114,113,114,113,99,99,115,131,131,100,116,116,116,132,101,117,117,117,133,119,119,119,119,119],
+    [81,97,113,129,145,82,98,114,130,146,68,84,116,148,164,69,85,117,149,165,71,87,119,151,167,73,89,121,153,169,123,123,123,123,123],
+    [144,144,144,144,160,145,145,161,161,177,162,162,178,178,178,165,164,196,197,213,182,198,181,181,197,166,182,182,182,199,184,184,184,184,185],
+    [18,34,50,66,82,19,51,51,36,36,21,21,37,22,38,8,8,8,24,40,26,58,26,42,42,27,29,43,59,59,29,61,61,60,76],
+    [83,99,115,131,147,100,116,116,116,132,101,102,118,134,133,71,87,119,151,167,57,89,121,153,185,75,91,123,155,171,76,92,125,156,172],
+    [132,148,164,180,196,134,150,166,182,198,136,153,169,185,201,154,154,170,186,202,140,156,172,188,204,141,157,157,173,189,142,142,142,142,158],
+    [146,162,178,194,210,196,196,179,179,211,198,214,197,213,213,200,216,232,232,232,202,202,218,186,218,187,187,203,221,219,172,188,189,189,221],
+    [36,52,68,84,100,38,54,70,86,102,41,57,73,89,104,58,58,74,90,90,44,60,76,92,108,61,77,93,93,109,94,110,110,110,110],
+    [86,102,118,134,150,88,104,120,136,152,90,106,122,138,154,107,107,123,139,139,93,109,125,141,157,110,126,126,126,142,127,127,127,127,127]] },
+  'Sweep': { name: 'LIBERO', p: [
+    [16,33,49,49,66,19,34,34,50,66,20,20,36,52,52,22,37,36,36,53,21,37,37,37,53,22,38,38,54,54,39,39,39,39,39],
+    [80,80,112,112,112,65,97,96,96,112,97,97,97,98,98,66,82,98,99,115,85,100,100,116,149,104,103,119,135,136,74,90,106,138,170],
+    [112,112,128,144,144,112,128,129,129,161,130,130,130,129,129,115,131,131,146,162,99,115,131,131,131,116,116,116,116,116,118,118,118,118,118],
+    [162,177,177,193,208,162,178,194,194,211,180,180,196,212,212,181,196,196,197,214,181,197,197,197,213,182,182,198,198,214,199,199,199,199,199],
+    [51,67,68,68,84,22,36,37,52,68,24,22,23,39,55,25,9,24,40,57,25,58,26,42,42,27,29,43,59,59,29,61,61,61,60],
+    [81,113,96,113,145,82,82,113,146,146,67,83,115,147,163,69,85,117,149,165,71,87,119,151,167,73,105,121,137,169,107,123,123,123,139],
+    [84,100,115,132,148,84,100,116,132,148,85,102,118,134,149,88,104,119,136,152,73,106,121,138,169,91,75,123,171,155,141,125,125,125,109],
+    [148,164,164,163,179,164,180,197,196,214,183,199,215,214,216,185,200,216,233,217,202,202,218,186,217,187,187,203,221,219,188,189,189,189,221],
+    [36,68,84,101,133,39,71,87,88,120,41,57,73,106,122,58,74,75,91,107,60,76,93,109,125,94,94,110,126,126,95,111,111,111,127],
+    [101,133,149,164,196,120,152,152,167,199,122,138,170,185,201,139,155,171,170,186,125,141,157,172,188,126,126,142,158,158,127,143,143,143,159]] },
+  '523': { name: '5-2-3', p: [
+    [16,33,65,65,80,2,33,49,65,66,20,19,19,51,51,6,22,21,38,38,9,24,23,40,72,11,26,42,58,74,12,27,43,59,75],
+    [80,96,112,128,144,96,96,112,128,128,81,97,113,129,145,84,100,115,132,148,86,102,118,134,150,88,104,120,136,152,90,106,122,138,154],
+    [112,128,128,144,177,113,113,129,161,178,114,130,146,162,178,133,133,148,163,179,133,133,149,165,181,135,151,167,183,199,136,152,168,184,200],
+    [144,161,161,193,208,162,161,177,193,226,179,179,211,211,212,198,198,213,214,230,168,200,215,216,233,170,186,202,218,235,171,187,203,219,236],
+    [5,20,51,67,83,6,21,53,53,69,9,24,40,56,72,10,10,42,58,74,44,28,60,76,92,61,77,77,93,93,62,78,78,110,94],
+    [49,80,96,96,112,50,65,97,113,113,50,66,82,98,114,51,67,84,101,101,53,69,85,101,101,39,55,71,87,103,40,56,72,88,104],
+    [82,98,129,145,161,99,115,131,163,179,85,117,149,181,197,87,103,151,183,199,89,105,153,185,201,107,123,155,171,203,109,125,141,156,172],
+    [147,163,179,212,229,165,181,181,213,230,168,184,200,216,233,170,186,202,234,234,156,172,188,220,204,157,157,173,173,189,158,142,174,174,190],
+    [65,81,97,130,146,51,67,99,115,131,37,53,85,117,149,39,55,87,135,151,41,57,89,137,153,43,75,91,123,139,76,92,109,125,141],
+    [69,101,117,133,165,72,104,120,136,168,74,90,122,154,170,91,107,123,139,155,93,109,125,141,157,110,110,126,142,142,127,111,126,143,127]] },
+  'Attack': { name: 'ATTACCO', p: [
+    [64,80,80,80,80,49,65,65,81,81,50,50,50,66,66,21,37,36,68,69,37,53,53,38,54,39,54,54,54,70,57,56,56,56,56],
+    [112,112,112,112,112,112,112,112,112,112,113,114,113,114,113,99,99,115,131,131,100,116,116,116,132,101,117,117,117,133,119,119,119,119,119],
+    [49,81,97,113,145,66,82,99,115,131,36,68,100,116,133,54,70,86,118,134,55,71,87,120,136,42,74,89,121,153,60,76,91,123,139],
+    [144,144,144,144,160,145,145,161,161,177,162,162,178,178,178,165,164,196,197,213,182,198,181,181,197,166,182,182,182,199,184,184,184,184,185],
+    [4,20,36,68,84,7,23,38,38,54,10,25,24,25,41,11,10,26,26,43,60,44,28,44,60,29,29,61,77,93,29,62,77,78,94],
+    [81,113,129,145,177,99,115,131,146,162,101,116,132,164,196,102,118,150,166,182,104,120,151,167,183,89,121,153,170,202,107,123,156,172,188],
+    [67,83,115,147,163,69,101,117,133,165,88,104,119,136,152,90,106,121,138,154,91,107,123,139,155,92,109,125,141,156,109,109,126,141,141],
+    [148,164,196,212,228,182,198,198,215,231,201,217,216,217,234,203,218,218,234,235,188,204,220,204,188,157,173,189,221,221,158,174,173,190,221],
+    [38,69,85,102,134,40,72,87,105,121,42,58,89,107,123,60,76,91,91,107,77,93,109,109,126,94,94,111,127,126,95,111,111,111,127],
+    [102,134,150,165,198,121,137,152,168,200,123,139,154,186,202,139,155,156,172,188,126,141,142,157,173,126,127,143,158,158,127,143,143,143,159]] },
+  'Defend': { name: 'DIFESA', p: [
+    [48,81,96,81,96,49,65,65,65,81,50,66,66,66,81,51,67,67,67,82,53,69,69,69,69,53,53,53,53,53,55,55,55,55,55],
+    [96,112,112,96,112,80,96,96,96,112,81,97,97,97,112,82,98,98,98,114,84,100,100,100,100,100,100,100,100,100,102,102,102,102,102],
+    [112,128,113,112,128,112,128,128,128,144,112,129,129,129,145,114,130,130,130,146,132,132,132,132,148,132,132,132,132,132,134,134,134,134,134],
+    [128,145,128,145,176,145,161,161,161,177,145,162,162,162,178,146,163,163,163,179,165,165,165,165,181,181,181,181,181,181,183,183,183,183,183],
+    [33,49,49,49,49,18,34,34,34,50,19,35,35,35,50,20,36,36,36,51,22,38,38,38,38,23,23,23,23,23,25,25,25,25,25],
+    [81,96,97,97,97,65,81,98,114,130,36,68,84,100,116,37,69,85,101,101,55,71,87,103,119,56,72,88,105,121,74,74,90,107,124],
+    [129,129,129,128,145,98,114,130,145,161,116,132,148,164,196,133,133,149,165,197,119,135,151,167,183,121,137,152,168,184,124,139,154,170,170],
+    [177,177,177,177,193,178,194,194,194,210,178,195,195,195,211,179,196,196,196,212,198,198,198,198,214,215,215,215,215,215,217,217,217,217,217],
+    [98,114,114,114,130,52,84,116,148,180,54,102,118,134,182,72,88,120,152,168,57,89,121,153,185,27,75,123,171,219,29,77,124,173,221],
+    [103,119,119,119,135,88,104,120,136,152,90,106,122,138,154,107,107,123,139,139,92,108,124,140,156,126,110,125,142,126,127,111,126,143,127]] },
+};
+const F442 = TACTICS['442'].p;
 const SWX = [98,132,166,200,234,268,302,336,370,404,438,472,506,540,574];
 const SWY = [149,189,229,269,309,349,389,429,469,509,549,589,629,669,709,749];
 const QX = [183,285,387,489], QY = [220,312,403,495,586,678];
@@ -243,13 +389,34 @@ function ballLanding(g) {
 // v48: SWOS vede ogni squadra come se attaccasse verso il basso; per la squadra che attacca dall'altra parte
 // ruota il campo di 180 gradi. Qui facciamo lo stesso, e scambiamo destra/sinistra dei ruoli
 // cosi' il terzino sinistro resta sulla sua fascia
-const SW_SWAP = [3, 2, 1, 0, 7, 6, 5, 4, 9, 8];
-const swSlot = (g, p) => { const n = p.num - 2; return g.teams[p.team].attack > 0 ? n : SW_SWAP[n]; };
+// v51: per ogni tattica, chi e' lo "specchio" di ciascun giocatore (stessa altezza, fascia opposta)
+const SWAPS = {};
+for (const k in TACTICS) {
+  const P = TACTICS[k].p, D = (n, m) => { let d = 0; for (let q = 0; q < 35; q++) { const xq = q % 5, yq = (q / 5) | 0, a = P[n][q], b = P[m][(4 - xq) + 5 * yq];
+    d += Math.abs(SWX[b >> 4] - (672 - SWX[a >> 4])) + Math.abs(SWY[b & 15] - SWY[a & 15]); } return d; };
+  const pairs = []; for (let n = 0; n < 10; n++) for (let m = n; m < 10; m++) pairs.push([D(n, m) + D(m, n), n, m]);
+  pairs.sort((a, b) => a[0] - b[0]);
+  const sw = [];
+  for (const [, n, m] of pairs) if (sw[n] == null && sw[m] == null) { sw[n] = m; sw[m] = n; }
+  TACTICS[k].swap = sw;
+}
+const tacOf = (g, team) => TACTICS[g.teams[team].tactic] || TACTICS['442'];
+const swSlot = (g, p) => { const n = p.slot; return g.teams[p.team].attack > 0 ? n : tacOf(g, p.team).swap[n]; };
+// v51: cambia tattica: ruolo e posto di partenza di ognuno vengono dalla tabella (pallone a centrocampo)
+export function setTactic(g, team, key) {
+  if (!TACTICS[key]) return;
+  g.teams[team].tactic = key;
+  for (const p of g.players) if (p.team === team && p.slot >= 0) {
+    const c = TACTICS[key].p[p.slot][17], X = SWX[c >> 4], Y = SWY[c & 15];
+    p.hx = (X - 336) / 254; p.hd = (Y - 129) / 640;
+    if (p.role !== 'GK') p.role = Y < 300 ? 'DF' : Y < 470 ? 'MF' : 'FW';
+  }
+}
 const toSw = (g, team, x, z) => { const r = g.teams[team].attack; return { X: 336 + r * x / SW_U, Y: 129 + (r * z + HL) / L * 640 }; };
 const fromSw = (g, team, X, Y) => { const r = g.teams[team].attack; return { x: clamp(r * (X - 336) * SW_U, -HW + 1, HW - 1), z: r * (-HL + (Y - 129) / 640 * L) }; };
 function tacticalPos(g, p) {
   const a = g.teams[p.team].attack;
-  if (p.num < 2) return { x: 0, z: -a * (HL - 2) };
+  if (!(p.slot >= 0)) return { x: 0, z: -a * (HL - 2) };
   const pb = g.tacBall || ballLanding(g);
   const q = toSw(g, p.team, pb.x, pb.z);
   const qx = clamp(q.X, 0, 700), qy = clamp(q.Y, 0, 900);
@@ -257,7 +424,7 @@ function tacticalPos(g, p) {
   let yq = 0; while (yq < 6 && qy >= QY[yq]) yq++;
   const xRef = xq === 0 ? 81 : QX[xq - 1], yRef = yq === 0 ? 129 : QY[yq - 1];
   const xo = Math.trunc((qx - xRef - 51) * 5 / 15), yo = Math.trunc((qy - yRef - 45) * 5 / 15);
-  const cell = F442[swSlot(g, p)][xq + 5 * yq];
+  const cell = tacOf(g, p.team).p[swSlot(g, p)][xq + 5 * yq];
   const X = clamp(xo + SWX[cell >> 4] - 4, 81, 590), Y = clamp(yo + SWY[cell & 15], 129, 769);
   let { x, z } = fromSw(g, p.team, X, Y);
   if (g.cfg.offside) {
@@ -345,6 +512,7 @@ function setKickoff(g, team) {
 }
 
 function setRestart(g, type, team, x, z, forcedTaker) {
+  if (g.bench && g.subsLeft) { cpuSubs(g); applySubs(g); } // v51: i cambi si fanno a palla ferma
   const b = g.ball;
   b.x = x; b.z = z; b.y = 0; b.vx = b.vy = b.vz = 0; b.spin = 0;
   if (g.kick) { g.kick.touched = true; g.kick.spinT = -1; g.kick.dest = null; g.kick.sp = null; } // v46: niente effetto 'fantasma' dopo un fischio
@@ -456,6 +624,7 @@ function setFreeKick(g, team, x, z) {
 }
 
 function setPenalty(g, team) {
+  g.pkSide = null;
   const a = g.teams[team].attack, og = oppGoalZ(g, team);
   const spotZ = og - a * 11;
   const shooters = active(g).filter(p => p.team === team && p.role !== 'GK').sort((p1, p2) => p2.sk.sho - p1.sk.sho);
@@ -552,17 +721,17 @@ function doPending(g) {
 }
 
 // ---------- calci ----------
-function findPassTarget(g, p, dir, maxAngleDeg = 40) {
-  let best = null, bestScore = 1e9;
-  const cosMax = Math.cos(maxAngleDeg * Math.PI / 180);
+// v51: come in SWOS: il compagno piu' vicino alla PALLA tra quelli che stanno entro 22,5 gradi dalla direzione
+// della leva (angolo misurato come lo vede la palla); se in quella direzione non c'e' nessuno, passaggio libero
+function findPassTarget(g, p, dir, maxAngleDeg = 22.5) {
+  let best = null, bd = 1e9;
+  const cosMax = Math.cos(maxAngleDeg * Math.PI / 180), b = g.ball;
   for (const m of active(g)) {
-    if (m.team !== p.team || m.id === p.id) continue;
-    const dx = m.x - p.x, dz = (m.z - p.z) / g.cfg.vScale, d = len(dx, dz); // v45: angolo misurato come lo vede la palla
-    if (d < 3 || d > 60) continue;
-    const c = (dx * dir.x + dz * dir.z) / d;
-    if (c < cosMax) continue;
-    const score = d * (1 + (1 - c) * 6);
-    if (score < bestScore) { bestScore = score; best = m; }
+    if (m.team !== p.team || m.id === p.id || m.state !== 'run') continue;
+    const dx = m.x - b.x, dz = (m.z - b.z) / g.cfg.vScale, d = len(dx, dz);
+    if (d < 1) continue;
+    if ((dx * dir.x + dz * dir.z) / d < cosMax) continue;
+    if (d < bd) { bd = d; best = m; }
   }
   return best;
 }
@@ -728,6 +897,78 @@ function computeAerial(g) {
 }
 
 // ---------- ciclo principale ----------
+// ---------- v51: panchina e sostituzioni come in SWOS (5 in panchina, 3 cambi) ----------
+function makeBench(g) {
+  g.bench = [0, 1].map(t => BENCH_NAMES[t].map((name, i) => {
+    const [mean, spread] = LEVELS[g.teams[t].level] || LEVELS.MEDI, sk = {};
+    for (const k of SKILLS) sk[k] = clamp(Math.round(mean + (rnd() * 2 - 1) * spread), 0, 7);
+    return { name, num: 12 + i, role: BENCH_ROLES[i], sk, used: false };
+  }));
+  g.subsLeft = [3, 3]; g.subQueue = [];
+}
+// richiesta di cambio: si fa subito a palla ferma, altrimenti alla prossima interruzione
+export function requestSub(g, team, outId, benchIdx) {
+  const p = g.players[outId], b = g.bench[team][benchIdx];
+  if (!p || p.team !== team || p.off || !b || b.used || g.subsLeft[team] <= 0) return false;
+  if ((p.role === 'GK') !== (b.role === 'GK')) return false;           // il portiere si cambia solo col portiere
+  if (g.subQueue.some(q => q.outId === outId || (q.team === team && q.benchIdx === benchIdx))) return false;
+  if (g.subQueue.filter(q => q.team === team).length >= g.subsLeft[team]) return false;
+  g.subQueue.push({ team, outId, benchIdx });
+  if (g.mode !== 'play') applySubs(g);
+  return true;
+}
+function applySubs(g) {
+  if (!g.subQueue || !g.subQueue.length) return;
+  for (const q of g.subQueue) {
+    const p = g.players[q.outId], b = g.bench[q.team][q.benchIdx];
+    if (p.off || b.used || g.subsLeft[q.team] <= 0) continue;
+    const old = { name: p.name, num: p.num, sk: p.sk };
+    p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = (p.look || 0) + 17 + q.benchIdx;
+    p.injured = false; p.hurt = 0; p.yellow = 0; if (p.state === 'down') p.state = 'run';
+    b.used = true; b.name = old.name; b.num = old.num; b.sk = old.sk; b.out = true;
+    g.subsLeft[q.team]--;
+    // entra dalla linea laterale a centrocampo
+    p.x = -(HW + 0.5); p.z = (rnd() - 0.5) * 4;
+    g.events.push({ type: 'sub', team: q.team, id: p.id, inName: p.name, outName: old.name });
+  }
+  g.subQueue = [];
+}
+// il computer cambia gli infortunati, e una volta nel secondo tempo
+function cpuSubs(g) {
+  if (g.subsLeft[1] <= 0) return;
+  const want = [];
+  for (const p of active(g)) if (p.team === 1 && (p.injured || p.hurt > 0)) want.push(p);
+  if (!want.length && g.half >= 2 && g.clock > g.cfg.halfSeconds * 0.4 && !g.cpuSubDone) {
+    g.cpuSubDone = true;
+    const c = active(g).filter(p => p.team === 1 && p.role !== 'GK').sort((a, b) => (a.sk.spd + a.sk.sho) - (b.sk.spd + b.sk.sho))[0];
+    if (c) want.push(c);
+  }
+  for (const p of want) {
+    const bi = g.bench[1].findIndex(b => !b.used && (b.role === 'GK') === (p.role === 'GK') && (b.role === p.role || p.role === 'GK' || true));
+    if (bi >= 0) requestSub(g, 1, p.id, bi);
+  }
+}
+
+// v51: uscita e rientro delle squadre (fine tempo, fine partita): camminano verso il tunnel a bordo campo
+const TUNNEL = { x: -(PITCH.W / 2 + 4), z: 0 };
+export const WALK_OFF = 5, WALK_ON = 5;
+function walkTeams(g, dt, dest) {
+  let still = false;
+  for (const p of g.players) {
+    if (p.off) continue;
+    const t = dest(p); if (!t) continue;
+    const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
+    p.state = 'run'; p.hurt = 0;
+    if (d < 0.3) { p.vx = p.vz = 0; continue; }
+    still = true;
+    const sp = Math.min(5.5, d / dt);
+    p.vx = dx / d * sp; p.vz = dz / d * sp; p.x += p.vx * dt; p.z += p.vz * dt; p.fx = dx / d; p.fz = dz / d;
+    p.anim = (p.anim || 0) + sp * dt * 1.6;
+  }
+  if (g.ref) g.ref = null;
+  return still;
+}
+
 export function step(g, input, dtReal) {
   const dt = dtReal * g.cfg.gameSpeed;
   g.events = [];
@@ -737,15 +978,29 @@ export function step(g, input, dtReal) {
   g.time = (g.time || 0) + dt;
   const inp = { dx: input.dx || 0, dz: input.dz || 0, fire: !!input.fire };
   g.inp = inp;
+  // v51: rigore contro di te: la leva destra/sinistra sceglie il lato del tuffo del portiere
+  if (g.cfg.pkGuide && inp.dx && ((g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && g.restart.team === 1) ||
+      (g.mode === 'play' && g.kick && g.kick.penalty && g.kick.team === 1 && !g.kick.touched))) g.pkSide = Math.sign(inp.dx);
 
-  if (g.mode === 'fulltime') { g.prevFire = inp.fire; return; }
+  if (g.mode === 'fulltime') { if (g.modeT < WALK_OFF + 2) walkTeams(g, dt, p => TUNNEL); g.prevFire = inp.fire; return; }
   if (g.mode === 'halftime') {
-    if (g.modeT > 3) {
+    // v51: come in SWOS: al fischio le squadre escono verso il tunnel, poi rientrano a campi invertiti
+    if (g.modeT < WALK_OFF) walkTeams(g, dt, p => TUNNEL);
+    else if (!g.reentry) {
       g.half++; g.clock = 0;
       for (const t of g.teams) t.attack = -t.attack;
-      setTeamLevel(g, 1, g.cfg.testLevels[g.half - 1] || 'MEDI');
-      g.events.push({ type: 'level', level: g.teams[1].level });
       setKickoff(g, (g.half - 1) % 2);
+      if (!g.restart.placed) placeRestart(g);
+      g.restart.fade = false; g.restart.placed = true;
+      g.reentry = {};
+      for (const p of g.players) { g.reentry[p.id] = { x: p.x, z: p.z }; if (!p.off) { p.x = TUNNEL.x + (rnd() - 0.5) * 2; p.z = TUNNEL.z + (rnd() - 0.5) * 3; } }
+      g.mode = 'halftime'; g.modeT = WALK_OFF; g.ball.x = 0; g.ball.z = 0;
+      g.events.push({ type: 'secondhalf' });
+    } else if (g.modeT < WALK_OFF + WALK_ON && walkTeams(g, dt, p => g.reentry[p.id])) { /* rientrano */ }
+    else {
+      for (const p of g.players) if (g.reentry[p.id] && !p.off) { p.x = g.reentry[p.id].x; p.z = g.reentry[p.id].z; p.vx = p.vz = 0; }
+      g.reentry = null; g.mode = 'restart'; g.modeT = 0;
+      if (g.restart) g.restart.readyT = 0;
     }
     g.prevFire = inp.fire; return;
   }
@@ -981,7 +1236,7 @@ function placeRestart(g) {
   const r = g.restart, b = g.ball;
   for (const p of active(g)) {
     if (p.id === r.taker) { p.x = r.tx; p.z = r.tz; p.fx = r.fx; p.fz = r.fz; }
-    else if (p.hurt > 0 && p.state === 'down') { /* v36: l'infortunato resta dove e' caduto */ }
+    else if (p.hurt > 0 && p.state === 'down' && r.type !== 'penalty') { /* v36: l'infortunato resta dove e' caduto (v51: sul rigore esce dall'area) */ }
     else if (p.rt) { p.x = p.rt.x; p.z = p.rt.z; const f = p.wallF || norm(b.x - p.x, b.z - p.z); p.fx = f.x; p.fz = f.z; }
     p.vx = p.vz = p.dvx = p.dvz = 0; if (p.state !== 'down') p.state = 'run';
   }
@@ -1282,6 +1537,7 @@ function aiRestartKick(g, p) {
   }
   p.fx = dir.x; p.fz = dir.z;
   doKick(g, p, kind, power, dir, false, kind === 'pass' || kind === 'throw' ? t : null);
+  if (type === 'penalty') g.kick.penalty = true;
   if (spin) {
     const want = -Math.sign(g.ball.x + dir.x * 20 || 1); // verso x = 0
     g.ball.spin = 7 * want * Math.sign(g.kick.perp.x || 1);
@@ -1295,9 +1551,13 @@ const gkSkill = k => clamp((sk(k, 'tac') + sk(k, 'ctl')) / 2, 0, 1);
 function dropBall(g, k) {
   if (!g.cfg.gkHoldLimit || !g.gkHold || g.gkHold.id !== k.id || g.gkHold.t < 6) return false;
   const b = g.ball;
-  g.gkHold = null; b.y = 0; b.vx = k.fx * 2; b.vz = k.fz * 2; b.vy = 0;
-  k.cool = 0.2; g.lastTouch = { team: k.team, id: k.id };
+  // v51: la palla resta tra i piedi del portiere, che diventa un giocatore come gli altri (come col retropassaggio)
+  g.gkHold = null; b.y = 0; b.vy = 0; b.vx = b.vz = 0;
+  b.x = k.x + k.fx * 0.4; b.z = k.z + k.fz * 0.4;
+  k.cool = 0; g.lastTouch = { team: k.team, id: k.id };
   g.lastKickBy = { team: k.team, id: k.id, kind: 'drop' };
+  k.turnT = 0; k.turnAcc = 0; k.lastD8 = dir8(k.fx, k.fz);
+  g.dribbler = k.id; k.gkFeet = true;
   g.events.push({ type: 'gkDrop' });
   return true;
 }
@@ -1455,8 +1715,15 @@ function gkShouldDive(g, k, def, T, tickDive) {
 }
 // GoalkeeperJumping: tuffo laterale veloce (2048) che frena in fretta; da vicino un balzo corto (1024)
 function gkDive(g, k, def, dist) {
-  const s = Math.sign(def.x - k.x) || 1;
-  const sp = (dist <= 1.5 ? 1024 : 2048) * SW_V;
+  let s = Math.sign(def.x - k.x) || 1;
+  let sp = (dist <= 1.5 ? 1024 : 2048) * SW_V;
+  if (g.kick && g.kick.penalty && !g.kick.touched && g.kick.team !== k.team) {
+    if (k.team === 0 && g.cfg.pkGuide && g.pkSide) { s = g.pkSide; sp = 2048 * SW_V; }   // v51: sul rigore scegli tu il lato
+    else { // SWOS: sul rigore il portiere sbaglia lato una volta su quattro (e si tuffa piu' piano)
+      const t = gkTick(g);
+      if (s > 0 ? (t & 6) === 0 : (t & 0xC) === 0) { s = -s; sp = 1280 * SW_V; }
+    }
+  }
   k.state = 'dive'; k.diveTried = false; k.diveHit = false; k.st = 0.3; k.vx = s * sp; k.vz = 0; k.fx = s; k.fz = 0;
   k.diveHigh = g.ball.y > 5 * SW_Z;
   g.events.push({ type: 'dive' });
@@ -1471,7 +1738,8 @@ function gkDiveContact(g, k) {
   if (g.lastShot && g.lastShot.team !== k.team) g.stats[g.lastShot.team].onTarget++;
   g.lastShot = null; passDone(g, k.team); g.kick.touched = true; g.kick.human = false;
   g.lastTouch = { team: k.team, id: k.id }; g.offCand = null;
-  if (n < T.f2A && Math.abs(k.x - b.x) <= 6 * SW_U + 0.5) { gkClaim(g, k); g.events.push({ type: 'save', catch: true }); return; }
+  if (n < T.f2A && Math.abs(k.x - b.x) <= 6 * SW_U) { gkClaim(g, k); // v51: in mano solo se arriva sulle mani (6 unita' di SWOS), altrimenti respinta
+    g.events.push({ type: 'save', catch: true }); return; }
   const controlled = (n - T.f2A) < T.f2C;
   if (controlled) {
     // respinta controllata: la palla rallenta e va di lato, resta davanti alla porta
@@ -1627,6 +1895,8 @@ function ballTouches(g) {
   for (const p of active(g)) {
     if (p.cool > 0 || p.state === 'down' || p.state === 'dive' || p.state === 'dhead' || p.state === 'jhead' || p.state === 'bike') continue;
     if (through && p.team === kk.team && p.role !== 'GK') continue; // tasto tenuto: passa tra i compagni
+    // v51: chi ha la palla al piede non viene "spinto" dai compagni che gli passano addosso (in SWOS la palla la tocca solo chi la controlla)
+    if (g.dribbler != null && g.dribbler !== p.id && g.players[g.dribbler].team === p.team) continue;
     const d = dist2(p, b);
     if (p.state === 'slide' && p.st < g.cfg.slideTime - g.cfg.slideMove) continue; // a terra: non tocca piu' il pallone
     const r = p.state === 'slide' ? 0.8 + 0.4 * sk(p, 'tac') : 0.75;
@@ -1681,6 +1951,7 @@ function ballTouches(g) {
     b.x = p.x + p.fx * near; b.z = p.z + p.fz * near;
     p.cool = c.touchCooldown;
     p.dribDir = { x: p.fx, z: p.fz };
+    if (g.dribbler !== p.id) { p.turnT = 0; p.turnAcc = 0; p.lastD8 = dir8(p.fx, p.fz); }
     g.dribbler = p.id; // v40: palla al piede: gira insieme al giocatore (dribbling a 360 gradi)
   } else {
     b.vx *= 0.25; b.vz *= 0.25; b.vy = 0; b.spin = 0;
@@ -1689,6 +1960,30 @@ function ballTouches(g) {
   }
   g.kick.human = false; g.kick.t = 99;
   g.lastTouch = { team: p.team, id: p.id };
+}
+
+// v51: dribbling di SWOS: ogni volta che giri con la palla al piede (25 controlli al secondo, uno per ogni
+// ottavo di giro) si somma un "giro"; se lasci la leva si azzera; oltre la soglia del controllo di palla
+// (4 per il piu' scarso, 21 per il piu' bravo) la palla ti scappa e per un attimo non la riprendi
+const SW_TURN = [4, 5, 6, 8, 11, 14, 17, 21];
+function swTurnLoss(g, p, dt) {
+  const sp = Math.hypot(p.vx, p.vz);
+  if (sp < 1) { p.turnT = 0; p.lastD8 = dir8(p.fx, p.fz); return false; }
+  p.turnAcc = (p.turnAcc || 0) + dt;
+  while (p.turnAcc >= 0.04) {
+    p.turnAcc -= 0.04;
+    const d = dir8(p.fx, p.fz);
+    if (p.lastD8 != null && d >= 0 && d !== p.lastD8) {
+      const st = Math.min((d - p.lastD8 + 8) % 8, (p.lastD8 - d + 8) % 8);
+      p.turnT = (p.turnT || 0) + st;
+    }
+    if (d >= 0) p.lastD8 = d;
+  }
+  const lim = SW_TURN[SW_SKILL(clamp(sk(p, 'ctl') * g.cfg.ballControl, 0, 1))];
+  if ((p.turnT || 0) < lim) return false;
+  p.turnT = 0; p.cool = Math.max(p.cool || 0, 0.32);   // 8 aggiornamenti di SWOS senza poterla toccare
+  g.events.push({ type: 'turnLoss', id: p.id });
+  return true;
 }
 
 function moveBall(g, inp, dt) {
@@ -1748,7 +2043,7 @@ function moveBall(g, inp, dt) {
   b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt * c.vScale;
   if (b.y <= 0) {
     b.y = 0;
-    if (b.vy < -0.625 * SW_DZ) { b.vy = -b.vy * c.bounce; b.vx *= 0.75; b.vz *= 0.75; }
+    if (b.vy < -0.625 * SW_DZ) { b.vy = -b.vy * c.bounce; b.vx *= c.bounceH; b.vz *= c.bounceH; }
     else b.vy = 0;
   }
   if (b.y < 0.05 && Math.hypot(b.vx, b.vz) < 0.15) { b.vx = b.vz = 0; }
@@ -1757,6 +2052,7 @@ function moveBall(g, inp, dt) {
   if (g.dribbler != null && g.mode === 'play') {
     const dp = g.players[g.dribbler];
     if (!dp || dp.off || g.lastTouch.id !== dp.id || dp.state !== 'run' || b.y > 0.3 || dist2(dp, b) > 1.4) g.dribbler = null;
+    else if (swTurnLoss(g, dp, dt)) g.dribbler = null;   // v51: girato troppo con la palla: la perde (SWOS)
     else {
       const sp = Math.hypot(dp.vx, dp.vz);
       const rx = b.x - dp.x, rz = b.z - dp.z, rl = Math.hypot(rx, rz) || 1;
@@ -1808,7 +2104,7 @@ function moveOutBall(g, dt) {
   const o = g.outBall, c = g.cfg; if (!o) return;
   if (o.y > 0 || o.vy > 0) o.vy -= c.gravity * dt;
   o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt * c.vScale;
-  if (o.y <= 0) { o.y = 0; if (o.vy < -0.625 * SW_DZ) { o.vy = -o.vy * c.bounce; o.vx *= 0.75; o.vz *= 0.75; } else o.vy = 0; }
+  if (o.y <= 0) { o.y = 0; if (o.vy < -0.625 * SW_DZ) { o.vy = -o.vy * c.bounce; o.vx *= c.bounceH; o.vz *= c.bounceH; } else o.vy = 0; }
   { const cur = Math.hypot(o.vx, o.vz), nsp = Math.max(0, cur - (o.y > 0.02 ? c.ballAirFric : c.ballRollFric * 1.5) * dt); if (cur > 0) { o.vx *= nsp / cur; o.vz *= nsp / cur; } }
   if (Math.abs(o.x) > HW + 4 || Math.abs(o.z) > HL + 4) { o.vx = o.vz = 0; o.x = clamp(o.x, -HW - 4, HW + 4); o.z = clamp(o.z, -HL - 4, HL + 4); } // cartelloni
 }

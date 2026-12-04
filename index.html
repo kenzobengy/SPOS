@@ -22,6 +22,13 @@
   #label { position: fixed; z-index: 4; transform: translate(-50%, -100%); font-size: calc(15px * var(--ui, 1)); font-weight: bold; color: #ffffff; text-shadow: calc(1.5px * var(--ui, 1)) calc(1.5px * var(--ui, 1)) 0 #000; pointer-events: none; white-space: nowrap; }
   #msg { position: fixed; top: 30px; left: calc(var(--gx) + var(--gw) / 2); z-index: 6; transform: translate(-50%, -50%); font-size: calc(22px * var(--ui, 1)); font-weight: bold; letter-spacing: 3px; text-shadow: 3px 3px 0 #000; opacity: 0; transition: opacity .2s, top .25s; pointer-events: none; text-align: center; }
   #msg.show { opacity: 1; }
+  .optbtns.wrapbtns { flex-wrap: wrap; }
+  .bncols { display: flex; gap: 14px; margin: 8px 0; }
+  .bncols > div { flex: 1; }
+  .bnp { display: flex; width: 100%; justify-content: space-between; gap: 8px; margin: 2px 0; padding: 4px 8px; font-size: calc(13px * var(--ui, 1)); }
+  .bnp.pick { background: #ffe94a; color: #000; }
+  .bnp.used { opacity: .35; }
+  #msg .mcard { display: inline-block; width: .62em; height: .86em; margin-right: .45em; vertical-align: -0.08em; border: 2px solid #000; box-shadow: 2px 2px 0 #000; transform: rotate(-8deg); }
   #ver { position: fixed; z-index: 5; right: calc(var(--gr) + 10px); bottom: 6px; font-size: 11px; opacity: .6; }
   #pausebtn { position: fixed; z-index: 5; top: 10px; right: calc(var(--gr) + 12px); width: 40px; height: 40px; border-radius: 6px; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 18px; }
   .overlay { z-index: 20; position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
@@ -227,7 +234,8 @@
     <div class="help">
       Frecce: muovi · Tocco breve = passaggio · tenuto premuto = tiro<br>
       Subito dopo il calcio, le frecce danno l'effetto (aftertouch)<br>
-      Senza palla: scivolata · palla alta: colpo di testa · P o Esc = pausa
+      Senza palla: scivolata · palla alta: colpo di testa · P o Esc = pausa<br>
+      C = inquadratura (SWOS / TV vicina / TV lontana) · B = panchina (cambi e tattica)
     </div>
     <p id="menukey" class="startkey"></p>
   </div>
@@ -237,11 +245,23 @@
   <div class="panel">
     <h2 class="opthead"><button id="optback" class="nav hidden" aria-label="Indietro">&#8249;</button><span id="opttitle">OPZIONI</span></h2>
     <div id="optlist">
+      <button class="nav optsub" data-open="partita">PARTITA<span>difficoltà, campo, tattica, rigori</span></button>
       <button class="nav optsub" data-open="comandi">COMANDI<span>tastiera, gamepad, touch</span></button>
       <button class="nav optsub" data-open="schermo">SCHERMO<span>formato, cornice, radar, TV vecchie, pixel</span></button>
       <button class="nav optsub" data-open="regole">GIOCO<span>rovesciata</span></button>
       <button class="nav optsub" data-open="realismo">REALISMO<span>fuorigioco, retropassaggio, portiere, infortuni, recupero</span></button>
       <button class="nav optsub" data-open="collaudo">COLLAUDO<span>omini stile SWOS, registro di debug, prove</span></button>
+    </div>
+    <div class="sub hidden" data-sub="partita">
+      <div class="sect">Partita (vale dalla prossima partita)</div>
+    <div class="optrow nav choice"><div class="t">Difficoltà del computer</div>
+      <div class="optbtns"><button data-opt="difficulty" data-val="FACILE">Facile</button><button data-opt="difficulty" data-val="NORMALE">Normale</button><button data-opt="difficulty" data-val="DIFFICILE">Difficile</button><button data-opt="difficulty" data-val="CAMPIONE">Campione</button></div></div>
+    <div class="optrow nav choice"><div class="t">Campo (i 7 di SWOS: cambiano scorrimento e rimbalzi della palla)</div>
+      <div class="optbtns wrapbtns"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button></div></div>
+    <div class="optrow nav choice"><div class="t">Tattica della tua squadra (si cambia anche in partita, dalla panchina)</div>
+      <div class="optbtns wrapbtns"><button data-opt="tactic" data-val="442">4-4-2</button><button data-opt="tactic" data-val="541">5-4-1</button><button data-opt="tactic" data-val="451">4-5-1</button><button data-opt="tactic" data-val="532">5-3-2</button><button data-opt="tactic" data-val="352">3-5-2</button><button data-opt="tactic" data-val="433">4-3-3</button><button data-opt="tactic" data-val="424">4-2-4</button><button data-opt="tactic" data-val="343">3-4-3</button><button data-opt="tactic" data-val="Sweep">Libero</button><button data-opt="tactic" data-val="523">5-2-3</button><button data-opt="tactic" data-val="Attack">Attacco</button><button data-opt="tactic" data-val="Defend">Difesa</button></div></div>
+    <div class="optrow nav choice"><div class="t">Rigori contro: scegli tu il lato del tuffo (leva a destra o a sinistra quando tira). In SWOS decideva il portiere da solo</div>
+      <div class="optbtns"><button data-opt="pkGuide" data-val="true">Sì</button><button data-opt="pkGuide" data-val="false">No, come SWOS</button></div></div>
     </div>
     <div class="sub hidden" data-sub="comandi">
       <div class="sect">Comandi</div>
@@ -250,6 +270,8 @@
     </div>
     <div class="sub hidden" data-sub="schermo">
       <div class="sect">Schermo</div>
+    <div class="optrow nav choice"><div class="t">Inquadratura (C in partita per cambiarla)</div>
+      <div class="optbtns"><button data-opt="camera" data-val="swos">SWOS dall'alto</button><button data-opt="camera" data-val="tvnear">TV vicina</button><button data-opt="camera" data-val="tvfar">TV lontana</button></div></div>
     <div class="optrow nav choice"><div class="t">Formato</div>
       <div class="optbtns"><button data-opt="format" data-val="16:9">16:9 con radar</button><button data-opt="format" data-val="4:3">4:3 originale</button></div></div>
     <div class="optrow nav choice" id="framerow"><div class="t">Cornice del 4:3</div>
@@ -300,7 +322,7 @@
 <div id="pause" class="overlay">
   <div class="panel">
     <h2>PAUSA · REGOLAZIONI</h2>
-    <div class="btns wrap"><button id="resume" class="nav">Riprendi</button><button id="statspause" class="nav">Statistiche</button><button id="replaypause" class="nav">Replay</button><button id="optpause" class="nav">Opzioni</button><button id="restart" class="nav">Nuova partita</button><button id="recdl" class="nav" style="display:none">Scarica registro</button></div>
+    <div class="btns wrap"><button id="resume" class="nav">Riprendi</button><button id="statspause" class="nav">Statistiche</button><button id="benchpause" class="nav">Panchina</button><button id="replaypause" class="nav">Replay</button><button id="optpause" class="nav">Opzioni</button><button id="restart" class="nav">Nuova partita</button><button id="recdl" class="nav" style="display:none">Scarica registro</button></div>
     <div class="row nav slider"><label>Velocità gioco</label><input id="s_speed" type="range" min="0.6" max="1.5" step="0.05"><span id="s_speedv"></span></div>
     <div class="row nav slider"><label>Velocità giocatori</label><input id="s_pspeed" type="range" min="5" max="10" step="0.1"><span id="s_pspeedv"></span></div>
     <div class="row nav slider"><label>Effetto (aftertouch)</label><input id="s_curve" type="range" min="0" max="45" step="1"><span id="s_curvev"></span></div>
@@ -315,6 +337,15 @@
   </div>
 </div>
 
+<div id="bench" class="overlay">
+  <div class="panel">
+    <h2>PANCHINA <small id="bnsubs"></small></h2>
+    <div class="optrow nav choice" id="bntac"><div class="t">Tattica</div><div class="optbtns wrapbtns" id="bntacbtns"></div></div>
+    <div class="bncols"><div><div class="sect">In campo · esce</div><div id="bnon"></div></div><div><div class="sect">In panchina · entra</div><div id="bnoff"></div></div></div>
+    <div class="help" id="bnhelp">Scegli chi esce e chi entra: il cambio si fa alla prossima palla ferma (massimo 3, il portiere solo col portiere).</div>
+    <div class="btns"><button id="bngo" class="nav">Fai il cambio</button><button id="bnclose" class="nav">Torna</button></div>
+  </div>
+</div>
 <div id="stats" class="overlay">
   <div class="panel stats">
     <h2 id="sttitle">STATISTICHE</h2>

@@ -31,6 +31,11 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   debugRec: false,             // v22: registro di debug (tasti e azioni)               // v21: durata del colpetto col dito (il tocco sullo schermo e' piu' lungo)
   ballControl: 1.0,            // cursore Controllo palla
   playerScale: 1.0,            // cursore Grandezza giocatori
+  difficulty: 'NORMALE',       // v51: livello del computer
+  pitch: 'NORMALE',            // v51: campo di SWOS (o CASUALE)
+  tactic: '442',               // v51: tattica della tua squadra
+  pkGuide: true,               // v51: rigori contro: scegli tu il lato del tuffo
+  camera: 'swos',              // v51: inquadratura: swos, tvnear, tvfar
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
 // dalla v19: velocita' di partenza 0,90
@@ -50,7 +55,8 @@ function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringif
 
 let game = null;
 function newGame() {
-  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries });
+  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries,
+    difficulty: settings.difficulty, pitch: settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide });
   applyTap();
   if (typeof recStart === 'function') recStart();
 }
@@ -60,13 +66,50 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 document.getElementById('app').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x37373c);
+// v51: cielo sfumato e panorama lontano dietro gli spalti (prima uno sfondo grigio)
+scene.background = (() => {
+  const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256;
+  const c = cv.getContext('2d'), gr = c.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#3d6fb4'); gr.addColorStop(0.55, '#8fb7de'); gr.addColorStop(1, '#d9e6ef');
+  c.fillStyle = gr; c.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+{
+  const cw = 2048, chh = 256, cv = document.createElement('canvas'); cv.width = cw; cv.height = chh;
+  const c = cv.getContext('2d');
+  let seed = 11; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // colline lontane, poi una fila di case e palazzi della citta'
+  c.fillStyle = '#6f8fa6';
+  c.beginPath(); c.moveTo(0, chh);
+  for (let x = 0; x <= cw; x += 16) c.lineTo(x, 120 + Math.sin(x / 140) * 26 + Math.sin(x / 47) * 9);
+  c.lineTo(cw, chh); c.fill();
+  c.fillStyle = '#5d7a52';
+  c.beginPath(); c.moveTo(0, chh);
+  for (let x = 0; x <= cw; x += 12) c.lineTo(x, 165 + Math.sin(x / 90 + 1) * 14 + Math.sin(x / 31) * 5);
+  c.lineTo(cw, chh); c.fill();
+  for (let x = 0; x < cw;) {
+    const bw = 14 + r() * 34, bh = 18 + r() * (r() < 0.12 ? 90 : 40);
+    const shade = 70 + Math.floor(r() * 60);
+    c.fillStyle = `rgb(${shade},${shade + 6},${shade + 16})`; c.fillRect(x, chh - 40 - bh, bw, bh + 40);
+    c.fillStyle = 'rgba(255,240,180,.55)';
+    for (let wy = chh - 34 - bh; wy < chh - 44; wy += 8) for (let wx = x + 3; wx < x + bw - 4; wx += 7) if (r() < 0.35) c.fillRect(wx, wy, 3, 4);
+    x += bw + r() * 10;
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.x = 2;
+  const pano = new THREE.Mesh(new THREE.CylinderGeometry(300, 300, 70, 64, 1, true),
+    new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, transparent: true, fog: false }));
+  pano.position.y = 22; scene.add(pano);
+}
 // inquadratura alla SWOS su monitor Amiga 4:3: telecamera senza prospettiva, inclinata in modo che
 // il campo appaia schiacciato a 0.80 in altezza (rettangolo perfetto, omini in piedi).
 // Scala come l'originale: in un 4:3 si vedono 46 m di larghezza, quindi l'altezza dello schermo vale 34.5 m.
 const SWOS_TILT = Math.acos(0.80);
 const VIEW_H = 43; // v41: misurato sul video di SWOS: in verticale si vedono circa 54 m di campo (prima 46)
-const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
+const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
+// v51: telecamera "TV" tipo PES/FIFA: dalla tribuna, il campo in orizzontale (vicina o lontana)
+const tvCam = new THREE.PerspectiveCamera(30, 1, 0.5, 900);
+let camera = orthoCam;
+const tvMode = () => settings.camera === 'tvnear' || settings.camera === 'tvfar';
 scene.add(new THREE.HemisphereLight(0xffffff, 0x335533, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-20, 60, 25); scene.add(sun);
 
@@ -77,6 +120,7 @@ const flat = (w, h, color, x, z, y = 0.01) => {
 
 // prato a scacchi come in SWOS (quadri 6.8 x 5.25 m), fino ai cartelloni
 const GRASS_M = 3; // metri di prato oltre le linee
+let grassMesh = null;
 {
   const pxm = 4, cw = (W + 2 * GRASS_M) * pxm, ch = (L + 2 * GRASS_M) * pxm;
   const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
@@ -88,6 +132,12 @@ const GRASS_M = 3; // metri di prato oltre le linee
   const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(W + 2 * GRASS_M, L + 2 * GRASS_M), new THREE.MeshLambertMaterial({ map: tex }));
   m.rotation.x = -Math.PI / 2; m.position.y = 0.005; scene.add(m);
+  grassMesh = m;
+}
+// v51: colore del prato secondo il campo di SWOS
+function applyPitchLook() {
+  const T = { GHIACCIATO: 0xcfe6ff, FANGOSO: 0xa89464, BAGNATO: 0x8cbf9c, MORBIDO: 0xe2f5d6, NORMALE: 0xffffff, SECCO: 0xeadc98, DURO: 0xd9cf8a };
+  if (grassMesh && game) grassMesh.material.color.setHex(T[game.cfg.pitchType] || 0xffffff);
 }
 // linee
 const lineMat = new THREE.MeshBasicMaterial({ color: 0xf4f4f4 });
@@ -247,7 +297,13 @@ const TEAM_COLORS = [
   { shirt: 0xd8262a, shorts: 0xffffff, socks: 0xd8262a },
   { shirt: 0x2a62d8, shorts: 0x1a1a40, socks: 0x2a62d8 },
 ];
-const GK_COLORS = [{ shirt: 0x2fb34a, shorts: 0x111111, socks: 0x2fb34a }, { shirt: 0xe8c21e, shorts: 0x111111, socks: 0xe8c21e }];
+let GK_COLORS = [{ shirt: 0xe8c21e, shorts: 0x111111, socks: 0xe8c21e }, { shirt: 0xff7f11, shorts: 0x111111, socks: 0xff7f11 }];
+// v51: maglie dei portieri a caso, diverse tra loro e lontane dai colori delle squadre (rosso, blu) e del prato (verde)
+const GK_PALETTE = [[0xe8c21e, 0x111111], [0xff7f11, 0x111111], [0x8e44ad, 0x111111], [0xff5fa2, 0x2a2a2a], [0x9a9a9a, 0x111111], [0x1a1a1a, 0x1a1a1a], [0x2ad1d1, 0x111111], [0xc9b28a, 0x3a2a1a]];
+function pickGkColors() {
+  const a = Math.floor(Math.random() * GK_PALETTE.length); let b = Math.floor(Math.random() * (GK_PALETTE.length - 1)); if (b >= a) b++;
+  GK_COLORS = [a, b].map(i => ({ shirt: GK_PALETTE[i][0], shorts: GK_PALETTE[i][1], socks: GK_PALETTE[i][0] }));
+}
 const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
 const HAIR = [0x2b1a0e, 0x5a3a1a, 0xd8b45a, 0x111111, 0x9a4a1a];
 const blobGeo = new THREE.CircleGeometry(0.45, 16);
@@ -297,6 +353,10 @@ const GEO = {
   hairLongBack: new THREE.CapsuleGeometry(0.13, 0.12, 4, 10),
   curl: new THREE.SphereGeometry(0.065, 8, 6),
   number: new THREE.PlaneGeometry(0.36, 0.36),
+  eye: new THREE.SphereGeometry(0.026, 8, 6),
+  brow: new THREE.BoxGeometry(0.07, 0.014, 0.02),
+  mouth: new THREE.BoxGeometry(0.075, 0.016, 0.02),
+  beard: new THREE.SphereGeometry(0.205, 18, 10, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.32),
   shadow: new THREE.PlaneGeometry(1, 1),
 };
 const matCache = {};
@@ -310,8 +370,9 @@ let playerScale = 1.12; // circa il 10% piu' piccoli della v18, come le proporzi
 
 function makePlayerMesh(p, forceColors) {
   const c = forceColors || (p.role === 'GK' ? GK_COLORS[p.team] : TEAM_COLORS[p.team]);
-  const skin = SKIN[(p.id * 7) % SKIN.length], hair = HAIR_COLORS[(p.id * 5 + 3) % HAIR_COLORS.length];
-  const style = p.hairStyle || HAIR_STYLES[(p.id * 3 + (p.team ? 2 : 0)) % HAIR_STYLES.length];
+  const lk = p.id + (p.look || 0);
+  const skin = SKIN[(lk * 7) % SKIN.length], hair = HAIR_COLORS[(lk * 5 + 3) % HAIR_COLORS.length];
+  const style = p.hairStyle || HAIR_STYLES[(lk * 3 + (p.team ? 2 : 0)) % HAIR_STYLES.length];
   const mesh = (geo, col, parent, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geo, lam(col)); m.position.set(x, y, z); parent.add(m);
     if (OUTLINED.has(geo)) { const o = new THREE.Mesh(geo, outlineMat); o.scale.setScalar(1.13); m.add(o); } // contorno scuro sottile
@@ -334,7 +395,8 @@ function makePlayerMesh(p, forceColors) {
   const collar = mesh(GEO.collar, c.shorts, body, 0, 1.55, 0); collar.rotation.x = Math.PI / 2;
   if (p.num) {
     const num = new THREE.Mesh(GEO.number, new THREE.MeshBasicMaterial({ map: numberTexture(p.num, '#ffffff'), transparent: true }));
-    num.position.set(0, 1.3, -0.17); num.rotation.y = Math.PI; body.add(num);
+    num.position.set(0, 1.3, -0.215); num.rotation.y = Math.PI; body.add(num); // v51: fuori dalla maglia (prima restava dentro il busto e non si vedeva)
+    const fr = new THREE.Mesh(GEO.number, num.material); fr.scale.setScalar(0.42); fr.position.set(0.1, 1.42, 0.2); body.add(fr); // numerino sul petto
   }
   const shoulders = [], elbows = [];
   for (const sx of [-0.29, 0.29]) {
@@ -349,6 +411,14 @@ function makePlayerMesh(p, forceColors) {
   const head = mesh(GEO.head, skin, headG); head.scale.set(1, 1.08, 1);
   mesh(GEO.ear, skin, headG, -0.198, 0, -0.01); mesh(GEO.ear, skin, headG, 0.198, 0, -0.01);
   mesh(GEO.nose, skin, headG, 0, -0.02, 0.2);
+  // v51: faccia: occhi, sopracciglia, bocca e (per qualcuno) la barba
+  for (const sx of [-0.068, 0.068]) {
+    mesh(GEO.eye, 0xffffff, headG, sx, 0.035, 0.172).scale.set(1.2, 1, 0.6);
+    mesh(GEO.eye, 0x1a1a1a, headG, sx, 0.035, 0.19).scale.set(0.55, 0.65, 0.4);
+    mesh(GEO.brow, hair, headG, sx, 0.085, 0.184).rotation.z = sx > 0 ? -0.12 : 0.12;
+  }
+  mesh(GEO.mouth, 0x7a2e24, headG, 0, -0.085, 0.178);
+  if (p.role !== 'REF' && ((lk * 13 + 5) % 5 === 0)) { const bd = mesh(GEO.beard, hair, headG, 0, -0.005, 0.01); bd.scale.set(1.04, 1.08, 1.06); }
   // capelli: calotta inclinata all'indietro, cosi' la fronte resta scoperta
   if (style === 'short') { const h = mesh(GEO.hairShort, hair, headG, 0, 0.03, -0.025); h.rotation.x = -0.45; h.scale.set(1.02, 1.0, 1.05); }
   else if (style === 'buzz') { const h = mesh(GEO.hairBuzz, hair, headG, 0, 0.035, -0.02); h.rotation.x = -0.4; }
@@ -379,7 +449,25 @@ function applyPlayerScale() {
 
 // posa del corpo: corsa, scivolata, a terra, tuffo, colpo di testa
 let throwVis = null;
+// v51: pose con le "mezze pose": ogni articolazione va verso la posa nuova in circa un decimo di secondo,
+// cosi' tuffo, scivolata, colpo di testa e il rialzarsi hanno i movimenti intermedi
+const POSE_J = m => [m.body.rotation, m.hips[0].rotation, m.hips[1].rotation, m.knees[0].rotation, m.knees[1].rotation,
+  m.shoulders[0].rotation, m.shoulders[1].rotation, m.elbows[0].rotation, m.elbows[1].rotation];
+let poseDt = 1 / 60;
 function pose(m, o) {
+  const J = POSE_J(m);
+  const prev = m.pp ? m.pp : null;
+  poseTarget(m, o);
+  const special = o.state !== 'run' || (m.lastState && m.lastState !== 'run') || o.holding || o.throwin || o.raised;
+  if (prev && special) {
+    const rate = o.state === 'dive' || o.state === 'slide' ? 22 : 13, k = 1 - Math.exp(-rate * poseDt);
+    J.forEach((r, i) => { r.x = prev[i][0] + (r.x - prev[i][0]) * k; r.y = prev[i][1] + (r.y - prev[i][1]) * k; r.z = prev[i][2] + (r.z - prev[i][2]) * k; });
+    m.body.position.y = prev.by + (m.body.position.y - prev.by) * k;
+  }
+  m.lastState = (o.state === 'run' && Math.abs(m.body.rotation.x) < 0.2 && Math.abs(m.body.rotation.z) < 0.1 && Math.abs(m.body.position.y) < 0.1) ? 'run' : (o.state || 'run');
+  m.pp = J.map(r => [r.x, r.y, r.z]); m.pp.by = m.body.position.y;
+}
+function poseTarget(m, o) {
   const amp = Math.min(1, (o.speed || 0) / 4), ph = (o.anim || 0) * 2.2;
   m.body.rotation.set(0.12 * amp, 0, 0);
   m.body.position.set(0, Math.abs(Math.sin(ph)) * 0.05 * amp, 0);
@@ -447,9 +535,9 @@ const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.3), new THREE.MeshB
 marker.scale.set(1, 1.3, 0.4); scene.add(marker);
 
 // arbitro: entra solo per i cartellini, come in SWOS
-const refMesh = makePlayerMesh({ id: 3, role: 'REF', team: 0, num: 0 }, { shirt: 0x161616, shorts: 0x161616, socks: 0x161616 });
-const cardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.03), new THREE.MeshBasicMaterial({ color: 0xffe000 }));
-cardMesh.position.set(0, -0.32, 0.03); refMesh.elbows[1].add(cardMesh); // cartellino in mano
+const refMesh = makePlayerMesh({ id: 3, role: 'REF', team: 0, num: 0, hairStyle: 'short' }, { shirt: 0x161616, shorts: 0x161616, socks: 0x161616 });
+const cardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.03), new THREE.MeshBasicMaterial({ color: 0xffe000 }));
+cardMesh.position.set(0, -0.5, 0.05); refMesh.elbows[1].add(cardMesh); // cartellino in mano (v51: grande, rivolto verso di noi)
 refMesh.root.visible = refMesh.blob.visible = false;
 
 let meshes = [];
@@ -465,7 +553,8 @@ function makeSprite(colors) {
 }
 function playerSpriteColors(p) {
   const c = p.role === 'GK' ? GK_COLORS[p.team] : TEAM_COLORS[p.team];
-  return { shirt: c.shirt, shorts: c.shorts, socks: c.socks, skin: SKIN[(p.id * 7) % SKIN.length], hair: HAIR_COLORS[(p.id * 5 + 3) % HAIR_COLORS.length] };
+  const lk = p.id + (p.look || 0);
+  return { shirt: c.shirt, shorts: c.shorts, socks: c.socks, skin: SKIN[(lk * 7) % SKIN.length], hair: HAIR_COLORS[(lk * 5 + 3) % HAIR_COLORS.length] };
 }
 const refSprite = makeSprite({ shirt: 0x161616, shorts: 0x161616, socks: 0x161616, skin: 0xe0ac69, hair: 0x151515 });
 function updateSprite(o, x, z, fx, fz, state, anim, speed, extra) {
@@ -477,16 +566,28 @@ function updateSprite(o, x, z, fx, fz, state, anim, speed, extra) {
   o.spr.renderOrder = 1000 + z * 10; // v34: disegnati dal fondo verso chi guarda, palla compresa
 }
 function buildPlayers() {
+  pickGkColors();
   for (const m of meshes) { scene.remove(m.root); scene.remove(m.blob); }
   for (const o of sprites) scene.remove(o.spr);
   meshes = game.players.map(p => makePlayerMesh(p)); // attenzione: map passa anche l'indice, che finiva al posto dei colori
   sprites = game.players.map(p => makeSprite(playerSpriteColors(p)));
+  applyPitchLook();
+}
+// v51: un giocatore e' cambiato (sostituzione): si ridisegna solo lui
+function rebuildPlayer(id) {
+  const p = game.players[id], m = meshes[id];
+  if (m) { scene.remove(m.root); scene.remove(m.blob); }
+  meshes[id] = makePlayerMesh(p);
+  if (sprites[id]) scene.remove(sprites[id].spr);
+  sprites[id] = makeSprite(playerSpriteColors(p));
 }
 
 // ---------- telecamera dall'alto ----------
 const cam = { x: 0, z: 0 };
 function updateCamera(dt, snap, ballIn) {
   const b = ballIn || game.ball;
+  if (tvMode()) { updateTvCamera(dt, snap, b); return; }
+  camera = orthoCam;
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   // su schermi molto larghi (telefoni) la vista non supera la larghezza del campo + 2.5 m per lato
   // v31: lo zoom vale anche sui telefoni (prima il limite di larghezza lo annullava) e sul cellulare si parte un 20% piu' vicini
@@ -525,6 +626,25 @@ function updateCamera(dt, snap, ballIn) {
   cam.viewW = viewW; cam.len = len;
 }
 
+// v51: telecamera TV (PES/FIFA): sta sulla linea laterale (lato x positivo), alta, segue la palla in lunghezza
+const tvc = { z: 0, x: 0, init: false };
+function updateTvCamera(dt, snap, b) {
+  camera = tvCam;
+  const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
+  const far = settings.camera === 'tvfar';
+  const back = far ? 78 : 50, up = far ? 46 : 27, fov = (far ? 26 : 24) / (settings.zoom || 1);
+  tvCam.aspect = w / h; tvCam.fov = fov; tvCam.updateProjectionMatrix();
+  const k = snap || !tvc.init ? 1 : 1 - Math.exp(-3.2 * dt); tvc.init = true;
+  const tz = THREE.MathUtils.clamp(b.z + (b.vz || 0) * 0.25, -HL + (far ? 18 : 12), HL - (far ? 18 : 12));
+  const tx = THREE.MathUtils.clamp(b.x * 0.55, -HW * 0.5, HW * 0.5);
+  tvc.z += (tz - tvc.z) * k; tvc.x += (tx - tvc.x) * k;
+  tvCam.position.set(HW + back, up, tvc.z * 0.92);
+  tvCam.lookAt(tvc.x, 0, tvc.z);
+  // per il radar: quanto campo si vede in lunghezza (circa)
+  const dist = Math.hypot(back + HW - tvc.x, up);
+  cam.len = 2 * dist * Math.tan(THREE.MathUtils.degToRad(fov) / 2) * (w / h); cam.viewW = W; cam.x = 0; cam.z = tvc.z;
+}
+
 const radarCv = document.getElementById('radar');
 const blurCv = document.getElementById('blurbg');
 const appEl = document.getElementById('app');
@@ -547,6 +667,11 @@ function resize() {
     radarH = landscape ? Math.round(h * (RADAR_SIZES[settings.radarSize] || 0.26)) : 0;
     radarW = radarH ? Math.round(radarH * W / L) + 16 : 0;
     radarX = w - radarW - 12; radarTop = 58;
+    if (tvMode() && radarH) { // v51: con la telecamera TV il radar sta in basso al centro, in orizzontale, come in PES e FIFA
+      radarH = Math.round(h * (RADAR_SIZES[settings.radarSize] || 0.26) * 0.62);
+      radarW = Math.round((radarH - 16) * L / W) + 16;
+      radarX = Math.round((w - radarW) / 2); radarTop = h - radarH - 14;
+    }
   }
   // v29: filtro pixel: il campo viene disegnato a bassa risoluzione e ingrandito a pixel netti
   const PIX = { light: 540, amiga: 256 }[settings.pixel];
@@ -607,7 +732,8 @@ document.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click',
   if (game && k === 'offside') game.cfg.offside = v;
   if (game && k === 'bicycle') game.cfg.bicycle = v;
   if (game && k === 'headerAftertouch') game.cfg.headerAftertouch = v;
-  if (game && ['backpass', 'gkHoldLimit', 'stoppage', 'stoppageShow', 'injuries'].includes(k)) game.cfg[k] = v;
+  if (game && ['backpass', 'gkHoldLimit', 'stoppage', 'stoppageShow', 'injuries', 'pkGuide'].includes(k)) game.cfg[k] = v;
+  if (k === 'camera' && game) updateCamera(0, true);
   if (game && k === 'debugRec') { if (v && !rec) recStart(); if (!v) { rec = null; $('recdl').style.display = 'none'; } }
 }));
 window.addEventListener('resize', resize); resize();
@@ -673,7 +799,12 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyP' || e.code === 'Escape') openPause();
   if (!started) return;
   if (e.code === 'KeyN' && !e.repeat) { e.preventDefault(); openNote(); return; }
+  if (e.code === 'KeyB' && !e.repeat) { openBench(); return; }
   if (e.code === 'KeyR' && !e.repeat) startReplay(lastClip(), 'manual');
+  if (e.code === 'KeyC' && !e.repeat) { // v51: cambio inquadratura
+    const L3 = ['swos', 'tvnear', 'tvfar'], N3 = { swos: "INQUADRATURA SWOS DALL'ALTO", tvnear: 'INQUADRATURA TV VICINA', tvfar: 'INQUADRATURA TV LONTANA' };
+    settings.camera = L3[(L3.indexOf(settings.camera) + 1) % 3]; saveSettings(); renderOptions(); resize(); updateCamera(0, true); message(N3[settings.camera], 1.4);
+  }
   if (e.code === 'Space' && !e.repeat) { if (saveHighlight(lastClip())) message('AZIONE SALVATA NEGLI HIGHLIGHTS', 1.4); }
   if (e.code === 'KeyS' && !e.repeat) { if (ballOutOfPlay()) openStats(false); else message('STATISTICHE: A PALLA FERMA (O DAL MENÙ PAUSA)', 1.4); }
 });
@@ -750,6 +881,8 @@ function readInput() {
   }
   if (mode === 'touch') { dx += touch.dx; dz += touch.dz; if (touch.fire) fire = true; }
   document.body.classList.toggle('nopad', mode === 'gamepad' && !padSeen);
+  // v51: con la telecamera TV la leva segue lo schermo: destra = verso destra sullo schermo, su = verso la tribuna di fronte
+  if (tvMode()) { const sx = dx, sz = dz; dx = sz; dz = -sx; }
   const q = S.quantize8(dx, dz);
   return { dx: q.x, dz: q.z, fire };
 }
@@ -784,7 +917,14 @@ bindSlider('s_pscale', 'playerScale', v => v.toFixed(2) + '×', () => applyPlaye
 bindSlider('s_half', 'halfSeconds', v => Math.round(v / 60 * 10) / 10 + ' min', v => game.cfg.halfSeconds = v);
 
 let msgT = 0;
-function message(text, secs = 2) { $('msg').textContent = text; $('msg').classList.add('show'); msgT = secs; placeMessage(); }
+function message(text, secs = 2, card) {
+  $('msg').textContent = text;
+  if (card) { // v51: cartellino disegnato accanto alla scritta
+    const mk = col => { const c = document.createElement('span'); c.className = 'mcard'; c.style.background = col; return c; };
+    if (card === 'yr') $('msg').prepend(mk('#ffe000'), mk('#e01010')); else $('msg').prepend(mk(card === 'yellow' ? '#ffe000' : '#e01010'));
+  }
+  $('msg').classList.add('show'); msgT = secs; placeMessage();
+}
 // v36: la scritta non copre l'azione: va nella meta' dello schermo opposta all'arbitro (se c'e'), a chi e' a terra o al pallone
 let msgLow = false;
 function placeMessage() {
@@ -805,7 +945,7 @@ function placeMessage() {
 let menuName = 'platform';        // menu aperto; null durante la partita
 let optionsReturn = 'menu';
 const focusIdx = {};
-const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'replay', 'replayask'];
+const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'replay', 'replayask', 'bench'];
 const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'frecce + Alt / Option'], touch: ['Touch', 'joystick a schermo'] };
 
 function navItems() {
@@ -827,6 +967,7 @@ function openOptSub(name) {
 }
 document.querySelectorAll('.optsub').forEach(b => b.addEventListener('click', () => openOptSub(b.dataset.open)));
 function renderFocus() {
+  if (document.activeElement && document.activeElement !== document.body && !noteOpen) document.activeElement.blur(); // v51: niente doppio movimento delle frecce sui cursori
   document.querySelectorAll('.nav.focus').forEach(el => el.classList.remove('focus'));
   const items = navItems(); if (!items.length) return;
   const i = Math.min(focusIdx[menuName] || 0, items.length - 1); focusIdx[menuName] = i;
@@ -883,12 +1024,12 @@ function resumeGame() { for (const o of OVERLAYS) $(o).classList.remove('show');
 $('pausebtn').addEventListener('click', openPause);
 $('resume').addEventListener('click', resumeGame);
 $('restart').addEventListener('click', () => { if (rec && !rec.saved && rec.in.length > 10) recDownload(true); // v37: partita interrotta: salva prima di ricominciare
-  newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); resumeGame(); message(`1° TEMPO · ${game.teams[1].name} ${game.teams[1].level}`, 2); whistle('short', 0.3); });
+  newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); resumeGame(); message(`1° TEMPO · CAMPO ${game.cfg.pitchType} · ${game.teams[1].name} ${game.teams[1].level}`, 2.4); whistle('short', 0.3); });
 $('optpause').addEventListener('click', () => { optionsReturn = 'pause'; showMenu('options'); });
 
 function startGame() {
   initAudio(); resumeGame();
-  if (!started) { started = true; message(`1° TEMPO · ${game.teams[1].name} ${game.teams[1].level}`, 2); whistle('short', 0.3); }
+  if (!started) { started = true; message(`1° TEMPO · CAMPO ${game.cfg.pitchType} · ${game.teams[1].name} ${game.teams[1].level}`, 2.4); whistle('short', 0.3); }
 }
 
 function menuAction(act) {
@@ -897,12 +1038,19 @@ function menuAction(act) {
   let i = focusIdx[menuName] || 0;
   const it = items[i];
   if (act === 'up' || act === 'down') {
-    // v46: su/giu' saltano da una riga all'altra: i pulsanti affiancati contano come una riga sola
-    const rowOf = el => (el.parentElement && el.parentElement.classList.contains('btns')) ? el.parentElement : el;
-    const rows = []; items.forEach((el, k) => { const r = rowOf(el); if (!rows.length || rows[rows.length - 1].r !== r) rows.push({ r, first: k }); });
-    const cr = rows.findIndex(x => x.r === rowOf(it));
-    const nr = (cr + (act === 'down' ? 1 : -1) + rows.length) % rows.length;
-    focusIdx[menuName] = rows[nr].first; renderFocus(); return;
+    // v51: si va alla voce che si vede sopra o sotto (anche quando i pulsanti vanno a capo su due righe)
+    const R = el => el.getBoundingClientRect(), cr = R(it), cx = cr.left + cr.width / 2, dn = act === 'down';
+    let best = -1, bs = 1e9;
+    items.forEach((el, k) => {
+      if (k === i) return; const r = R(el), dy = dn ? r.top - cr.bottom : cr.top - r.bottom;
+      if (dy < -4) return;
+      const sc = dy * 4 + Math.abs(r.left + r.width / 2 - cx); if (sc < bs) { bs = sc; best = k; }
+    });
+    if (best < 0) { // in fondo (o in cima): si riparte dall'altra parte
+      const row = items.map((el, k) => ({ k, r: R(el) })).sort((p, q) => dn ? p.r.top - q.r.top : q.r.top - p.r.top);
+      const t0 = row[0].r.top; best = row.filter(o => Math.abs(o.r.top - t0) < 6).sort((p, q) => Math.abs(p.r.left - cr.left) - Math.abs(q.r.left - cr.left))[0].k;
+    }
+    focusIdx[menuName] = best; renderFocus(); return;
   }
   if (act === 'left' || act === 'right') {
     const d = act === 'right' ? 1 : -1;
@@ -916,8 +1064,11 @@ function menuAction(act) {
       const v = Math.max(parseFloat(inp.min), Math.min(parseFloat(inp.max), parseFloat(inp.value) + d * st));
       inp.value = v; inp.dispatchEvent(new Event('input'));
     } else {
-      // pulsanti affiancati: sinistra/destra si muovono tra le voci
-      focusIdx[menuName] = (i + d + items.length) % items.length; renderFocus();
+      // v51: pulsanti affiancati: sinistra/destra solo tra quelli della stessa riga che si vede
+      const R = el => el.getBoundingClientRect(), cr = R(it);
+      const same = items.map((el, k) => ({ k, r: R(el) })).filter(o => Math.abs(o.r.top - cr.top) < 6).sort((p, q) => p.r.left - q.r.left);
+      const pos = same.findIndex(o => o.k === i), nx = same[(pos + d + same.length) % same.length];
+      if (nx) { focusIdx[menuName] = nx.k; renderFocus(); }
     }
     return;
   }
@@ -937,6 +1088,7 @@ function menuAction(act) {
     else if (menuName === 'stats') { if (statsReturn !== 'final') $('stclose').click(); }
     else if (menuName === 'replay') replayEnd(false);
     else if (menuName === 'replayask') $('askno').click();
+    else if (menuName === 'bench') $('bnclose').click();
   }
 }
 
@@ -967,7 +1119,7 @@ applyPlatform(); showMenu('platform');
 function hud() {
   const g = game;
   $('score').textContent = `${S.matchClockText(g)} mins.`;
-  $('clock').textContent = `${g.teams[0].name} ${g.score[0]} - ${g.score[1]} ${g.teams[1].name}  ·  ${g.half}°T ${g.teams[1].name} ${g.teams[1].level}`;
+  $('clock').textContent = `${g.teams[0].name} ${g.score[0]} - ${g.score[1]} ${g.teams[1].name}  ·  ${g.half}° TEMPO`;
 }
 
 // nome sopra il giocatore controllato
@@ -1063,16 +1215,19 @@ function drawFrame(g = game) {
   refMesh.root.visible = refMesh.blob.visible = !!r;
   if (r) {
     refMesh.root.position.set(r.x, 0, r.z); refMesh.blob.position.set(r.x + 0.15, 0.015, r.z + 0.1);
-    refMesh.root.rotation.set(0, Math.atan2(r.fx, r.fz), 0);
     const walking = r.state !== 'show';
-    pose(refMesh, { state: 'run', anim: performance.now() / 160, speed: walking ? 6 : 0, raised: !walking });
+    // v51: quando mostra il cartellino l'arbitro si gira verso di noi e lo alza bene in vista (prima era di profilo: una riga)
+    const ry = walking ? Math.atan2(r.fx, r.fz) : Math.atan2(camera.position.x - r.x, camera.position.z - r.z);
+    refMesh.root.rotation.set(0, ry, 0);
+    pose(refMesh, { state: 'run', anim: (g.time || 0) * 6.25, speed: walking ? 6 : 0, raised: !walking }); // v51: tempo di gioco: in pausa si ferma
     cardMesh.visible = !walking;
     cardMesh.material.color.setHex(r.card === 'yellow' ? 0xffe000 : 0xe01010);
+    if (!walking) { refMesh.root.updateMatrixWorld(true); cardMesh.lookAt(camera.position); }
   }
   refSprite.spr.visible = false;
   if (r && settings.sprites === 'swos') {
     refMesh.root.visible = false;
-    updateSprite(refSprite, r.x, r.z, r.fx, r.fz, 'run', performance.now() / 160, r.state !== 'show' ? 6 : 0, { raised: r.state === 'show', diveSide: 1, card: r.state === 'show' ? r.card : null }); // v43: cartellino visibile anche con gli sprite
+    updateSprite(refSprite, r.x, r.z, r.state === 'show' ? 0 : r.fx, r.state === 'show' ? 1 : r.fz, 'run', (g.time || 0) * 6.25, r.state !== 'show' ? 6 : 0, { raised: r.state === 'show', diveSide: 1, card: r.state === 'show' ? r.card : null }); // v43: cartellino visibile anche con gli sprite
   }
   const b = S.shownBall(g); // v40: la palla uscita continua a vedersi
   ballMesh.position.set(b.x, b.y + 0.26, b.z);
@@ -1106,13 +1261,15 @@ function drawFrame(g = game) {
 
 function handleEvents() {
   for (const e of game.events) {
-    if (e.type === 'goal') { const p = game.players[e.by]; message(`GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); pendingGoalReplay = 1.5; }
+    if (e.type === 'goal') { const p = game.players[e.by]; message(p && p.team !== e.team ? `AUTOGOAL!  ${p.name}` : `GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); pendingGoalReplay = 1.5; }
     else if (e.type === 'bicycle') message('ROVESCIATA!', 1.2);
-    else if (e.type === 'halftime') { message(`FINE ${e.half}° TEMPO`, 3); whistle('long'); if (rec) { recDownload(true); recStart(); } } // v38: un registro per ogni tempo
-    else if (e.type === 'level') message(`${game.half}° TEMPO · ${game.teams[1].name} ${game.teams[1].level}`, 2.4);
+    else if (e.type === 'halftime') { message(`FINE ${e.half}° TEMPO`, 3); whistle('short'); whistle('long', 0.5); if (rec) { recDownload(true); recStart(); } } // v38: un registro per ogni tempo
+    else if (e.type === 'secondhalf') { message('2° TEMPO', 2.4); }
+    else if (e.type === 'sub') { const t = game.teams[e.team].name; message(`CAMBIO ${t}: ESCE ${e.outName} · ENTRA ${e.inName}`, 2.4); rebuildPlayer(e.id); }
+    else if (e.type === 'turnLoss' && e.id === game.controlled) { /* palla persa girando: nessuna scritta, come in SWOS */ }
     else if (e.type === 'offside') { message('FUORIGIOCO!', 1.4); whistle('short'); }
     else if (e.type === 'foul') { message(e.penalty ? 'RIGORE!' : 'FALLO!', 1.4); whistle('short'); }
-    else if (e.type === 'card') { const p = game.players[e.player]; message(e.card === 'yellow' ? `AMMONITO  ${p.name}` : (e.second ? `SECONDO GIALLO · ESPULSO  ${p.name}` : `ESPULSO  ${p.name}`), 2); }
+    else if (e.type === 'card') { const p = game.players[e.player]; message(e.card === 'yellow' ? `AMMONITO  ${p.name}` : (e.second ? `SECONDO GIALLO · ESPULSO  ${p.name}` : `ESPULSO  ${p.name}`), 2, e.second ? 'yr' : e.card); }
     else if (e.type === 'fulltime') whistleEnd(), message(`FINALE  ${game.teams[0].name} ${game.score[0]} - ${game.score[1]} ${game.teams[1].name}`, 999);
     else if (e.type === 'stoppage') { if (e.show) message(`RECUPERO  +${e.minutes}'`, 2.2); }
     else if (e.type === 'injury') { const p = game.players[e.player]; setTimeout(() => message(`INFORTUNATO  ${p.name}`, 1.6), 1500); }
@@ -1125,6 +1282,7 @@ function handleEvents() {
 // ---------- radar ----------
 // 16:9: riquadro semitrasparente sopra il campo
 function drawRadarOverlay(c, Wc, Hc) {
+  if (tvMode()) { drawRadarTv(c, Wc, Hc); return; }
   const pad = 16, rw = Wc - pad * 2, rh = Hc - pad * 2, x0 = pad, y0 = pad;
   const mx = x => x0 + (x + HW) / W * rw, mz = z => y0 + (z + HL) / L * rh;
   // fondo opaco tipo vetro smerigliato (la sfocatura la fa il CSS)
@@ -1148,6 +1306,30 @@ function drawRadarOverlay(c, Wc, Hc) {
   }
   c.fillStyle = '#fff'; c.beginPath(); c.arc(mx(game.ball.x), mz(game.ball.z), 4, 0, Math.PI * 2); c.fill();
   c.strokeStyle = '#000'; c.lineWidth = 1.5; c.stroke();
+}
+
+// v51: radar orizzontale (telecamera TV): come la vede la telecamera, la tribuna di fronte in alto
+function drawRadarTv(c, Wc, Hc) {
+  const pad = 14, rw = Wc - pad * 2, rh = Hc - pad * 2, x0 = pad, y0 = pad;
+  const P = (x, z) => [x0 + (HL - z) / L * rw, y0 + (x + HW) / W * rh];
+  c.fillStyle = 'rgba(8,20,8,.62)'; c.beginPath(); c.roundRect(0, 0, Wc, Hc, 12); c.fill();
+  c.fillStyle = 'rgba(40,110,40,.45)'; c.fillRect(x0, y0, rw, rh);
+  c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 2; c.strokeRect(x0, y0, rw, rh);
+  const m = P(0, 0); c.beginPath(); c.moveTo(m[0], y0); c.lineTo(m[0], y0 + rh); c.stroke();
+  c.beginPath(); c.arc(m[0], m[1], 9.15 / W * rh, 0, Math.PI * 2); c.stroke();
+  for (const sgn of [-1, 1]) {
+    const a = P(-S.PITCH.boxW / 2, sgn * HL), b = P(S.PITCH.boxW / 2, sgn * (HL - S.PITCH.boxD));
+    c.strokeRect(Math.min(a[0], b[0]), a[1], Math.abs(b[0] - a[0]), b[1] - a[1]);
+  }
+  for (const p of game.players) {
+    if (p.off) continue;
+    const q = P(p.x, p.z);
+    c.fillStyle = p.team === 0 ? '#ff3a3a' : '#6a9cff';
+    c.beginPath(); c.arc(q[0], q[1], 5.5, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = p.id === game.controlled ? '#ffff60' : 'rgba(0,0,0,.6)'; c.lineWidth = p.id === game.controlled ? 3 : 1.5; c.stroke();
+  }
+  const q = P(game.ball.x, game.ball.z);
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(q[0], q[1], 4, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#000'; c.lineWidth = 1.5; c.stroke();
 }
 
 // 4:3: radar nella banda laterale
@@ -1354,6 +1536,41 @@ $('stclose').addEventListener('click', () => { if (statsReturn === 'pause') show
 $('sthl').addEventListener('click', () => { if (highlights.length) startReplay(highlights[0], 'highlights', highlights); else message('NESSUNA AZIONE SALVATA', 1.2); });
 $('stnew').addEventListener('click', () => { $('restart').click(); });
 $('statspause').addEventListener('click', () => openStats(false));
+// v51: panchina: tattica e cambi (come in SWOS)
+const bn = { out: null, in: null };
+const TAC_NAMES = { '442': '4-4-2', '541': '5-4-1', '451': '4-5-1', '532': '5-3-2', '352': '3-5-2', '433': '4-3-3', '424': '4-2-4', '343': '3-4-3', Sweep: 'Libero', '523': '5-2-3', Attack: 'Attacco', Defend: 'Difesa' };
+const ROLE_IT = { GK: 'POR', DF: 'DIF', MF: 'CEN', FW: 'ATT' };
+function openBench() { if (!started) return; bn.out = bn.in = null; renderBench(); focusIdx.bench = 0; showMenu('bench'); }
+function renderBench() {
+  const g = game, t = g.teams[0];
+  $('bnsubs').textContent = `· cambi rimasti ${g.subsLeft[0] - g.subQueue.filter(q => q.team === 0).length}`;
+  const tb = $('bntacbtns'); tb.innerHTML = '';
+  for (const k in TAC_NAMES) { const b = document.createElement('button'); b.textContent = TAC_NAMES[k]; b.classList.toggle('sel', t.tactic === k);
+    b.addEventListener('click', () => { S.setTactic(g, 0, k); settings.tactic = k; saveSettings(); message(`TATTICA ${TAC_NAMES[k]}`, 1.2); renderBench(); }); tb.appendChild(b); }
+  const sk = p => Math.round((p.sk.spd + p.sk.ctl + p.sk.pas + p.sk.sho + p.sk.tac + p.sk.hea) / 6 * 10) / 10;
+  const on = $('bnon'); on.innerHTML = '';
+  for (const p of g.players) if (p.team === 0 && !p.off) {
+    const b = document.createElement('button'); b.className = 'nav bnp'; b.classList.toggle('pick', bn.out === p.id);
+    const q = g.subQueue.find(x => x.outId === p.id);
+    b.innerHTML = `<span>${p.num} ${p.name}${p.injured || p.hurt > 0 ? ' ✚' : ''}${q ? ' ⇄' : ''}</span><span>${ROLE_IT[p.role]} ${sk(p)}</span>`;
+    b.addEventListener('click', () => { bn.out = bn.out === p.id ? null : p.id; renderBench(); }); on.appendChild(b);
+  }
+  const off = $('bnoff'); off.innerHTML = '';
+  g.bench[0].forEach((p, i) => {
+    const b = document.createElement('button'); b.className = 'nav bnp'; b.classList.toggle('pick', bn.in === i); b.classList.toggle('used', p.used);
+    b.innerHTML = `<span>${p.num} ${p.name}${p.out ? ' (uscito)' : ''}</span><span>${ROLE_IT[p.role]} ${sk(p)}</span>`;
+    b.addEventListener('click', () => { if (!p.used) { bn.in = bn.in === i ? null : i; renderBench(); } }); off.appendChild(b);
+  });
+  renderFocus();
+}
+$('benchpause').addEventListener('click', openBench);
+$('bnclose').addEventListener('click', () => { if (started) resumeGame(); });
+$('bngo').addEventListener('click', () => {
+  if (bn.out == null || bn.in == null) { message('SCEGLI CHI ESCE E CHI ENTRA', 1.4); return; }
+  const ok = S.requestSub(game, 0, bn.out, bn.in);
+  message(ok ? (game.mode === 'play' ? 'CAMBIO ALLA PROSSIMA PALLA FERMA' : 'CAMBIO FATTO') : 'CAMBIO NON POSSIBILE', 1.6);
+  bn.out = bn.in = null; renderBench();
+});
 $('replaypause').addEventListener('click', () => { const c = lastClip(); startReplay(c, 'manual'); });
 const ballOutOfPlay = () => ['restart', 'goal', 'foul', 'card', 'halftime'].includes(game.mode);
 
@@ -1476,7 +1693,7 @@ function fadeLevel() {
 const STEP = 1 / 60;
 let acc = 0, last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; poseDt = dt;
   const input = readInput();
   if (replay) { acc = 0; advanceReplay(dt); if (menuName) pollMenuPad(dt); }
   else if (menuName) { acc = 0; pollMenuPad(dt); }

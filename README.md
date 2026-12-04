@@ -6,6 +6,33 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v51
+Partita:
+- Di nuovo due tempi più recupero; il recupero si annuncia allo scadere del tempo regolamentare.
+- Fischio a fine tempo: le squadre escono verso il tunnel e rientrano a campi invertiti (come in SWOS); a fine partita escono.
+- 4 livelli del computer: Facile, Normale, Difficile, Campione.
+- I 7 campi di SWOS (Ghiacciato, Fangoso, Bagnato, Morbido, Normale, Secco, Duro) o a caso: cambiano scorrimento e rimbalzi con i valori originali, e il colore del prato.
+- Le 12 tattiche di SWOS (4-4-2, 5-4-1, 4-5-1, 5-3-2, 3-5-2, 4-3-3, 4-2-4, 3-4-3, Libero, 5-2-3, Attacco, Difesa).
+- Panchina come in SWOS: 5 riserve, 3 cambi, il portiere solo col portiere; il cambio si fa alla prima palla ferma (tasto B o menu pausa). Il computer cambia gli infortunati.
+- Rigori contro: opzione per scegliere tu il lato del tuffo (leva destra/sinistra). Senza, come in SWOS: il portiere sceglie da solo e sbaglia lato una volta su quattro.
+Gioco (dati di SWOS):
+- Passaggio: va al compagno più vicino alla palla entro 22,5° dalla leva; se lì non c'è nessuno, palla dritta lungo la leva.
+- Dribbling: ogni cambio di direzione con la palla al piede conta; oltre la soglia del controllo di palla (da 4 a 21) la palla scappa. Lasciando la leva si azzera.
+- Il portiere trattiene solo i palloni che arrivano sulle mani; gli altri li respinge.
+Correzioni:
+- Portiere che posa la palla: resta tra i suoi piedi e lo guidi tu (prima un compagno la spingeva in porta).
+- Autogol: scritta AUTOGOAL con il nome di chi l'ha fatto.
+- Sul rigore anche chi ha subito il fallo esce dall'area.
+- In pausa e mentre scrivi una nota l'arbitro si ferma.
+- Menu con le frecce: si va alla voce che si vede sopra, sotto o a fianco.
+Grafica:
+- Arbitro girato verso di noi con il cartellino grande; cartellino disegnato anche nella scritta in alto.
+- Facce (occhi, sopracciglia, bocca, barba per qualcuno), capelli all'arbitro, numeri sulle maglie (dietro e piccolo sul petto).
+- Maglie dei portieri a caso, diverse dalle squadre e dal prato.
+- Pose intermedie per tuffo, scivolata, colpo di testa e per rialzarsi.
+- Cielo e panorama lontano dietro gli spalti (anche nel replay 3D).
+Inquadrature (tasto C o Opzioni › Schermo): SWOS dall'alto, TV vicina e TV lontana stile PES/FIFA, con il radar in basso al centro.
+
 ## v48
 Dati presi dal motore vero di SWOS (OpenSWOS fatto girare con i dischi Amiga):
 - Squadra schierata come in SWOS: per ogni giocatore la tabella del 4-4-2 dell'Amiga (35 zone del pallone); la squadra sale e scende tutta insieme seguendo il punto dove cadrà la palla.
