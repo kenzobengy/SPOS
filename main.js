@@ -231,11 +231,11 @@ function makeLavaTexture() {
   c.fillStyle = '#1c1310'; c.fillRect(0, 0, w, h); e.fillStyle = '#000'; e.fillRect(0, 0, w, h);
   let sd = 7; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 2600; i++) { const v = 22 + Math.floor(r() * 28); c.fillStyle = `rgb(${v},${v - 7},${v - 10})`; c.beginPath(); c.arc(r() * w, r() * h, 3 + r() * 16, 0, Math.PI * 2); c.fill(); }
-  for (let k = 0; k < 90; k++) {
+  for (let k = 0; k < 42; k++) { // v77: meno crepe e piu' sottili: si vedono bene le linee e il gioco
     let x = r() * w, y = r() * h, a = r() * 6.28; const pts = [[x, y]];
     for (let s2 = 0, n = 6 + Math.floor(r() * 14); s2 < n; s2++) { a += (r() - 0.5) * 1.4; x += Math.cos(a) * (8 + r() * 20); y += Math.sin(a) * (8 + r() * 20); pts.push([x, y]); }
-    const wdt = 2 + r() * 4;
-    for (const [ctx, col, lw, blur] of [[c, '#ff6a10', wdt + 3, 10], [c, '#ffd070', wdt * 0.6, 0], [e, '#ff8a20', wdt + 4, 12], [e, '#fff0a0', wdt * 0.6, 0]]) {
+    const wdt = 1.2 + r() * 2.2;
+    for (const [ctx, col, lw, blur] of [[c, '#d2500c', wdt + 2, 8], [c, '#ffc060', wdt * 0.5, 0], [e, '#c8601a', wdt + 2, 9], [e, '#ffe090', wdt * 0.5, 0]]) {
       ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.shadowColor = '#ff5a00'; ctx.shadowBlur = blur; ctx.lineJoin = ctx.lineCap = 'round';
       ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.stroke(); ctx.restore();
     }
@@ -1751,6 +1751,7 @@ function freshMatch() { newGame(); recBuf = []; highlights = []; pendingGoalRepl
 $('play').addEventListener('click', () => openTeamSel('friendly'));
 $('cupbtn').addEventListener('click', () => openTeamSel('cup'));
 // ---------- v76: selezione squadre stile SWOS ----------
+const friendlySquad = {};   // v77: l'ultima formazione scelta per ogni squadra (amichevoli)
 let tsMode = 'friendly', tsSel = {};   // key -> 'cpu' (rossa) | 'me' (blu)
 function shirtIcon(cv, T) {
   const c = cv.getContext('2d'), k = T.home; cv.width = cv.height = 46; c.clearRect(0, 0, 46, 46);
@@ -1800,7 +1801,9 @@ $('tsgo').addEventListener('click', () => {
   if (tsMode === 'cup') { startCup(me); return; }
   const cpu = keys.find(k => k !== me); if (!cpu) return;
   match = { t0: me, t1: cpu, cup: false }; cup = null; MO = null;
-  openPitchSel(() => { freshMatch(); startGame(); });
+  const T = teamByKey(me), prev = friendlySquad[me];
+  LU = { friendly: true, me, opp: cpu, squad: prev ? prev.squad : T.players.map(p => ({ ...p, sk: { ...p.sk } })), tactic: prev ? prev.tactic : T.tactic, inj: {} };
+  openLineup();
 });
 // ---------- v76: coppa a 4 squadre: semifinali e finale ----------
 let cup = null;
@@ -1848,36 +1851,39 @@ $('cupgo').addEventListener('click', () => {
   const mine = cupNext();
   if (!mine) { showCup(); return; }
   const me = cup.me, opp = mine.a === me ? mine.b : mine.a;
-  cup.next = { mine, opp }; openLineup();
+  cup.next = { mine, opp }; LU = cup; openLineup();
 });
 // ---------- v76: formazione prima della partita di coppa (modulo, titolari, infortunati) ----------
 const TAC_KEYS = Object.keys(S.TACTICS);
 let luPick = -1;
 const SLOT_ROLE = i => i === 0 ? 'POR' : '';
+let LU = null;   // v77: formazione per la coppa e per l'amichevole
 function openLineup() {
-  const { mine, opp } = cup.next; luPick = -1;
-  $('lutitle').textContent = `FORMAZIONE · ${teamByKey(cup.me).name} - ${teamByKey(opp).name}${cup.final === mine ? ' · FINALE' : ' · SEMIFINALE'}`;
+  luPick = -1;
+  if (LU.friendly) $('lutitle').textContent = `FORMAZIONE · ${teamByKey(LU.me).name} - ${teamByKey(LU.opp).name} · AMICHEVOLE`;
+  else { const { mine, opp } = cup.next; $('lutitle').textContent = `FORMAZIONE · ${teamByKey(cup.me).name} - ${teamByKey(opp).name}${cup.final === mine ? ' · FINALE' : ' · SEMIFINALE'}`; }
   luRender(); showMenu('lineup'); focusIdx.lineup = 0; renderFocus();
 }
 function luRender() {
-  $('lutac').textContent = `Modulo: ${S.TACTICS[cup.tactic].name}  ◀ ▶`;
-  const row = (p, i) => { const inj = !!cup.inj[p.name], s = p.sk;
+  $('lutac').textContent = `Modulo: ${S.TACTICS[LU.tactic].name}  ◀ ▶`;
+  const row = (p, i) => { const inj = !!LU.inj[p.name], s = p.sk;
     return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${i === 0 ? 'POR' : i < 11 ? p.role === 'GK' ? 'POR!' : p.role.replace('DF', 'DIF').replace('MF', 'CEN').replace('FW', 'ATT') : p.role.replace('DF', 'DIF').replace('MF', 'CEN').replace('FW', 'ATT').replace('GK', 'POR')}</span><span class="nm">${p.name}${inj ? ' <span class="ij">✚ INFORTUNATO</span>' : ''}</span><span class="sk">${p.role === 'GK' ? '' : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span></button>`; };
-  $('lustart').innerHTML = '<div class="cap">TITOLARI</div>' + cup.squad.slice(0, 11).map((p, i) => row(p, i)).join('');
-  $('lubench').innerHTML = '<div class="cap">PANCHINA</div>' + cup.squad.slice(11).map((p, i) => row(p, i + 11)).join('');
+  $('lustart').innerHTML = '<div class="cap">TITOLARI</div>' + LU.squad.slice(0, 11).map((p, i) => row(p, i)).join('');
+  $('lubench').innerHTML = '<div class="cap">PANCHINA</div>' + LU.squad.slice(11).map((p, i) => row(p, i + 11)).join('');
   document.querySelectorAll('.lrow').forEach(b => b.addEventListener('click', () => luTap(+b.dataset.i)));
 }
 function luTap(i) {
   if (luPick < 0) luPick = i;
-  else { if (luPick !== i) { const q = cup.squad; [q[luPick], q[i]] = [q[i], q[luPick]]; } luPick = -1; }
+  else { if (luPick !== i) { const q = LU.squad; [q[luPick], q[i]] = [q[i], q[luPick]]; } luPick = -1; }
   const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus();
 }
-$('lutac').addEventListener('click', () => { cup.tactic = TAC_KEYS[(TAC_KEYS.indexOf(cup.tactic) + 1) % TAC_KEYS.length]; luRender(); focusIdx.lineup = 0; renderFocus(); });
-$('luback').addEventListener('click', () => showCup());
+$('lutac').addEventListener('click', () => { LU.tactic = TAC_KEYS[(TAC_KEYS.indexOf(LU.tactic) + 1) % TAC_KEYS.length]; luRender(); focusIdx.lineup = 0; renderFocus(); });
+$('luback').addEventListener('click', () => { if (LU.friendly) openTeamSel('friendly'); else showCup(); });
 $('lugo').addEventListener('click', () => {
+  if (LU.friendly) { const T = teamByKey(LU.me); match = { t0: LU.me, t1: LU.opp, cup: false, td0: { ...T, tactic: LU.tactic, players: LU.squad.map(p => ({ ...p })) } }; friendlySquad[LU.me] = LU; openPitchSel(() => { freshMatch(); startGame(); }); return; }
   const { mine, opp } = cup.next, me = cup.me;
   const T = teamByKey(me);
-  match = { t0: me, t1: opp, cup: true, td0: { ...T, tactic: cup.tactic, players: cup.squad.map(p => ({ ...p, injured: !!cup.inj[p.name] })) } }; cup.playing = mine; cup.injNow = new Set();
+  match = { t0: me, t1: opp, cup: true, td0: { ...T, tactic: LU.tactic, players: LU.squad.map(p => ({ ...p, injured: !!LU.inj[p.name] })) } }; cup.playing = mine; cup.injNow = new Set();
   // condizioni a sorpresa (niente lava: solo amichevoli)
   MO = { pitch: 'CASUALE', stadium: Math.random() < (cup.final === mine ? 0.75 : 0.4) ? 'big' : 'small', tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
   freshMatch(); if (started) { resumeGame(); message(`${cup.final === mine ? 'FINALE' : 'SEMIFINALE'} · CAMPO ${game.cfg.pitchType}`, 2.6); whistle('short', 0.3); } else startGame();

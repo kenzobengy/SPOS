@@ -6,6 +6,10 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v77
+- Formazione anche prima dell'amichevole (modulo, titolari e riserve); il gioco si ricorda l'ultima formazione scelta per ogni squadra.
+- Campo di lava: crepe meno fitte e più sottili, per vedere bene linee e gioco.
+
 ## v76
 - Squadre vere dai dischi di SWOS 96/97: Inter, Milan, Juventus (serie A) e Palermo (serie B), con nomi, numeri, ruoli, abilità originali (0-7), colore della pelle, modulo e maglie (strisce rossonere, nerazzurre, bianconere; Palermo rosanero; maglia di riserva se i colori si somigliano). Panchine, radar e pubblico nei colori delle squadre.
 - Selezione squadre come in SWOS: un tocco rossa (computer), due tocchi blu (tu), tre tocchi libera.
