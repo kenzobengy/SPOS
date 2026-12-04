@@ -1066,11 +1066,15 @@ function drawFrame(g = game) {
     refMesh.root.visible = false;
     updateSprite(refSprite, r.x, r.z, r.fx, r.fz, 'run', performance.now() / 160, r.state !== 'show' ? 6 : 0, { raised: r.state === 'show', diveSide: 1 });
   }
-  const b = g.ball;
+  const b = S.shownBall(g); // v40: la palla uscita continua a vedersi
   ballMesh.position.set(b.x, b.y + 0.26, b.z);
   if (g.mode === 'restart' && g.restart.type === 'throw') { // palla tra le mani, sopra la testa
     const tk = g.players[g.restart.taker], sc = playerScale * (settings.playerScale || 1);
     ballMesh.position.set(tk.x - tk.fx * 0.12 * sc, 2.2 * sc, tk.z - tk.fz * 0.12 * sc);
+  }
+  if (g.gkHold && g.mode !== 'replay') { // v40: il portiere ha la palla tra le mani alzate
+    const gk = g.players[g.gkHold.id], sc = playerScale * (settings.playerScale || 1);
+    if (gk) ballMesh.position.set(gk.x + gk.fx * 0.15 * sc, 2.0 * sc, gk.z + gk.fz * 0.15 * sc);
   }
   ballMesh.rotation.x += b.vz * 0.05; ballMesh.rotation.z -= b.vx * 0.05;
   // v34: con gli sprite la palla segue lo stesso ordine di disegno: se e' dietro al giocatore, il corpo la copre
@@ -1078,6 +1082,7 @@ function drawFrame(g = game) {
     if (bm.depthTest === sp) { bm.depthTest = !sp; bm.transparent = sp; bm.needsUpdate = true; }
     let bz = b.z;
     if (g.mode === 'restart' && g.restart.type === 'throw') bz = g.players[g.restart.taker].z - 0.05; // tra le mani, dietro la testa
+    if (g.gkHold && g.players[g.gkHold.id]) bz = g.players[g.gkHold.id].z + 0.3; // v40: davanti al portiere, sempre visibile
     ballMesh.renderOrder = sp ? 1000 + bz * 10 : 0; }
   updateInjuryCross(g);
   ballShadow.position.set(b.x + b.y * 0.25, 0.016, b.z + b.y * 0.15);
@@ -1210,7 +1215,7 @@ function recordFrame() {
   if (++recTick % 2) return;
   const g = game;
   recBuf.push({
-    ball: { x: g.ball.x, y: g.ball.y, z: g.ball.z, vx: g.ball.vx, vz: g.ball.vz },
+    ball: (bb => ({ x: bb.x, y: bb.y, z: bb.z, vx: bb.vx, vz: bb.vz }))(S.shownBall(g)),
     ps: g.players.map(p => ({ x: p.x, z: p.z, fx: p.fx, fz: p.fz, vx: p.vx, vz: p.vz, state: p.state, anim: p.anim, off: p.off, hurt: p.hurt })),
     ref: g.ref ? { ...g.ref } : null, gkHold: g.gkHold ? { id: g.gkHold.id } : null,
     attack: g.teams.map(t => t.attack), controlled: g.controlled, minute: S.matchMinute(g),
@@ -1433,7 +1438,7 @@ function frame(now) {
   const view = replay ? replayView() : game;
   drawFrame(view);
   if (replay && replay.cam !== 'swos') { updateReplayCam(view, dt); renderer.render(scene, pcam); }
-  else { updateCamera(dt, fadeLevel() > 0.95, view.ball); renderer.render(scene, camera); } // a schermo nero la telecamera salta sul pallone
+  else { updateCamera(dt, fadeLevel() > 0.95, replay ? view.ball : S.shownBall(game)); renderer.render(scene, camera); } // a schermo nero la telecamera salta sul pallone
   hud(); updateLabel(); drawRadar();
   $('fade').style.opacity = replay ? 0 : fadeLevel().toFixed(3);
   drawBlur();
