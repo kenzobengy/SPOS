@@ -2,11 +2,11 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v46';
+export const VERSION = 'v47';
 
 export const PITCH = {
   W: 68, L: 105,
-  goalW: 10.4, goalH: 3.4,   // v39: porte come in SWOS (misurate sui video: 0,57 dell'area piccola, piu' grandi del 40% delle reali)
+  goalW: 8.55, goalH: 3.4,   // v47: porta di SWOS: 64 unita' tra i pali (8,55 m), traversa a 15 unita' (3,4 m)
   boxW: 40.32, boxD: 16.5,
   smallW: 18.32, smallD: 5.5,
 };
@@ -85,6 +85,21 @@ const SW_FIN_INC = [-288, -160, -32, 96, 224, 352, 480, 608];
 const SW_SPIN_MULT = [5, 4, 3, 2, 2, 2, 2, 1, 1, 1];
 const SW_KICK_SPIN = [-32, 0, 32, 0, 0, -23, 23, 0, 0, -32, 0, 32, 23, 0, 0, 23, 32, 0, -32, 0, 0, 23, -23, 0, 0, 32, 0, -32, -23, 0, 0, -23];
 const SW_PASS_SPIN = [-16, 0, 16, 0, 0, -11, 11, 0, 0, -16, 0, 16, 11, 0, 0, 11, 16, 0, -16, 0, 0, 11, -11, 0, 0, 16, 0, -16, -11, 0, 0, -11];
+// v47: tabelle del portiere di SWOS (GoalieSkill 0..7): velocita' di piazzamento, corsa "senza parata",
+// indice del tuffo (16 valori estratti dal contatore), soglie presa/respinta
+const GK_T = [
+  { pos: 0x340, ns: 0xA0, idx: [4,5,6,7,7,7,7,7,7,7,7,7,7,7,7,7], f2A: 3, f2C: 5, f30: 5, f34: 2, f36: 6, f3A: 5 },
+  { pos: 0x360, ns: 0xB0, idx: [3,4,5,6,6,6,6,6,6,6,6,6,6,7,7,7], f2A: 4, f2C: 5, f30: 6, f34: 3, f36: 6, f3A: 6 },
+  { pos: 0x380, ns: 0xC0, idx: [2,3,4,5,5,5,5,5,5,5,5,5,5,6,7,7], f2A: 5, f2C: 5, f30: 7, f34: 4, f36: 6, f3A: 7 },
+  { pos: 0x3A0, ns: 0xD0, idx: [1,2,3,4,4,4,4,4,4,4,4,4,4,5,6,7], f2A: 6, f2C: 5, f30: 8, f34: 5, f36: 6, f3A: 8 },
+  { pos: 0x3C0, ns: 0xE0, idx: [0,1,2,3,3,3,3,3,3,3,3,3,3,4,5,6], f2A: 6, f2C: 6, f30: 9, f34: 6, f36: 6, f3A: 9 },
+  { pos: 0x3E0, ns: 0xF0, idx: [0,1,1,2,2,2,2,2,2,2,2,2,2,3,4,5], f2A: 7, f2C: 6, f30: 10, f34: 7, f36: 6, f3A: 10 },
+  { pos: 0x400, ns: 0x100, idx: [0,0,0,1,1,1,1,1,1,1,1,1,1,2,3,4], f2A: 8, f2C: 6, f30: 11, f34: 8, f36: 6, f3A: 11 },
+  { pos: 0x400, ns: 0x100, idx: [0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,3], f2A: 9, f2C: 6, f30: 12, f34: 9, f36: 6, f3A: 12 },
+];
+const GK_DIVE = [3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5]; // unita'/fotogramma di SWOS
+const SW_UY = SW_U * 1.25;          // metri (lungo il campo) per unita' di SWOS in verticale
+const SW_UF = 50 * SW_U;            // m/s per unita'/fotogramma
 // direzione a 8 come SWOS: 0 su (verso -z sullo schermo), 1 su-destra, 2 destra... in senso orario; -1 = leva al centro
 function dir8(x, z) { if (!x && !z) return -1; return ((Math.round(Math.atan2(x, -z) / (Math.PI / 4)) % 8) + 8) % 8; }
 // velocita' del passaggio di SWOS in base alla distanza dal compagno (in unita' di SWOS)
@@ -979,7 +994,7 @@ function afterRestartKick(g, type) {
     const k = active(g).find(p => p.role === 'GK' && p.team !== g.lastTouch.team);
     if (k) {
       const r = rnd(), s = r < 0.4 ? -1 : r < 0.8 ? 1 : 0;
-      if (s) { k.state = 'dive'; k.st = 0.6; k.vx = s * 8.5; k.vz = 0; k.fx = s; k.fz = 0; g.events.push({ type: 'dive' }); }
+      if (s) { k.state = 'dive'; k.diveHit = false; k.diveHigh = false; k.st = 0.3; k.vx = s * 2048 * SW_V; k.vz = 0; k.fx = s; k.fz = 0; g.events.push({ type: 'dive' }); }
     }
   }
 }
@@ -1311,38 +1326,133 @@ function aiKeeper(g, k, dt) {
     const d = norm(-k.x * 0.15 + (rnd() - 0.5) * 0.8, a); k.fx = d.x; k.fz = d.z;
     doKick(g, k, 'punt', 0.3 + rnd() * 0.4, d, false); k.clearT = g.time || 0; return;
   }
-  const toward = b.vz * a < -6 && g.lastTouch.team !== k.team;
-  if (toward && g.mode === 'play') {
-    const t = (z0 + a * 0.8 - b.z) / (b.vz * c.vScale);
-    if (t > 0 && t < 1.4) {
-      const cx = b.x + b.vx * t;
-      if (Math.abs(cx) < PITCH.goalW / 2 + 1.5) {
-        const tx = clamp(cx, -PITCH.goalW / 2, PITCH.goalW / 2);
-        const ks = gkSkill(k);
-        // v39: niente tuffo nello stesso istante del tiro (era un bug: bastava l'effetto per fregarlo):
-        // il portiere reagisce dopo un attimo e si butta solo quando la palla e' vicina, cosi' vede anche la curva
-        const react = g.kick.t > 0.14 + 0.14 * (1 - ks);
-        // v43: prima si sposta sulla traiettoria; si tuffa solo all'ultimo e solo se col passo non ci arriva
-        const step = speedOf(g, k) * 0.11 * t * 0.9 + 0.7;
-        if (Math.abs(tx - k.x) > step && react && t < 0.32 + 0.08 * ks) {
-          const s = Math.sign(tx - k.x);
-          // v29: tuffo piu' rapido e lungo, un po' in avanti verso il pallone
-          k.state = 'dive'; k.diveTried = false; k.st = Math.max(0.6, t + 0.2); k.vx = s * Math.min(9 + 4 * ks, Math.abs(tx - k.x) / Math.max(t, 0.22) * 1.1); k.vz = 0; // arriva sul pallone senza oltrepassarlo k.fx = s; k.fz = 0;
-          g.events.push({ type: 'dive' });
-          return;
-        }
-        goTo(g, k, tx, z0 + a * 0.8, react ? 0.11 : 0.08); // v43: si sposta a passi verso la traiettoria
-        return;
-      }
+  if (g.mode !== 'play') { goTo(g, k, clamp(b.x * 0.16, -2.6, 2.6), z0 + a * 1.4, 0.9); return; }
+  gkSwos(g, k, dt);
+}
+
+// ---------- v47: portiere di SWOS (piazzamento, tuffo, presa, respinta) ----------
+// contatore "a fotogrammi" come quello di SWOS: decide in modo pseudo-casuale chi prova la presa e quanto lungo e' il tuffo
+// (il contatore di SWOS e' di fatto un numero casuale: qui lo estraiamo dal generatore del gioco)
+const gkTick = g => Math.floor(rnd() * 65536);
+// dove la palla attraversa il piano a distanza f dalla linea di porta di questo portiere (come UpdateBallVariables: solo gravita')
+function gkCross(g, k, f) {
+  const b = g.ball, c = g.cfg, a = g.teams[k.team].attack, z0 = ownGoalZ(g, k.team);
+  const vf = b.vz * c.vScale * a;            // velocita' verso il campo (negativa = verso la porta)
+  let x = b.x, y = b.y, z = b.z, vy = b.vy, t = 0;
+  if ((z - z0) * a <= f) return { x, y, z, t: 0, past: true };
+  if (vf > -6.68) return null;               // SWOS: meno di 1 unita'/fotogramma verso la porta = nessuna traiettoria
+  while ((z - z0) * a > f && t < 3) { x += b.vx / 50; z += b.vz * c.vScale / 50; vy -= c.gravity / 50; y += vy / 50; t += 0.02; }
+  return { x, y: Math.max(0, y), z, t };
+}
+function gkGo(k, x, z, sp) {
+  const dx = x - k.x, dz = z - k.z, d = Math.hypot(dx, dz);
+  if (d < 0.15) { k.dvx = k.dvz = 0; return; }
+  const v = Math.min(sp, d * 8);
+  k.dvx = dx / d * v; k.dvz = dz / d * v; k.fx = dx / d; k.fz = dz / d;
+}
+function gkSwos(g, k, dt) {
+  const b = g.ball, c = g.cfg, a = g.teams[k.team].attack, z0 = ownGoalZ(g, k.team);
+  const T = GK_T[SW_SKILL(gkSkill(k))], tick = gkTick(g), tickHi = (tick >> 4) & 15, tickDive = (tick >> 2) & 15;
+  const fB = (b.z - z0) * a, fK = (k.z - z0) * a;               // distanza dalla linea di porta
+  const inBox = Math.abs(b.x) < PITCH.boxW / 2 && fB >= -0.5 && fB < PITCH.boxD;
+  const inSmall = inBox && Math.abs(b.x) < PITCH.smallW / 2 && fB < PITCH.smallD;
+  const dist = dist2(k, b), high = b.y > 17 * SW_Z;           // oltre 17 unita' (3,9 m) non si gioca coi piedi
+  const KSP = 1024 * SW_V;                                    // 13,3 m/s
+  const halfway = () => ({ x: b.x / 2, z: z0 + a * fB / 2 });  // a meta' tra palla e porta, sulla linea palla-centro porta
+  // fuori area, o palla giocata per ultimo da lui: piazzamento normale
+  if (!inBox || g.lastTouch.id === k.id) { gkGo(k, clamp(b.x * 0.16, -2.6, 2.6), z0 + a * 1.4, KSP * 0.9); return; }
+  const def = gkCross(g, k, fK), notHigh = gkCross(g, k, 6 * SW_UY), strike = gkCross(g, k, 0);
+  let dest = null, sp = KSP, save = false;
+  // A. palla alta che ricade in area: esce se e' a meta' strada rispetto alla palla
+  if ((inSmall || tickHi < T.f3A) && b.y > 3 && b.vy < 0) {
+    let lx = b.x, lz = b.z, vy = b.vy, y = b.y;
+    while (y > 3 && vy > -60) { lx += b.vx / 50; lz += b.vz * c.vScale / 50; vy -= c.gravity / 50; y += vy / 50; }
+    const lf = (lz - z0) * a;
+    if (Math.abs(lx) < PITCH.boxW / 2 && lf > 1.3 && lf < PITCH.boxD && Math.hypot(k.x - lx, k.z - lz) * 2 <= Math.hypot(b.x - lx, b.z - lz)) { dest = { x: lx, z: lz }; sp = KSP; }
+  }
+  if (!dest) {
+    const onTarget = strike && !strike.past && Math.abs(strike.x) <= PITCH.goalW / 2 + 0.9;
+    if (!onTarget) {
+      // C. non va in porta: chiude lo specchio / esce sulla palla vicina
+      if (dist < 3 && !high) dest = { x: b.x, z: b.z };
+      else if (high) { if (def && !def.past && def.y < 16 * SW_Z) dest = { x: def.x, z: def.z }; }
+      else if (inSmall) { const h = halfway(); dest = { x: b.x, z: h.z }; sp = T.pos * SW_V; }
+      else if (b.vz * a < 0) { dest = halfway(); sp = T.pos * SW_V; }
+    } else {
+      // D. tiro in porta
+      if (dist < 3 && !high) { dest = { x: b.x, z: b.z }; save = true; }
+      else if (dist <= 6 && !high) { dest = halfway(); sp = T.pos * SW_V; save = true; }
+      else if (Math.hypot(b.vx, b.vz) > 512 * SW_V) save = true;
+      else if (dist > 9.4 || b.y > 12 * SW_Z) { if (notHigh) dest = { x: notHigh.x, z: notHigh.z }; sp = T.ns * SW_V; }
+      else dest = { x: b.x, z: b.z };
     }
   }
-  const inArea = Math.abs(b.x) < 14 && (b.z - z0) * a < 14;
-  if (inArea && g.mode === 'play') {
-    const opp = chaserOf(g, 1 - k.team);
-    if (!opp || dist2(k, b) < dist2(opp, b)) { goTo(g, k, b.x, b.z, 1); return; }
+  if (save) {
+    // F. parata: palla troppo alta -> si sposta piano dove passera'; poi decide se tuffarsi
+    if (b.y > 16 * SW_Z) { if (notHigh) dest = { x: notHigh.x, z: notHigh.z }; sp = T.ns * SW_V; }
+    else if (!dest && notHigh) { dest = { x: notHigh.x, z: notHigh.z }; sp = T.ns * SW_V; }
+    if (def && gkShouldDive(g, k, def, T, tickDive)) { gkDive(g, k, def, dist); return; }
   }
-  // v29: piazzamento sulla linea palla-centro della porta, un po' fuori dai pali
-  goTo(g, k, clamp(b.x * 0.16, -2.6, 2.6), z0 + a * 1.4, 0.9);
+  if (dest) {
+    if ((dest.z - z0) * a < 0.3) dest.z = z0 + a * 0.3;
+    gkGo(k, dest.x, dest.z, sp);
+  } else gkGo(k, clamp(b.x * 0.16, -2.6, 2.6), z0 + a * 1.4, KSP * 0.9);
+}
+// ShouldGoalkeeperDive di SWOS: si tuffa solo se camminando non ci arriva e la palla e' vicina (entro 24 unita')
+function gkShouldDive(g, k, def, T, tickDive) {
+  const b = g.ball, c = g.cfg, a = g.teams[k.team].attack;
+  const dy = (b.z - k.z) * a / SW_UY;                          // unita' di SWOS davanti al portiere
+  if (dy < 0) return dy >= -10;
+  if (dy > 24) return false;
+  const vy = -b.vz * c.vScale * a / SW_UY / 50;                // unita'/fotogramma verso il portiere
+  if (vy <= 0) return false;
+  const framesY = dy / vy;
+  const dxU = Math.abs(def.x - k.x) / SW_U, kvx = Math.abs(k.vx) / SW_UF;
+  if (kvx < 0.02) return false;                                 // fermo in orizzontale: in SWOS non si tuffa
+  if (dxU / kvx <= framesY) return false;                       // ci arriva di corsa
+  const reach = GK_DIVE[T.idx[tickDive]];
+  return dxU / reach >= framesY;
+}
+// GoalkeeperJumping: tuffo laterale veloce (2048) che frena in fretta; da vicino un balzo corto (1024)
+function gkDive(g, k, def, dist) {
+  const s = Math.sign(def.x - k.x) || 1;
+  const sp = (dist <= 1.5 ? 1024 : 2048) * SW_V;
+  k.state = 'dive'; k.diveTried = false; k.diveHit = false; k.st = 0.3; k.vx = s * sp; k.vz = 0; k.fx = s; k.fz = 0;
+  k.diveHigh = g.ball.y > 5 * SW_Z;
+  g.events.push({ type: 'dive' });
+}
+// presa o respinta dopo il contatto del tuffo (tabelle field_2A / field_2C)
+function gkDiveContact(g, k) {
+  const b = g.ball, a = g.teams[k.team].attack, tick = gkTick(g), n = (tick >> 4) & 15;
+  const T = GK_T[SW_SKILL(gkSkill(k))];
+  k.diveHit = true;
+  const sp0 = Math.hypot(b.vx, b.vz);
+  k.vx -= k.vx / (k.diveHigh ? 4 : 2);
+  if (g.lastShot && g.lastShot.team !== k.team) g.stats[g.lastShot.team].onTarget++;
+  g.lastShot = null; passDone(g, k.team); g.kick.touched = true; g.kick.human = false;
+  g.lastTouch = { team: k.team, id: k.id }; g.offCand = null;
+  if (n < T.f2A && Math.abs(k.x - b.x) <= 6 * SW_U + 0.5) { gkClaim(g, k); g.events.push({ type: 'save', catch: true }); return; }
+  const controlled = (n - T.f2A) < T.f2C;
+  if (controlled) {
+    // respinta controllata: la palla rallenta e va di lato, resta davanti alla porta
+    const s = Math.min(sp0 * 0.75, 1792 * SW_V);
+    const out = norm(b.vx * 1.6 + Math.sign(b.vx || k.vx || 1) * 2, a * 0.35);
+    b.vx = out.x * s; b.vz = out.z * s;
+  } else {
+    // respinta "sparsa": torna verso il campo con uno scarto a caso
+    const f = (tick & 16) ? 0.625 : 0.75, s = Math.min(sp0 * f, 1536 * SW_V);
+    const sc = (((tick & 31) << 4) - 256) / 1000;
+    const out = norm(b.vx / Math.max(sp0, 1) + sc, Math.abs(b.vz / Math.max(sp0, 1)) * a);
+    b.vx = out.x * s; b.vz = out.z * s;
+  }
+  b.z = k.z + a * 0.2; b.vy = Math.max(b.vy, 2);
+  g.events.push({ type: 'save', catch: false });
+}
+function gkClaim(g, k) {
+  const a = g.teams[k.team].attack;
+  g.gkHold = { id: k.id, t: 0 }; g.lastTouch = { team: k.team, id: k.id }; g.offCand = null;
+  k.fx = 0; k.fz = a; k.vx = k.vz = 0;
+  if (g.kick) { g.kick.touched = true; g.kick.spinT = -1; }
 }
 
 // ---------- fisica giocatori ----------
@@ -1361,8 +1471,11 @@ function movePlayers(g, dt) {
       p.st -= dt; p.vx *= 0.8; p.vz *= 0.8; if (p.st <= 0) { p.state = 'run'; p.hurt = 0; }
       if (p.hurt > 0) p.hurt -= dt;
     } else if (p.state === 'dive') {
-      p.st -= dt; const f = Math.exp(-1.5 * dt); p.vx *= f; p.vz *= f;
-      if (p.st <= 0) { p.state = 'down'; p.st = 0.35; }
+      // v47: tuffo di SWOS: frena di 112 a fotogramma; dopo 15 fotogrammi si rialza
+      p.st -= dt;
+      const sp = Math.hypot(p.vx, p.vz), ns = Math.max(0, sp - 112 * SW_V * 50 * dt);
+      if (sp > 0) { p.vx *= ns / sp; p.vz *= ns / sp; }
+      if (p.st <= 0) { p.state = 'down'; p.st = 0.25; }
     } else if (p.state === 'dhead') {
       p.st -= dt; const f = Math.exp(-2.5 * dt); p.vx *= f; p.vz *= f;
       if (p.st <= 0) { p.state = 'down'; p.st = 0.45; }
@@ -1414,37 +1527,46 @@ function ballTouches(g) {
   }
   if (g.mode !== 'play') return;
   for (const k of active(g)) {
-    if (k.role !== 'GK' || k.cool > 0 || (k.state !== 'run' && k.state !== 'dive')) continue;
+    if (k.role !== 'GK' || (k.state !== 'run' && k.state !== 'dive')) continue;
     const a = g.teams[k.team].attack, z0 = ownGoalZ(g, k.team);
-    const inBox = Math.abs(b.x) < PITCH.boxW / 2 && (b.z - z0) * a < PITCH.boxD && (b.z - z0) * a > -1;
+    const fB = (b.z - z0) * a;
+    const inBox = Math.abs(b.x) < PITCH.boxW / 2 && fB < PITCH.boxD && fB > -1;
     if (!inBox) continue;
-    const ks = gkSkill(k);
-    const reach = k.state === 'dive' ? 1.9 + 0.6 * ks : 1.2 + 0.3 * ks; // v29: portiere piu' bravo arriva piu' lontano
-    if (dist2(k, b) < reach && b.y < 2.6 + 0.3 * ks) {
-      const sp = Math.hypot(b.vx, b.vz);
-      if (g.lastTouch.team === k.team && sp < (g.lastTouch.id === k.id ? 10 : 3)) continue; // v40: con l'erba che frena, i passaggi arrivano piu' lenti
-      // v30: retropassaggio (passaggio di piede del compagno): il portiere non puo' prenderla con le mani, la gioca coi piedi
-      if (c.backpass && g.lastTouch.team === k.team && g.lastTouch.id !== k.id && g.lastKickBy && g.lastKickBy.team === k.team && g.lastKickBy.kind !== 'throw' && g.lastKickBy.kind !== 'header') continue;
-      // v29: in tuffo non e' garantito: dipende dalla bravura del portiere e dalla potenza del tiro
-      if (k.state === 'dive' && !k.diveTried) {
-        k.diveTried = true;
-        const pSave = clamp(0.5 + 0.42 * ks - Math.max(0, sp - 24) * 0.012, 0.2, 0.95);
-        if (rnd() > pSave) { k.cool = 0.6; continue; }
-      }
-      if (sp < 22 + 8 * ks || rnd() < 0.35 + 0.3 * ks) {
-        g.gkHold = { id: k.id, t: 0 }; g.lastTouch = { team: k.team, id: k.id }; g.offCand = null;
-        if (g.lastShot && g.lastShot.team !== k.team) g.stats[g.lastShot.team].onTarget++;
-        g.lastShot = null; passDone(g, k.team);
-        k.fx = 0; k.fz = a;
-        g.events.push({ type: 'save', catch: true });
-      } else {
-        b.vz = -b.vz * 0.35; b.vx = b.vx * 0.4 + (rnd() - 0.5) * 8; b.vy = 3.3 + rnd() * 4.9; b.spin = 0;
-        k.cool = 0.4; g.lastTouch = { team: k.team, id: k.id }; g.offCand = null;
-        if (g.lastShot && g.lastShot.team !== k.team) g.stats[g.lastShot.team].onTarget++;
-        g.lastShot = null; passDone(g, k.team);
+    // palla dei compagni: come in SWOS il portiere non la prende con le mani (la gioca coi piedi);
+    // col retropassaggio spento la rimessa laterale e il colpo di testa del compagno si possono prendere
+    const ownBall = g.lastTouch.team === k.team && g.lastTouch.id !== k.id &&
+      (c.backpass || !(g.lastKickBy && g.lastKickBy.team === k.team && (g.lastKickBy.kind === 'throw' || g.lastKickBy.kind === 'header')));
+    if (g.lastTouch.id === k.id || ownBall) continue;
+    if (k.state === 'dive') {
+      // v47: contatto del corpo in tuffo (SWOS: finestra larga quanto la figura, entro 7 unita' in profondita', palla sotto 20)
+      if (k.diveHit || b.vz * a >= 0) continue;
+      const lat = b.x - k.x, dir = Math.sign(k.vx) || 1;
+      const okX = dir < 0 ? (lat > -0.7 && lat < 2.3) : (lat < 0.7 && lat > -2.3);
+      if (okX && Math.abs(k.z - b.z) <= 7 * SW_UY && b.y <= 20 * SW_Z) { gkDiveContact(g, k); return; }
+      continue;
+    }
+    // v47: palla tra i piedi o all'altezza del petto (entro 8,5 unita', sotto 12): il portiere la raccoglie
+    if (dist2(k, b) <= 8.5 * SW_U && b.y <= 12 * SW_Z) {
+      if (g.lastShot && g.lastShot.team !== k.team) g.stats[g.lastShot.team].onTarget++;
+      g.lastShot = null; passDone(g, k.team);
+      gkClaim(g, k); g.kick.human = false;
+      g.events.push({ type: 'save', catch: true });
+      return;
+    }
+    // presa al volo di una palla alta (cross): tra 12 e 22 unita' di altezza, vicina, nel turno giusto del contatore
+    const tickHi = (gkTick(g) >> 4) & 15, T = GK_T[SW_SKILL(gkSkill(k))];
+    const inSmall = Math.abs(b.x) < PITCH.smallW / 2 && fB < PITCH.smallD;
+    if ((inSmall || tickHi < T.f3A) && b.y > 12 * SW_Z && b.y <= 22 * SW_Z && dist2(k, b) <= 1.6) {
+      g.lastShot = null; passDone(g, k.team);
+      if (tickHi < T.f30) { gkClaim(g, k); g.events.push({ type: 'save', catch: true }); }
+      else { // GoalkeeperDeflectedBall: pugno lontano dalla porta
+        const t = gkTick(g), d1 = ((t >> 2) & 15) - T.f34;
+        const spd = (d1 < 0 ? 1536 : (d1 - T.f36) < 0 ? 1024 : 512) + ((t & 511) - 256);
+        const out = norm((((t & 31) << 5) - 512) / 1000, a);
+        b.vx = out.x * spd * SW_V; b.vz = out.z * spd * SW_V; b.vy = (0.75 + (((t & 127) << 8) - 16384) / 65536) * SW_DZ;
+        g.lastTouch = { team: k.team, id: k.id }; g.kick.touched = true; g.kick.human = false;
         g.events.push({ type: 'save', catch: false });
       }
-      g.kick.human = false;
       return;
     }
   }

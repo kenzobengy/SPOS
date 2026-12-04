@@ -6,6 +6,14 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v47
+Portiere di SWOS (dalla documentazione di OpenSWOS):
+- Piazzamento: se il tiro non va in porta chiude a metà tra palla e porta; sul tiro in porta si sposta piano dove passerà la palla.
+- Tuffo solo all'ultimo (palla entro circa 4 m) e solo se camminando non ci arriva; tuffo veloce che frena in fretta, poi si rialza.
+- Presa o respinta (controllata o "sparsa") secondo le tabelle di abilità del portiere; esce sulle palle alte che ricadono in area; pugno sui cross.
+- La palla dei compagni non la prende mai con le mani.
+- Porta come in SWOS: 8,55 m tra i pali (le misure dai video comprendevano i pali), traversa a 3,4 m.
+
 ## v46
 - Retropassaggio: il portiere va sulla traiettoria della palla e non arretra mai oltre la linea di porta (erano gli autogol).
 - Portiere con la palla in mano: come in SWOS non può girarsi verso la sua porta (era il rinvio nella propria rete).
