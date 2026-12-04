@@ -6,6 +6,9 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v69
+- Pubblico solo con brusii: tolte le urla e le voci sintetiche (gol, "ohh", fischi, cori). Restano il brusio di fondo, il boato del gol fatto di rumore, gli applausi e i battimani. In attesa dei suoni veri.
+
 ## v68
 - Pubblico: urla da tifosi adulti (voce grave e roca, con il fiato) invece dei "vagiti"; boato, "ohh" e cori un'ottava più gravi; urletti un po' meno frequenti.
 

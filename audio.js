@@ -122,7 +122,7 @@ export function crowdTick(dt, excite, paused) {
   const t = ctx.currentTime, base = paused ? 0.03 : 0.055;
   st.bedGain.gain.setTargetAtTime(base + st.excite * 0.09 + Math.sin(t * 0.37) * 0.008, t, 0.25);
   st.bedLp.frequency.setTargetAtTime(800 + st.excite * 900, t, 0.3);
-  if (!paused && Math.random() < dt * (0.15 + st.excite * 1.0)) yell(t + Math.random() * 0.1, 0.06 + st.excite * 0.07, Math.random() < 0.3); // v65: urletti ogni tanto, di piu' quando l'azione scalda
+  // v69: niente urla singole: solo brusio // v65: urletti ogni tanto, di piu' quando l'azione scalda
   if (!paused) { st.nextChant -= dt; if (st.nextChant <= 0) { chant(); st.nextChant = 30 + Math.random() * 35; } }
 }
 function voices(dest, t, f0, f1, dur, n, peak, formant = 700) {
@@ -160,27 +160,20 @@ function yell(t, peak = 0.12, hi = false) {
   const w = wetTo(0.6); g.connect(w);
   o.start(t); o.stop(t + dur + 0.05); n.start(t, Math.random() * 2); n.stop(t + dur + 0.05);
 }
-export function crowdGoal() { // v65: boato pieno: esplosione, "aaah" che sale, urla, fischietti, poi applausi lunghi
+export function crowdGoal() { // v69: solo brusio: boato di rumore che si gonfia e applausi lunghi, niente voci sintetiche
   if (!ctx) return; const t = now();
-  noise(crowd, t, 6.5, 'bandpass', 800, 0.4, 1.1, 0.18);
-  noise(crowd, t + 0.1, 5, 'highpass', 1800, 0.5, 0.35, 0.3);
-  voices(crowd, t, 130, 160, 5.5, 32, 1.0, 750);
-  voices(crowd, t + 0.2, 175, 205, 4.5, 20, 0.55, 1000);
-  for (let i = 0; i < 34; i++) yell(t + Math.random() * 4.5, 0.14 + Math.random() * 0.12, Math.random() < 0.35);
-  for (let i = 0; i < 10; i++) { const t0 = t + 0.5 + Math.random() * 4, f = 2400 + Math.random() * 1400; tone(crowd, t0, f, f * (1 + Math.random() * 0.15), 0.25 + Math.random() * 0.5, 0.06, 'sine', 0.02); }
-  applause(t + 2.5, 9, 0.6);
-  st.excite = 1.2; st.goalT = 8;
+  noise(crowd, t, 6.5, 'bandpass', 700, 0.35, 1.1, 0.25);
+  noise(crowd, t + 0.1, 5.5, 'lowpass', 1600, 0.5, 0.6, 0.35);
+  noise(crowd, t + 0.2, 4.5, 'highpass', 2000, 0.5, 0.2, 0.4);
+  applause(t + 1.8, 9, 0.6);
+  st.excite = 1.2;
 }
-export function crowdOoh() { if (!ctx) return; const t = now(); voices(crowd, t, 165, 120, 1.6, 18, 0.4, 600); noise(crowd, t, 1.2, 'bandpass', 600, 0.6, 0.12, 0.2); }
-export function crowdBoo() {
-  if (!ctx) return; const t = now();
-  voices(crowd, t, 130, 115, 1.6, 14, 0.25, 420);
-  for (let i = 0; i < 6; i++) { const t0 = t + Math.random() * 0.8, f = 2200 + Math.random() * 1500; tone(crowd, t0, f, f * (0.9 + Math.random() * 0.3), 0.3 + Math.random() * 0.4, 0.04, 'sine', 0.03); }
-}
+export function crowdOoh() { if (!ctx) return; const t = now(); noise(crowd, t, 1.6, 'bandpass', 520, 0.6, 0.35, 0.25); }
+export function crowdBoo() { if (!ctx) return; const t = now(); noise(crowd, t, 1.8, 'lowpass', 380, 0.7, 0.3, 0.3); }
 export function crowdCheer() { if (!ctx) return; applause(now(), 3, 0.22); }
 function chant() { // battimani a tempo "clap clap, clap-clap-clap" e un coro di due note
   const t = now(), beat = 0.42, pat = [0, 1, 2, 2.5, 3];
   for (let rep = 0; rep < 4; rep++) for (const b of pat) { const t0 = t + (rep * 4 + b) * beat; noise(crowd, t0, 0.09, 'bandpass', 1500, 0.7, 0.16, 0.004); noise(wetTo(0.6), t0, 0.08, 'bandpass', 1200, 0.6, 0.08, 0.004); }
   const t2 = t + 16 * beat;
-  for (let rep = 0; rep < 3; rep++) { voices(crowd, t2 + rep * 1.7, 147, 147, 0.75, 16, 0.24, 700); voices(crowd, t2 + rep * 1.7 + 0.8, 123, 123, 0.8, 16, 0.24, 650); }
+  void t2; // v69: solo battimani, niente coro cantato
 }
