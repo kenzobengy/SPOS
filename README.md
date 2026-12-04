@@ -6,6 +6,16 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v52
+- Portiere: niente più autogol per il "rimbalzo" sul corpo (la regola della barriera ora vale solo per chi è in barriera, mai per il portiere).
+- Rigori come in SWOS: il portiere reagisce alla palla (si tuffa quando è a 12-20 unità), dal lato giusto 3 volte su 4; sui rigori contro, con l'opzione, scegli tu il lato con la leva.
+- Scivolata di SWOS: palla rasoterra, dritta o a 45° verso la leva, alla velocità della scivolata ×1,25 (colpetto più piano); a terra da 0,2 a 0,6 s secondo il contrasto.
+- Colpo di testa di SWOS: leva come lo sguardo = teso; di lato = 45° in volo; indietro = pallonetto; lasciata = in volo più piano; da fermo (leva al centro) verso la leva, la palla che scende va giù.
+- Rovesciata accesa di base e un po' più facile (spalle alla porta, palla alta vicina, leva verso la porta + fuoco).
+- Rientro in campo di corsa.
+- Telecamera TV: più stretta sull'azione, segue la palla anche in larghezza, anticipa il gioco e tiene la palla sopra il radar.
+- L'infortunato a terra si ferma in pausa e durante le note.
+
 ## v51
 Partita:
 - Di nuovo due tempi più recupero; il recupero si annuncia allo scadere del tempo regolamentare.

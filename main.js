@@ -47,6 +47,7 @@ if (settings.tapTouch === undefined) settings.tapTouch = 0.25;
 // v26: nuove soglie misurate sul gioco originale
 // v27: omini piu' veloci come in SWOS
 if (!settings.v27) { settings.playerSpeed = S.DEFAULTS.playerSpeed; settings.v27 = true; }
+if (!settings.v52) { settings.bicycle = true; settings.v52 = true; } // v52: rovesciata accesa
 if (!settings.v26) { settings.tapDesk = 0.23; settings.tapTouch = 0.25; settings.v26 = true; }
 settings.inputBy = Object.assign({ win: 'keyboard', mac: 'keyboard', touch: 'touch' }, settings.inputBy || {});
 // dalla v3: tempi da 2 minuti reali
@@ -489,7 +490,7 @@ function poseTarget(m, o) {
       m.hips[0].rotation.x = m.hips[1].rotation.x = 0; m.knees[0].rotation.x = 0.3; m.knees[1].rotation.x = 0.6;
       m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -2.6;
       if (o.hurt != null) { // v36: infortunato: si tiene la gamba e si dondola dal dolore
-        const t = performance.now() / 1000, w = Math.sin(t * 7);
+        const t = game ? (game.time || 0) : 0, w = Math.sin(t * 7); // v52: tempo di gioco: in pausa e durante le note si ferma
         m.body.rotation.z = 0.25 * w; m.hips[0].rotation.x = -0.9 - 0.3 * w; m.knees[0].rotation.x = 1.6;
         m.knees[1].rotation.x = 0.4 + 0.3 * Math.abs(w); m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -0.9; m.elbows[0].rotation.x = m.elbows[1].rotation.x = -1.2;
       }
@@ -627,20 +628,30 @@ function updateCamera(dt, snap, ballIn) {
 }
 
 // v51: telecamera TV (PES/FIFA): sta sulla linea laterale (lato x positivo), alta, segue la palla in lunghezza
-const tvc = { z: 0, x: 0, init: false };
+const tvc = { z: 0, x: 0, off: 0, init: false };
 function updateTvCamera(dt, snap, b) {
   camera = tvCam;
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   const far = settings.camera === 'tvfar';
-  const back = far ? 78 : 50, up = far ? 46 : 27, fov = (far ? 26 : 24) / (settings.zoom || 1);
+  // v52: piu' stretta sull'azione, come PES/FIFA; segue la palla anche in larghezza e anticipa dove va il gioco
+  const back = far ? 78 : 50, up = far ? 44 : 26, fov = (far ? 22 : 19.5) / (settings.zoom || 1);
   tvCam.aspect = w / h; tvCam.fov = fov; tvCam.updateProjectionMatrix();
-  const k = snap || !tvc.init ? 1 : 1 - Math.exp(-3.2 * dt); tvc.init = true;
-  const tz = THREE.MathUtils.clamp(b.z + (b.vz || 0) * 0.25, -HL + (far ? 18 : 12), HL - (far ? 18 : 12));
-  const tx = THREE.MathUtils.clamp(b.x * 0.55, -HW * 0.5, HW * 0.5);
+  const k = snap || !tvc.init ? 1 : 1 - Math.exp(-3 * dt); tvc.init = true;
+  const lead = 0.55;
+  const tz = THREE.MathUtils.clamp(b.z + (b.vz || 0) * lead, -HL + (far ? 14 : 9), HL - (far ? 14 : 9));
+  const tx = THREE.MathUtils.clamp(b.x + (b.vx || 0) * lead * 0.5, -HW, HW);
   tvc.z += (tz - tvc.z) * k; tvc.x += (tx - tvc.x) * k;
-  tvCam.position.set(HW + back, up, tvc.z * 0.92);
-  tvCam.lookAt(tvc.x, 0, tvc.z);
-  // per il radar: quanto campo si vede in lunghezza (circa)
+  // la palla resta un po' sopra il centro dello schermo: cosi' l'azione sulla fascia vicina non finisce sotto il radar
+  const wantOff = (far ? 6 : 4.5) + (radarOverlay && radarH ? 2 : 0);
+  tvc.off += (wantOff - tvc.off) * (snap ? 1 : 1 - Math.exp(-2 * dt));
+  tvCam.position.set(HW + back, up, tvc.z * 0.94);
+  tvCam.lookAt(tvc.x + tvc.off, 0, tvc.z);
+  // se la palla scende comunque sotto il bordo alto del radar, la telecamera la riporta su
+  if (radarOverlay && radarH) {
+    tvCam.updateMatrixWorld(); const pv = new THREE.Vector3(b.x, 0, b.z).project(tvCam);
+    const py = (1 - pv.y) / 2 * h;
+    if (py > radarTop - 30) { tvc.off += (py - radarTop + 30) / h * 10; tvCam.lookAt(tvc.x + tvc.off, 0, tvc.z); }
+  }
   const dist = Math.hypot(back + HW - tvc.x, up);
   cam.len = 2 * dist * Math.tan(THREE.MathUtils.degToRad(fov) / 2) * (w / h); cam.viewW = W; cam.x = 0; cam.z = tvc.z;
 }
@@ -1200,7 +1211,7 @@ function drawFrame(g = game) {
     let throwin = 0;
     if (g.mode === 'restart' && g.restart.type === 'throw' && g.restart.taker === p.id) { throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
     else if (throwVis && throwVis.id === p.id && performance.now() - throwVis.t < 380) throwin = 0.001;
-    const writhe = p.state === 'down' && p.hurt > 0 ? (Math.floor(performance.now() / 280) % 2) : null; // v36: l'infortunato si contorce
+    const writhe = p.state === 'down' && p.hurt > 0 ? (Math.floor((g.time || 0) * 1000 / 280) % 2) : null; // v36: l'infortunato si contorce
     const extra = { diveSide: -Math.sign(p.vx * att || 1), holding: !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe };
     if (settings.sprites === 'swos' && sprites[i]) {
       m.root.visible = false;

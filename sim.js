@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v51';
+export const VERSION = 'v52';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -52,7 +52,7 @@ export const DEFAULTS = {
   // i movimenti sembrano uguali in tutte le direzioni, come sul monitor dell'Amiga
   vScale: 1.25,
   offside: false,       // fuorigioco (in SWOS non c'era): opzione
-  bicycle: false,       // rovesciata (opzione)
+  bicycle: true,        // rovesciata (v52: accesa di base)
   // livelli della modalita' test: squadra 0 = tua, cambia a ogni tempo
   difficulty: 'NORMALE',                  // v51: livello del computer (FACILE, NORMALE, DIFFICILE, CAMPIONE)
   humanLevel: 'FORTI',                    // la tua squadra
@@ -816,7 +816,9 @@ function startSlide(g, p, dir) {
   if (p.state !== 'run' || p.slideCool > 0) return;
   const d = norm(dir.x, dir.z);
   if (d.x || d.z) { p.fx = d.x; p.fz = d.z; }
-  p.state = 'slide'; p.st = g.cfg.slideTime; p.slideCool = 1.3;
+  // v52: SWOS: scivola finche' la velocita' si esaurisce (~0,38 s), poi resta a terra secondo il contrasto (30..9 fotogrammi)
+  p.slideDown = [30, 27, 24, 21, 18, 15, 12, 9][SW_SKILL(sk(p, 'tac'))] / 50;
+  p.state = 'slide'; p.st = g.cfg.slideMove + p.slideDown; p.slideCool = 1.3;
   p.vx = p.fx * g.cfg.slideSpeed; p.vz = p.fz * g.cfg.slideSpeed;
   p.slideWonBall = false;
   g.events.push({ type: 'slide' });
@@ -829,7 +831,7 @@ function startHeader(g, p, dir, dive) {
   if (p.state !== 'run') return;
   const d = norm(dir.x, dir.z);
   const hd = (d.x || d.z) ? d : { x: p.fx, z: p.fz };
-  p.fx = hd.x; p.fz = hd.z; p.hdir = hd; p.headDone = false;
+  p.fx = hd.x; p.fz = hd.z; p.hdir = hd; p.headDone = false; p.hStatic = !dive && !(d.x || d.z); // v52: leva al centro = colpo di testa da fermo (SWOS)
   if (dive) { p.state = 'dhead'; p.st = 0.42; p.vx = hd.x * 7.5; p.vz = hd.z * 7.5; }
   else { p.state = 'jhead'; p.st = 0.38; p.vx *= 0.5; p.vz *= 0.5; }
   p.dvx = p.dvz = 0;
@@ -840,14 +842,32 @@ function headerHit(g, p) {
   if (g.mode === 'play' && checkOffside(g, p)) return;
   markOffside(g, p);
   passDone(g, p.team);
-  const inc = norm(b.vx, b.vz), bs = Math.hypot(b.vx, b.vz);
-  let out = norm(p.hdir.x + inc.x * 0.45, p.hdir.z + inc.z * 0.45);
-  if (!out.x && !out.z) out = p.hdir;
-  const hs = sk(p, 'hea');
-  out = rotate(out, gauss() * (1 - hs) * 0.12);
-  const hold = p.id === g.controlled && p.team === 0 ? clamp((p.headHold || 0) / 0.3, 0, 1) : 0.6;
-  const sp = clamp(8 + bs * 0.35 + 5 * hs + (p.state === 'dhead' ? 3 : 0) + hold * 6, 8, 30) * g.cfg.ballSpeed; p.headHold = 0;
-  b.vx = out.x * sp; b.vz = out.z * sp; b.vy = p.state === 'dhead' ? 1.0 : 2.6; b.spin = 0;
+  // v52: colpo di testa di SWOS: la palla va in una delle 8 direzioni decise dalla leva rispetto a dove guardi,
+  // con la forza che viene dallo slancio; l'abilita' di testa toglie solo forza (0..-336)
+  const human = p.id === g.controlled && p.team === 0, i = human ? (g.inp || {}) : {};
+  const face = norm(p.hdir.x, p.hdir.z), hasIn = !!(i.dx || i.dz);
+  const inp = hasIn ? norm(i.dx, i.dz) : face;
+  const hsk = SW_SKILL(sk(p, 'hea')), skillLoss = (7 - hsk) * 48;
+  let out = face, sp, vyU;
+  if (p.hStatic) {
+    // da fermo: 1792, verso la leva (o dove guardi); la palla che scende viene spinta giu' (velocita' verticale invertita e dimezzata)
+    out = inp; sp = 1792 - skillLoss; vyU = null;
+  } else {
+    sp = ((gkTick(g) & 2) ? 1024 : 2048) * 1.25;          // slancio pieno o dimezzato al momento del colpo
+    let ang = Math.atan2(face.x * inp.z - face.z * inp.x, face.x * inp.x + face.z * inp.z); // angolo leva-sguardo
+    const step = Math.round(Math.abs(ang) / (Math.PI / 4)), sg = Math.sign(ang) || 1;
+    vyU = 0.625;
+    if (human && !hasIn) { vyU = 2.0; sp -= sp / 4; }                                  // leva lasciata: in volo
+    else if (step === 1) out = rotate(face, sg * Math.PI / 4);                         // di striscio
+    else if (step === 2) { out = rotate(face, sg * Math.PI / 4); vyU = 2.0; sp -= sp / 4; }   // di lato: in volo
+    else if (step === 3) { out = rotate(face, sg * Math.PI / 4); vyU = 2.25; sp -= sp / 16; } // indietro di lato: pallonetto
+    else if (step >= 4) { vyU = 2.25; sp -= sp / 16; }                                 // tutta indietro: pallonetto
+    sp -= skillLoss;
+  }
+  p.headHold = 0;
+  sp = Math.max(sp, 600) * SW_V * g.cfg.ballSpeed;
+  b.vx = out.x * sp; b.vz = out.z * sp; b.spin = 0;
+  b.vy = vyU == null ? -(b.vy || 0) / 2 : vyU * SW_DZ;
   p.headDone = true; p.cool = 0.3;
   g.lastShot = null;
   if (towardGoal(g, p.team, b.x, b.z, out, 25)) { g.stats[p.team].shots++; g.lastShot = { team: p.team }; }
@@ -951,7 +971,7 @@ function cpuSubs(g) {
 
 // v51: uscita e rientro delle squadre (fine tempo, fine partita): camminano verso il tunnel a bordo campo
 const TUNNEL = { x: -(PITCH.W / 2 + 4), z: 0 };
-export const WALK_OFF = 5, WALK_ON = 5;
+export const WALK_OFF = 5, WALK_ON = 3.2;
 function walkTeams(g, dt, dest) {
   let still = false;
   for (const p of g.players) {
@@ -961,7 +981,7 @@ function walkTeams(g, dt, dest) {
     p.state = 'run'; p.hurt = 0;
     if (d < 0.3) { p.vx = p.vz = 0; continue; }
     still = true;
-    const sp = Math.min(5.5, d / dt);
+    const sp = Math.min(g.reentry ? 11 : 5.5, d / dt);   // v52: si rientra di corsa
     p.vx = dx / d * sp; p.vz = dz / d * sp; p.x += p.vx * dt; p.z += p.vz * dt; p.fx = dx / d; p.fz = dz / d;
     p.anim = (p.anim || 0) + sp * dt * 1.6;
   }
@@ -1149,7 +1169,7 @@ function humanControl(g, inp, dt) {
     else if (g.mode === 'play' && b.y >= 0.9 && d < 5) {
       // palla alta: rovesciata (opzione, leva indietro) oppure colpo di testa a tempo
       const back = hasDir && (inp.dx * oldF.x + inp.dz * oldF.z) < -0.5;
-      if (c.bicycle && back && d < 1.8 && b.y < 2.4) doBicycle(g, p, { x: inp.dx, z: inp.dz });
+      if (c.bicycle && back && d < 2.3 && b.y > 0.8 && b.y < 2.7) doBicycle(g, p, { x: inp.dx, z: inp.dz }); // v52: finestra un po' piu' larga
       else startHeader(g, p, hasDir ? { x: inp.dx, z: inp.dz } : oldF, b.y < 1.7);
     }
     else if (d < 2.4 && b.y < 1.0) g.hold = { on: true, t: 0, dir: { x: p.fx, z: p.fz }, play: true, kicked: false };
@@ -1246,15 +1266,8 @@ const sinceReady = g => g.restart ? g.modeT - g.restart.readyT : 0;
 
 function afterRestartKick(g, type) {
   g.mode = 'play'; g.restart = null;
-  for (const p of g.players) p.wall = false;
-  if (type === 'penalty') {
-    // il portiere sceglie un lato
-    const k = active(g).find(p => p.role === 'GK' && p.team !== g.lastTouch.team);
-    if (k) {
-      const r = rnd(), s = r < 0.4 ? -1 : r < 0.8 ? 1 : 0;
-      if (s) { k.state = 'dive'; k.diveHit = false; k.diveHigh = false; k.st = 0.3; k.vx = s * 2048 * SW_V; k.vz = 0; k.fx = s; k.fz = 0; g.events.push({ type: 'dive' }); }
-    }
-  }
+  for (const p of g.players) { if (p.wall && type === 'freekick') p.wallT = g.time || 0; p.wall = false; }
+  // v52: sul rigore niente piu' tuffo a caso al momento del tiro: il portiere reagisce alla palla come in SWOS
 }
 
 // ---------- intelligenza artificiale ----------
@@ -1703,6 +1716,8 @@ function gkShouldDive(g, k, def, T, tickDive) {
   const b = g.ball, c = g.cfg, a = g.teams[k.team].attack;
   const dy = (b.z - k.z) * a / SW_UY;                          // unita' di SWOS davanti al portiere
   if (dy < 0) return dy >= -10;
+  // v52: rigore (SWOS): si tuffa quando la palla e' a 12 unita' (a volte 20), il lato lo decide gkDive
+  if (g.kick && g.kick.penalty && !g.kick.touched && g.kick.team !== k.team) return dy <= ((rnd() * 4 | 0) ? 12 : 20);
   if (dy > 24) return false;
   const vy = -b.vz * c.vScale * a / SW_UY / 50;                // unita'/fotogramma verso il portiere
   if (vy <= 0) return false;
@@ -1771,7 +1786,7 @@ function movePlayers(g, dt) {
     p.cool -= dt; p.slideCool -= dt;
     if (p.state === 'slide') {
       p.st -= dt;
-      const moving = p.st > c.slideTime - c.slideMove;
+      const moving = p.st > (p.slideDown ?? (c.slideTime - c.slideMove));
       if (moving) { const sp = Math.hypot(p.vx, p.vz), ns = Math.max(0, sp - c.slideDecel * dt); if (sp > 0) { p.vx *= ns / sp; p.vz *= ns / sp; } }
       else { const f = Math.exp(-14 * dt); p.vx *= f; p.vz *= f; }
       if (p.st <= 0) { p.state = 'run'; }
@@ -1807,7 +1822,7 @@ function movePlayers(g, dt) {
     const dx = b.x - a.x, dz = b.z - a.z, d = len(dx, dz);
     if (d < 0.9 && g.mode === 'play') {
       for (const [s, o] of [[a, b], [b, a]]) {
-        if (s.state === 'slide' && s.st > g.cfg.slideTime - g.cfg.slideMove && o.team !== s.team && o.state === 'run' && !(g.gkHold && g.gkHold.id === o.id)) {
+        if (s.state === 'slide' && s.st > (s.slideDown ?? (g.cfg.slideTime - g.cfg.slideMove)) && o.team !== s.team && o.state === 'run' && !(g.gkHold && g.gkHold.id === o.id)) {
           o.state = 'down'; o.st = 1.0; g.events.push({ type: 'tackled' });
           // fallo se la scivolata non ha preso prima il pallone
           if (!s.slideWonBall) {
@@ -1898,7 +1913,7 @@ function ballTouches(g) {
     // v51: chi ha la palla al piede non viene "spinto" dai compagni che gli passano addosso (in SWOS la palla la tocca solo chi la controlla)
     if (g.dribbler != null && g.dribbler !== p.id && g.players[g.dribbler].team === p.team) continue;
     const d = dist2(p, b);
-    if (p.state === 'slide' && p.st < g.cfg.slideTime - g.cfg.slideMove) continue; // a terra: non tocca piu' il pallone
+    if (p.state === 'slide' && p.st < (p.slideDown ?? (g.cfg.slideTime - g.cfg.slideMove))) continue; // a terra: non tocca piu' il pallone
     const r = p.state === 'slide' ? 0.8 + 0.4 * sk(p, 'tac') : 0.75;
     if (d < r && b.y < (p.state === 'slide' ? 0.6 : 0.45) && d < bd) { bd = d; best = p; }
   }
@@ -1911,14 +1926,21 @@ function ballTouches(g) {
   const ctl = sk(p, 'ctl');
   if (g.kick) g.kick.touched = true;
   if (p.state === 'slide') {
-    // scivolata: piu' hai tenuto premuto, piu' lontano; la leva durante la scivolata indirizza la palla
-    let dir = { x: p.fx, z: p.fz }, pw = 9; // v39: la scivolata sposta la palla di qualche metro, non la spara via
-    if (p.id === g.controlled && p.team === 0 && p.slideHold !== undefined) {
-      pw = 6 + clamp(p.slideHold / 0.4, 0, 1) * 9;
-      const i = g.inp || {};
-      if (i.dx || i.dz) dir = norm(p.fx * 0.35 + i.dx, p.fz * 0.35 + i.dz);
+    // v52: scivolata di SWOS: la palla parte dritta o di 45 gradi verso la leva (mai in mezzo), rasoterra,
+    // alla velocita' della scivolata x1,25 (computer x1); col colpetto ("stab") piu' piano; poi chi scivola rallenta
+    let dir = { x: p.fx, z: p.fz };
+    const human = p.id === g.controlled && p.team === 0;
+    const i = human ? (g.inp || {}) : null;
+    if (i && (i.dx || i.dz)) {
+      const n = norm(i.dx, i.dz), dot = n.x * p.fx + n.z * p.fz, cr = p.fx * n.z - p.fz * n.x;
+      if (Math.abs(dot) < Math.cos(Math.PI / 8)) dir = rotate(dir, Math.sign(cr) * Math.PI / 4);
     }
-    b.vx = dir.x * pw * g.cfg.ballSpeed; b.vz = dir.z * pw * g.cfg.ballSpeed; b.vy = 0.8; b.spin = 0;
+    const ps = Math.hypot(p.vx, p.vz);
+    let bs;
+    if (human && p.slideHold !== undefined && p.slideHold < 0.08 && !(g.inp && g.inp.fire)) { const rest = ps / 2; bs = rest * 1.5; p.vx *= 0.5; p.vz *= 0.5; }
+    else { bs = human ? ps * 1.25 : ps; p.vx *= 0.5; p.vz *= 0.5; }
+    bs = Math.max(bs, 3);
+    b.vx = dir.x * bs * g.cfg.ballSpeed; b.vz = dir.z * bs * g.cfg.ballSpeed; b.spin = 0; if (b.vy > 0) b.vy = 0;
     p.cool = 0.4; p.slideWonBall = true;
   } else if (ballSp > 22 && g.lastTouch.id !== p.id && rnd() < (1 - ctl) * 0.35) {
     // stop sbagliato: il pallone rimbalza via
@@ -2068,7 +2090,8 @@ function moveBall(g, inp, dt) {
   // barriera: il pallone basso rimbalza sui giocatori della barriera (anche appena calciato)
   if (g.mode === 'play' && b.y < 1.9) {
     for (const p of active(g)) {
-      if (p.team === g.lastTouch.team || p.state === 'down') continue;
+      if (p.team === g.lastTouch.team || p.state === 'down' || p.role === 'GK') continue;
+      if (!(p.wallT > 0 && (g.time || 0) - p.wallT < 1.5)) continue;   // v52: solo chi era in barriera (prima anche il portiere: autogol)
       if (k.t < 0.6 && dist2(p, b) < 0.45 && Math.hypot(b.vx, b.vz) > 12) {
         const n = norm(b.x - p.x, b.z - p.z);
         b.vx = n.x * 8 + (rnd() - 0.5) * 4; b.vz = n.z * 8; b.vy = 2.4; b.spin = 0;
