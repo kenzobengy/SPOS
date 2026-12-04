@@ -1398,7 +1398,8 @@ function updateTvCamera(dt, snap, b) {
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   const far = settings.camera === 'tvfar';
   // v52: piu' stretta sull'azione, come PES/FIFA; segue la palla anche in larghezza e anticipa dove va il gioco
-  const back = far ? 78 : 50, up = far ? 50 : 31, fov = (far ? 18.7 : 21.5) / (settings.zoom || 1); // v57: un po' piu' alta: piu' campo, meno fondo // v55: TV lontana ~15% piu' vicina // v54: vicina un pelo piu' larga, lontana un po' piu' stretta
+  const ph = settings.platform === 'touch' && !far; // v80: sul telefono la TV vicina e' piu' vicina e un po' piu' bassa (giocatori piu' grandi)
+  const back = far ? 78 : ph ? 42 : 50, up = far ? 50 : ph ? 26 : 31, fov = (far ? 18.7 : ph ? 20 : 21.5) / (settings.zoom || 1); // v57: un po' piu' alta: piu' campo, meno fondo // v55: TV lontana ~15% piu' vicina // v54: vicina un pelo piu' larga, lontana un po' piu' stretta
   tvCam.aspect = w / h; tvCam.fov = fov; tvCam.updateProjectionMatrix();
   const k = snap || !tvc.init ? 1 : 1 - Math.exp(-3 * dt); tvc.init = true;
   const lead = 0.55;
