@@ -993,11 +993,59 @@ function rebuildPlayer(id) {
 const WX = { obj: null, kind: null, pos: null, n: 0 };
 const flakeTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 32; const c = cv.getContext('2d'), g = c.createRadialGradient(16, 16, 0, 16, 16, 16);
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(cv); })();
+// ---------- v73: meteo "a terra": gocce che fanno cerchi sul prato, neve che imbianca il campo con le orme ----------
+const GR = { rings: [], snowMesh: null, snowCv: null, snowCtx: null, snowTex: null, acc: 0, frame: 0, lastB: null };
+const SNOW_PX = 5, SNOW_HX = HW + 4, SNOW_HZ = HL + 4;
+const ringGeo = new THREE.RingGeometry(0.85, 1, 20);
+function setupGround(kind) {
+  for (const r of GR.rings) scene.remove(r.m); GR.rings = [];
+  if (GR.snowMesh) { scene.remove(GR.snowMesh); GR.snowTex.dispose(); GR.snowMesh = null; }
+  if (kind === 'rain' || kind === 'heavy') {
+    for (let i = 0; i < 90; i++) {
+      const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xdfeaf2, transparent: true, opacity: 0, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); GR.rings.push({ m, t: 1, life: 1, size: 0.3 });
+    }
+  }
+  if (kind === 'snow') {
+    const cv = document.createElement('canvas'); cv.width = Math.round(SNOW_HX * 2 * SNOW_PX); cv.height = Math.round(SNOW_HZ * 2 * SNOW_PX);
+    const c = cv.getContext('2d');
+    c.fillStyle = 'rgba(250,252,255,.42)'; c.fillRect(0, 0, cv.width, cv.height);
+    for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(255,255,255,${0.05 + Math.random() * 0.12})`; c.beginPath(); c.arc(Math.random() * cv.width, Math.random() * cv.height, 2 + Math.random() * 7, 0, Math.PI * 2); c.fill(); }
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(SNOW_HX * 2, SNOW_HZ * 2), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.012; m.receiveShadow = true; scene.add(m);
+    Object.assign(GR, { snowMesh: m, snowCv: cv, snowCtx: c, snowTex: tex, acc: 0 });
+  }
+}
+function ripple(x, z, size, life) {
+  const r = GR.rings.find(q => q.t >= q.life); if (!r) return;
+  r.t = 0; r.life = life; r.size = size; r.m.position.set(x, 0.018, z); r.m.visible = true;
+}
+function updateGround(dt, cx, cz) {
+  if (!dt || !game) return;
+  if (GR.rings.length) {
+    const rate = WX.kind === 'heavy' ? 55 : 28;
+    let n = rate * dt; while (n > 0) { if (Math.random() < n) ripple(cx + (Math.random() - 0.5) * 60, cz + (Math.random() - 0.5) * 70, 0.25 + Math.random() * 0.25, 0.6 + Math.random() * 0.4); n -= 1; }
+    for (const p of game.players) { const v = Math.hypot(p.vx || 0, p.vz || 0); if (!p.off && v > 4 && Math.random() < dt * 3) ripple(p.x, p.z, 0.45, 0.5); } // schizzi sotto chi corre
+    const b = game.ball; if (GR.lastB != null && GR.lastB < -2 && b.vy >= 0 && b.y < 0.4) ripple(b.x, b.z, 0.9, 0.7); GR.lastB = b.vy; // rimbalzo della palla
+    for (const r of GR.rings) { if (r.t >= r.life) continue; r.t += dt; const k = Math.min(1, r.t / r.life);
+      r.m.scale.setScalar(r.size * (0.3 + k * 1.6)); r.m.material.opacity = 0.45 * (1 - k); if (k >= 1) r.m.visible = false; }
+  }
+  if (GR.snowMesh) {
+    const c = GR.snowCtx, P = SNOW_PX;
+    c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,.22)';
+    for (const p of game.players) { if (p.off || Math.hypot(p.vx || 0, p.vz || 0) < 0.5) continue; c.beginPath(); c.arc((p.x + SNOW_HX) * P, (p.z + SNOW_HZ) * P, 0.32 * P, 0, Math.PI * 2); c.fill(); } // orme
+    const b = game.ball; if (b.y < 0.35 && Math.hypot(b.vx, b.vz) > 0.5) { c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.arc((b.x + SNOW_HX) * P, (b.z + SNOW_HZ) * P, 0.2 * P, 0, Math.PI * 2); c.fill(); } // scia della palla
+    c.globalCompositeOperation = 'source-over';
+    GR.acc += dt; if (GR.acc > 0.6) { GR.acc = 0; c.fillStyle = 'rgba(250,252,255,.012)'; c.fillRect(0, 0, GR.snowCv.width, GR.snowCv.height); } // continua a nevicare: il campo si imbianca e le orme si richiudono
+    if ((GR.frame++ & 1) === 0) GR.snowTex.needsUpdate = true;
+  }
+}
 function setupWeather() {
   if (WX.obj) { scene.remove(WX.obj); WX.obj.geometry.dispose(); WX.obj = null; }
   const t = game && game.cfg.pitchType;
   const kind = t === 'GHIACCIATO' ? 'snow' : t === 'FANGOSO' ? 'heavy' : t === 'BAGNATO' ? 'rain' : null;
-  WX.kind = kind;
+  WX.kind = kind; setupGround(kind);
   sun.intensity = kind === 'heavy' ? 0.75 : kind ? 1.0 : 1.4;
   if (!kind) return;
   const n = kind === 'heavy' ? 4200 : kind === 'rain' ? 1800 : 3200, geo = new THREE.BufferGeometry();
@@ -1025,21 +1073,21 @@ function drawWeatherOverlay(dt) {
   wxCv.style.width = window.innerWidth + 'px'; wxCv.style.height = window.innerHeight + 'px';
   c.clearRect(0, 0, w, h);
   if (!on) return;
-  const snow = WX.kind === 'snow', n = snow ? 130 : WX.kind === 'heavy' ? 340 : 170;
+  const snow = WX.kind === 'snow', n = snow ? 60 : WX.kind === 'heavy' ? 120 : 70; // v73: dall'alto meteo leggero (il resto lo fa il prato)
   while (WXS.length < n) WXS.push({ x: Math.random() * w, y: Math.random() * h, s: 0.5 + Math.random(), p: Math.random() * 6 });
   WXS.length = n;
-  if (snow) c.fillStyle = 'rgba(255,255,255,.75)'; else { c.strokeStyle = WX.kind === 'heavy' ? 'rgba(210,225,240,.55)' : 'rgba(210,225,240,.42)'; c.lineWidth = 1; c.beginPath(); }
+  if (snow) c.fillStyle = 'rgba(255,255,255,.5)'; else { c.strokeStyle = WX.kind === 'heavy' ? 'rgba(210,225,240,.32)' : 'rgba(210,225,240,.25)'; c.lineWidth = 0.8; c.beginPath(); }
   for (const f of WXS) {
     if (snow) { f.y += dt * 28 * f.s; f.x += dt * (10 + Math.sin(f.p + f.y / 30) * 14); }
     else { f.y += dt * 520 * f.s; f.x -= dt * 120 * f.s; }
     if (f.y > h) { f.y -= h; f.x = Math.random() * w; } if (f.x < 0) f.x += w; if (f.x > w) f.x -= w;
-    if (snow) { c.beginPath(); c.arc(f.x, f.y, 0.7 + f.s * 1.0, 0, Math.PI * 2); c.fill(); }
-    else { c.moveTo(f.x, f.y); c.lineTo(f.x + 4 * f.s, f.y - 16 * f.s); }
+    if (snow) { c.beginPath(); c.arc(f.x, f.y, 0.5 + f.s * 0.6, 0, Math.PI * 2); c.fill(); }
+    else { c.moveTo(f.x, f.y); c.lineTo(f.x + 2 * f.s, f.y - 8 * f.s); }
   }
   if (!snow) c.stroke();
 }
 function updateWeather(dt, cx, cz) {
-  drawWeatherOverlay(dt);
+  drawWeatherOverlay(dt); updateGround(dt, cx, cz);
   if (!WX.obj) return;
   WX.obj.visible = camera !== orthoCam;
   if (WX.kind !== 'snow') WX.obj.position.set(cx, 0, cz); // la neve resta ferma sul campo: non scivola piu' insieme all'azione
