@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v34';
+export const VERSION = 'v35';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -529,7 +529,16 @@ function doKick(g, p, kind, power, dirIn, human, target) {
       const dEff2 = Math.hypot(tx - b.x, (tz - b.z) / c.vScale);
       speed = clamp(12 + dEff2 * (0.28 + D), c.passMin, c.passMax);
       dir = norm(tx - b.x, (tz - b.z) / c.vScale);
-      g.passTo = { id: t.id };
+      g.passTo = { id: t.id, from: p.id, ctl: null };
+      // v35: come in SWOS, durante un tuo passaggio il ricevitore lo guida il computer; tu controlli il compagno
+      // piu' vicino alla palla (escluso chi calcia e chi riceve) finche' il ricevitore non tocca il pallone
+      if (p.team === 0) {
+        let bd = 1e9;
+        for (const m of active(g)) if (m.team === 0 && m.role !== 'GK' && m.id !== p.id && m.id !== t.id) {
+          const d = Math.hypot(m.x - b.x, m.z - b.z); if (d < bd) { bd = d; g.passTo.ctl = m.id; }
+        }
+        if (g.passTo.ctl == null) g.passTo.ctl = p.id;
+      }
     } else speed = 20;
     // precisione del passaggio
     const ps = sk(p, 'pas');
@@ -726,6 +735,14 @@ function selectControlled(g) {
   if (g.gkHold) { const k = g.players[g.gkHold.id]; if (k.team === 0) { g.controlled = k.id; return; } }
   if (g.hold.on || g.mode === 'foul' || g.mode === 'card') return;
   const b = g.ball;
+  // v35: passaggio in viaggio: il controllo resta sul compagno scelto alla battuta, il ricevitore diventa tuo quando tocca palla
+  const pt = g.passTo;
+  if (pt && pt.ctl != null) {
+    const moving = Math.hypot(b.vx, b.vz) > 3;
+    if (g.mode === 'play' && g.lastTouch.team === 0 && g.lastTouch.id === pt.from && moving && !g.players[pt.ctl].off) { g.controlled = pt.ctl; return; }
+    pt.ctl = null;
+    if (g.lastTouch.id === pt.id) { g.controlled = pt.id; return; }
+  }
   const px = b.x + b.vx * 0.25, pz = b.z + b.vz * 0.25 * g.cfg.vScale;
   let best = null, bd = 1e9;
   for (const p of active(g)) {
