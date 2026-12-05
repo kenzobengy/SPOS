@@ -14,6 +14,7 @@ jobs:
         run: |
           git clone https://github.com/benbaker76/OpenSWOS.git oswos
           cd oswos && git checkout 5103818
+          git submodule update --init --depth 1 third_party/glslang third_party/SPIRV-Cross third_party/swosgfx
           cp ../openlab-src/spos_openlab.c src/
       - name: Emscripten
         run: |
