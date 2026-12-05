@@ -95,12 +95,15 @@ if (q.get('env') && zipBuf) {
     legenda: { f: '[secondi, stato]: stato del gioco 10 volte al secondo (ball: x,y,z,velocita,destX,destY; top/bot: has = ha la palla, ctl = giocatore controllato, pl = [x,y,stato,velocita] per i 11)', note: 'le tue note con lo stato del gioco in quel momento' },
     f: [], note: [] };
   const t0 = performance.now();
-  const state = () => { try { return JSON.parse(Module.ccall('spos_state', 'string', [], [])); } catch (e) { return null; } };
+  let ready = false;
+  const state = () => { if (!ready) return null; try { return JSON.parse(Module.ccall('spos_state', 'string', [], [])); } catch (e) { return null; } };
   const save = () => { rec.fine = now(); const t = JSON.stringify(rec); try { localStorage.setItem('openlab-lastlog', t); } catch (e) { /* troppo grande: resta solo il download */ } return t; };
   let ended = false;
   const finish = () => { if (ended) return; ended = true; const t = save(); download(t, 'OpenLab_registro_' + rec.inizio.replace(/[:.]/g, '-') + '.json'); $('end').style.display = 'flex'; $('dlAgain').onclick = () => download(t, 'OpenLab_registro.json'); };
   window.Module = {
     canvas: $('canvas'),
+    locateFile: f => 'game/' + f,
+    onRuntimeInitialized: () => { ready = true; },
     print: t => { console.log(t); if (/TEST FRIENDLY DONE/.test(t)) finish(); },
     printErr: t => console.warn(t),
     onExit: () => finish(),
@@ -114,7 +117,7 @@ if (q.get('env') && zipBuf) {
       }
     }],
   };
-  setInterval(() => { if (ended || !Module.calledRun) return; const s = state(); if (s) rec.f.push([+((performance.now() - t0) / 1000).toFixed(2), s]); }, 100);
+  setInterval(() => { if (ended || !ready) return; const s = state(); if (s) rec.f.push([+((performance.now() - t0) / 1000).toFixed(2), s]); }, 100);
   // ---------- tasto N: nota (con il gioco in pausa) ----------
   const key = (type, k, code, kc) => { const ev = new KeyboardEvent(type, { key: k, code, bubbles: true, cancelable: true }); Object.defineProperty(ev, 'keyCode', { get: () => kc }); Object.defineProperty(ev, 'which', { get: () => kc }); window.dispatchEvent(ev); document.dispatchEvent(ev); };
   const pauseToggle = () => { key('keydown', 'p', 'KeyP', 80); setTimeout(() => key('keyup', 'p', 'KeyP', 80), 60); };
