@@ -23,7 +23,12 @@ jobs:
         run: |
           source emsdk/emsdk_env.sh
           mkdir -p /tmp/noassets
-          cd oswos && make WASM=1 NETPLAY=0 SWOS_ASSETS=/tmp/noassets -j"$(nproc)"
+          cd oswos
+          if ! make WASM=1 NETPLAY=0 SWOS_ASSETS=/tmp/noassets -j"$(nproc)" > ../build.log 2>&1; then
+            grep -n -i -m 15 "error" ../build.log | while IFS= read -r l; do echo "::error::${l:0:400}"; done
+            tail -n 25 ../build.log | while IFS= read -r l; do echo "::warning::${l:0:400}"; done
+            exit 1
+          fi
           ls -la dist/web
       - name: Pubblica in openlab/game
         run: |
