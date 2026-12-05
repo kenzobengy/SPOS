@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v80';
+export const VERSION = 'v81';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -38,7 +38,8 @@ export const DEFAULTS = {
   ballSpeed: 1.0,        // cursore Velocita' palla
   headerAftertouch: false, // effetto dopo il colpo di testa (opzione)
   backpass: true,        // v30: retropassaggio: niente presa con le mani su passaggio di piede del compagno
-  gkHoldLimit: false,    // v30: palla in mano al massimo 6 s, poi a terra
+  gkHoldLimit: false,
+  poolPhysics: false,   // v81: realismo: nelle pozzanghere (e nella lava) la palla rallenta e rimbalza meno    // v30: palla in mano al massimo 6 s, poi a terra
   stoppage: false,       // v30: recupero calcolato sul tempo perso
   injuries: true,        // v34: infortuni semplici (giocatore piu' lento)
   stoppageShow: true,    // v30: minuti di recupero annunciati (false = a sorpresa)
@@ -423,6 +424,11 @@ export function setTactic(g, team, key) {
 }
 const toSw = (g, team, x, z) => { const r = g.teams[team].attack; return { X: 336 + r * x / SW_U, Y: 129 + (r * z + HL) / L * 640 }; };
 const fromSw = (g, team, X, Y) => { const r = g.teams[team].attack; return { x: clamp(r * (X - 336) * SW_U, -HW + 1, HW - 1), z: r * (-HL + (Y - 129) / 640 * L) }; };
+// v81: forma del modulo per il disegnino della formazione: posizioni dei 10 di movimento con la palla a centrocampo (0..1)
+export function tacticShape(key) {
+  const T = TACTICS[key]; if (!T) return [];
+  return T.p.map(row => { const cell = row[17]; return { x: (SWX[cell >> 4] - 81) / (590 - 81), y: (SWY[cell & 15] - 129) / (769 - 129) }; });
+}
 function tacticalPos(g, p) {
   const a = g.teams[p.team].attack;
   if (!(p.slot >= 0)) return { x: 0, z: -a * (HL - 2) };
@@ -1151,6 +1157,25 @@ function stepTornado(g, dt) {
     }
   }
 }
+// ---------- v81: pozzanghere (bagnato, fangoso) e chiazze di lava che crescono durante la partita ----------
+function makePools(g) {
+  const t = g.cfg.pitchType, n = t === 'FANGOSO' ? 11 : t === 'BAGNATO' ? 7 : t === 'LAVA' ? 7 : 0;
+  g.pools = [];
+  for (let i = 0; i < n; i++) {
+    const rMax = (t === 'LAVA' ? 2.2 : 1.6) + rnd() * (t === 'LAVA' ? 2.6 : 2.2);
+    g.pools.push({ x: (rnd() - 0.5) * (W - 6), z: (rnd() - 0.5) * (L - 14), rMax, r: rMax * (t === 'LAVA' ? 0.25 : 0.55), ax: 0.6 + rnd() * 0.5, rot: rnd() * Math.PI, lava: t === 'LAVA', seed: Math.floor(rnd() * 1e6) });
+  }
+}
+function growPools(g, dt) {
+  if (!g.pools) return;
+  const total = 2 * g.cfg.halfSeconds;
+  for (const p of g.pools) { const k = p.lava ? 1.6 : 1; p.r = Math.min(p.rMax, p.r + p.rMax * k * dt / total); } // crescono piano fino alla fine della partita
+}
+export function poolAt(g, x, z) {
+  if (!g.pools) return null;
+  for (const p of g.pools) { const dx = x - p.x, dz = z - p.z, c = Math.cos(p.rot), s2 = Math.sin(p.rot), u = dx * c + dz * s2, v = (-dx * s2 + dz * c) / p.ax; if (u * u + v * v < p.r * p.r) return p; }
+  return null;
+}
 export function step(g, input, dtReal) {
   const dt = dtReal * g.cfg.gameSpeed;
   g.events = [];
@@ -1176,6 +1201,8 @@ export function step(g, input, dtReal) {
 
   if (g.so) { if (stepShootout(g, dt, inp)) { g.prevFire = inp.fire; return; } }
   if (g.cfg.pitchType === 'LAVA') stepTornado(g, dt);
+  if (!g.pools) makePools(g);
+  if (g.mode === 'play' || g.mode === 'restart') growPools(g, dt);
   if (g.mode === 'fulltime') {
     // v57: a fine partita prima si festeggia (o si piange), poi si esce
     if (g.modeT < FT_CELEB) { if (!g.ftMood) setMoods(g, g.winner != null ? g.winner : (g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1)), null); for (const p of g.players) if (!p.off) moodMove(g, p, dt, null); }
@@ -1532,7 +1559,12 @@ function aiPlayer(g, p, dt) {
     if (sp > 3) {
       const ux = b.vx / sp, uz = b.vz * c.vScale / Math.hypot(b.vx, b.vz * c.vScale) || 0, ux2 = b.vx / Math.hypot(b.vx, b.vz * c.vScale);
       const ahead = Math.max(0, (p.x - b.x) * ux2 + (p.z - b.z) * uz);
-      goTo(g, p, b.x + ux2 * ahead, b.z + uz * ahead, 1);
+      // v81: va INCONTRO alla palla: il primo punto della traiettoria dove arriva prima lui della palla
+      // (prima puntava al punto di fianco a se' e, correndo, finiva per scappare davanti alla palla)
+      const vp = 6.5; let s2 = ahead;
+      for (let q = 0; q <= ahead; q += 0.5) { const tx = b.x + ux2 * q, tz = b.z + uz * q; if (Math.hypot(tx - p.x, tz - p.z) / vp <= q / Math.max(sp, 1)) { s2 = q; break; } }
+      if (Math.hypot(b.x - p.x, b.z - p.z) < 2.5) goTo(g, p, b.x, b.z, 1);
+      else goTo(g, p, b.x + ux2 * s2, b.z + uz * s2, 1);
       return;
     } else g.passTo = null;
   }
@@ -2117,8 +2149,10 @@ function ballTouches(g) {
     if (g.dribbler != null && g.dribbler !== p.id && g.players[g.dribbler].team === p.team) continue;
     const d = dist2(p, b);
     if (p.state === 'slide' && p.st < (p.slideDown ?? (g.cfg.slideTime - g.cfg.slideMove))) continue; // a terra: non tocca piu' il pallone
-    const r = p.state === 'slide' ? 0.8 + 0.4 * sk(p, 'tac') : 0.75;
-    if (d < r && b.y < (p.state === 'slide' ? 0.6 : 0.45) && d < bd) { bd = d; best = p; }
+    // v81: chi riceve un passaggio della sua squadra lo stoppa anche se gli passa un po' di lato (prima la palla gli sfilava accanto)
+    const recv = g.passTo && g.passTo.id === p.id && g.lastTouch.team === p.team && g.mode === 'play';
+    const r = p.state === 'slide' ? 0.8 + 0.4 * sk(p, 'tac') : recv ? 1.5 : 0.75;
+    if (d < r && b.y < (p.state === 'slide' ? 0.6 : recv ? 0.9 : 0.45) && d < bd) { bd = d; best = p; }
   }
   if (!best) return;
   const p = best;
@@ -2258,7 +2292,9 @@ function moveBall(g, inp, dt) {
   } else if (sp > 0) { const cur = Math.hypot(b.vx, b.vz) || 1; b.vx *= sp / cur; b.vz *= sp / cur; }
   // attrito di SWOS: velocita' tolta in modo costante (sul prato di piu', in aria di meno)
   {
-    const cur = Math.hypot(b.vx, b.vz), f = b.y > 0.02 ? c.ballAirFric : c.ballRollFric;
+    const cur = Math.hypot(b.vx, b.vz); let f = b.y > 0.02 ? c.ballAirFric : c.ballRollFric;
+    const inPool = c.poolPhysics && b.y < 0.2 && poolAt(g, b.x, b.z);
+    if (inPool) f += cur * (inPool.lava ? 0.55 : 0.85);   // v81: l'acqua (o la lava) frena la palla in proporzione alla velocita'
     const nsp = Math.max(0, cur - f * dt);
     if (cur > 0) { b.vx *= nsp / cur; b.vz *= nsp / cur; }
   }
@@ -2268,7 +2304,8 @@ function moveBall(g, inp, dt) {
   b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt * c.vScale;
   if (b.y <= 0) {
     b.y = 0;
-    if (b.vy < -0.625 * SW_DZ) { b.vy = -b.vy * c.bounce; b.vx *= c.bounceH; b.vz *= c.bounceH; }
+    if (b.vy < -0.625 * SW_DZ) { b.vy = -b.vy * c.bounce; b.vx *= c.bounceH; b.vz *= c.bounceH;
+      if (c.poolPhysics && poolAt(g, b.x, b.z)) { b.vy *= 0.45; b.vx *= 0.8; b.vz *= 0.8; g.events.push({ type: 'splash', x: b.x, z: b.z }); } } // v81: rimbalzo attutito
     else b.vy = 0;
   }
   if (b.y < 0.05 && Math.hypot(b.vx, b.vz) < 0.15) { b.vx = b.vz = 0; }

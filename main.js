@@ -75,7 +75,12 @@ function setKits() {
   const A0 = teamByKey(match.t0), B0 = teamByKey(match.t1);
   let kb = B0.home; if (kitClash(A0.home, B0.home)) kb = kitClash(A0.home, B0.away) && !kitClash(A0.home, B0.home) ? B0.home : B0.away;
   const K = k => ({ shirt: k.shirt, shorts: k.shorts, socks: k.socks, stripes: k.type === 2 ? k.stripes : null });
-  TEAM_COLORS[0] = K(A0.home); TEAM_COLORS[1] = K(kb);
+  // v81: sul campo di lava niente maglie rosse o rosa (si confonderebbero con lava e linee): maglia bianca di riserva
+  const warm = c => { const r = (c >> 16) & 255, g2 = (c >> 8) & 255, b = c & 255; return r > 150 && r > g2 * 1.5 && r > b * 1.2; };
+  const hot = k => warm(k.shirt) || (k.type === 2 && warm(k.stripes));
+  let ka = A0.home;
+  if (game && game.cfg.pitchType === 'LAVA') { if (hot(ka)) ka = A0.away; if (hot(kb)) kb = kb === B0.home ? B0.away : B0.home; if (hot(kb)) kb = B0.away; }
+  TEAM_COLORS[0] = K(ka); TEAM_COLORS[1] = K(kb);
 }
 const hexCss = c => '#' + c.toString(16).padStart(6, '0');
 const lumC = c => 0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255);
@@ -83,7 +88,7 @@ function radarCol(t) { const k = TEAM_COLORS[t], c = k.stripes != null && lumC(k
 function newGame() {
   game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries,
     difficulty: settings.difficulty, pitch: MO ? MO.pitch : settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide,
-    teamsData: [match.td0 || teamByKey(match.t0), teamByKey(match.t1)], cup: !!match.cup, humanTactic: settings.tacticChosen });
+    teamsData: [match.td0 || teamByKey(match.t0), teamByKey(match.t1)], cup: !!match.cup, humanTactic: settings.tacticChosen, poolPhysics: !!settings.poolPhysics });
   setKits();
   applyTap();
   if (typeof recStart === 'function') recStart();
@@ -202,8 +207,8 @@ function makeGrassTexture(type, design) {
   }
   c.putImageData(img, 0, 0);
   // v57: brina sul ghiacciato (chiazze bianche, piu' fitte ai bordi), pozzanghere scure su bagnato e fangoso
-  if (type === 'GHIACCIATO' || type === 'BAGNATO' || type === 'FANGOSO') {
-    const frost = type === 'GHIACCIATO', N = frost ? 170 : type === 'FANGOSO' ? 90 : 45;
+  if (type === 'GHIACCIATO' || type === 'BAGNATO' || type === 'FANGOSO') { // v81: su bagnato e fangoso solo macchie d'umido: le pozzanghere vere crescono a parte
+    const frost = type === 'GHIACCIATO', N = frost ? 170 : type === 'FANGOSO' ? 40 : 20;
     for (let i = 0; i < N; i++) {
       let x = rnd() * pw, y = rnd() * ph;
       if (frost && rnd() < 0.6) { if (rnd() < 0.5) x = rnd() < 0.5 ? rnd() * pw * 0.12 : pw - rnd() * pw * 0.12; else y = rnd() < 0.5 ? rnd() * ph * 0.1 : ph - rnd() * ph * 0.1; }
@@ -245,6 +250,141 @@ function makeLavaTexture() {
 }
 let lavaOn = false;
 // v78: lava che scorre: fiumi di lava che attraversano il campo e un lago di lava tutto intorno
+function makeBasaltTexture() {
+  const PX = 6, w = Math.round((W + 2 * GRASS_M) * PX), h = Math.round((L + 2 * GRASS_M) * PX);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d');
+  const em = document.createElement('canvas'); em.width = w; em.height = h; const e = em.getContext('2d'); e.fillStyle = '#000'; e.fillRect(0, 0, w, h);
+  let sd = 9 + Math.floor(Math.random() * 1e5); const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  c.fillStyle = '#2a2521'; c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 3200; i++) { const v = 30 + Math.floor(r() * 30); c.fillStyle = `rgba(${v + 6},${v},${v - 4},.55)`; c.beginPath(); c.arc(r() * w, r() * h, 2 + r() * 10, 0, Math.PI * 2); c.fill(); }
+  for (let i = 0; i < 7000; i++) { c.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.35)' : 'rgba(255,240,220,.06)'; c.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); } // porosita'
+  // crepe antiche in rilievo: solco scuro con il bordo chiaro di lato (luce dall'alto a sinistra); poche ancora un po' calde dentro
+  for (let k = 0; k < 55; k++) {
+    let x = r() * w, y = r() * h, a = r() * 6.28; const pts = [[x, y]];
+    for (let s2 = 0, n = 5 + Math.floor(r() * 12); s2 < n; s2++) { a += (r() - 0.5) * 1.3; x += Math.cos(a) * (8 + r() * 18); y += Math.sin(a) * (8 + r() * 18); pts.push([x, y]); }
+    const wd = 1.5 + r() * 2.5, path = (ctx, ox, oy) => { ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(px + ox, py + oy) : ctx.moveTo(px + ox, py + oy)); };
+    c.lineJoin = c.lineCap = 'round';
+    c.strokeStyle = 'rgba(120,110,100,.55)'; c.lineWidth = wd + 1; path(c, -1.2, -1.2); c.stroke();
+    c.strokeStyle = 'rgba(5,3,2,.9)'; c.lineWidth = wd; path(c, 0, 0); c.stroke();
+    if (r() < 0.25) { e.strokeStyle = 'rgba(160,40,5,.7)'; e.lineWidth = wd * 0.5; e.lineJoin = e.lineCap = 'round'; path(e, 0, 0); e.stroke(); }
+  }
+  // crateri di vecchi meteoriti: conca scura, bordo rialzato chiaro da un lato e in ombra dall'altro
+  for (let k = 0; k < 9; k++) {
+    const x = r() * w, y = r() * h, R = (2 + r() * 3.5) * PX;
+    const g1 = c.createRadialGradient(x + R * 0.2, y + R * 0.2, R * 0.1, x, y, R); g1.addColorStop(0, 'rgba(10,8,6,.8)'); g1.addColorStop(0.75, 'rgba(25,20,16,.6)'); g1.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g1; c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.fill();
+    c.lineWidth = R * 0.18; c.strokeStyle = 'rgba(150,135,120,.5)'; c.beginPath(); c.arc(x, y, R * 0.95, Math.PI * 0.9, Math.PI * 1.9); c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,.6)'; c.beginPath(); c.arc(x, y, R * 0.95, Math.PI * 1.9, Math.PI * 2.9); c.stroke();
+    for (let j = 0; j < 6; j++) { const a = r() * 6.28; c.strokeStyle = 'rgba(5,3,2,.8)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + Math.cos(a) * R, y + Math.sin(a) * R); c.lineTo(x + Math.cos(a) * R * (1.4 + r() * 0.8), y + Math.sin(a) * R * (1.4 + r() * 0.8)); c.stroke(); }
+  }
+  const t1 = new THREE.CanvasTexture(cv), t2 = new THREE.CanvasTexture(em); t1.colorSpace = t2.colorSpace = THREE.SRGBColorSpace; t1.anisotropy = 4;
+  return { tex: t1, emi: t2 };
+}
+// v81: linee del campo di lava: rosse, pulsanti, tracciate a mano in modo grossolano
+let lavaLinesMesh = null;
+function makeLavaLines() {
+  const PX = 8, w = Math.round((W + 2 * GRASS_M) * PX), h = Math.round((L + 2 * GRASS_M) * PX);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d');
+  let sd = 4321; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const P = (x, z) => [(x + HW + GRASS_M) * PX, (z + HL + GRASS_M) * PX];
+  const segs = [];
+  const ln = (x1, z1, x2, z2) => segs.push([[x1, z1], [x2, z2]]);
+  const rc = (x1, z1, x2, z2) => { ln(x1, z1, x2, z1); ln(x2, z1, x2, z2); ln(x2, z2, x1, z2); ln(x1, z2, x1, z1); };
+  rc(-HW, -HL, HW, HL); ln(-HW, 0, HW, 0);
+  for (const s of [-1, 1]) { const gz = s * HL; rc(-S.PITCH.boxW / 2, gz, S.PITCH.boxW / 2, gz - s * S.PITCH.boxD); rc(-S.PITCH.smallW / 2, gz, S.PITCH.smallW / 2, gz - s * S.PITCH.smallD); }
+  const strokeRough = (pts) => { // punti ogni ~1 m con piccoli scarti, spessore che varia
+    for (const [col, wd, blur] of [['rgba(200,30,0,.85)', 0.55, 12], ['rgba(255,90,10,.95)', 0.32, 6], ['rgba(255,200,90,1)', 0.12, 0]]) {
+      c.save(); c.strokeStyle = col; c.shadowColor = '#ff3000'; c.shadowBlur = blur; c.lineJoin = c.lineCap = 'round';
+      for (let i = 1; i < pts.length; i++) { c.lineWidth = wd * PX * (0.7 + r() * 0.7); c.beginPath(); c.moveTo(...P(...pts[i - 1])); c.lineTo(...P(...pts[i])); c.stroke(); }
+      c.restore();
+    }
+  };
+  const jit = 0.12;
+  for (const [[x1, z1], [x2, z2]] of segs) { const n = Math.max(2, Math.round(Math.hypot(x2 - x1, z2 - z1))); const pts = []; for (let i = 0; i <= n; i++) pts.push([x1 + (x2 - x1) * i / n + (r() - 0.5) * jit * 2, z1 + (z2 - z1) * i / n + (r() - 0.5) * jit * 2]); strokeRough(pts); }
+  { const pts = []; for (let i = 0; i <= 48; i++) { const a = i / 48 * Math.PI * 2, rr = 9.15 + (r() - 0.5) * 0.25; pts.push([Math.cos(a) * rr, Math.sin(a) * rr]); } strokeRough(pts); }
+  for (const s of [-1, 1]) { const pts = []; const cz = s * (HL - 11); for (let i = 0; i <= 16; i++) { const a0 = s > 0 ? Math.PI + 0.93 : 0.93, a = a0 + i / 16 * (Math.PI - 1.86), rr = 9.15 + (r() - 0.5) * 0.2; const x = Math.cos(a) * rr, z = cz + Math.sin(a) * rr; if (Math.abs(z) < HL - S.PITCH.boxD) pts.push([x, z]); } if (pts.length > 1) strokeRough(pts); }
+  for (const [x, z] of [[0, 0], [0, -HL + 11], [0, HL - 11]]) { const [px, pz] = P(x, z); c.fillStyle = '#ffb040'; c.shadowColor = '#ff3000'; c.shadowBlur = 8; c.beginPath(); c.arc(px, pz, 0.3 * PX, 0, Math.PI * 2); c.fill(); }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W + 2 * GRASS_M, L + 2 * GRASS_M), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
+  mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.021; mesh.renderOrder = 3;
+  return mesh;
+}
+// v81: pozzanghere (acqua o fango) e chiazze di lava: forme irregolari che crescono come nel gioco
+const POOLS = { list: [], key: '' };
+function poolTexture(kind, seed) {
+  const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d');
+  let sd = seed + 7; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const pts = []; for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, rr = N / 2 * (0.78 + r() * 0.2); pts.push([N / 2 + Math.cos(a) * rr, N / 2 + Math.sin(a) * rr]); }
+  const shape = () => { c.beginPath(); pts.forEach(([x, y], i) => { const [nx, ny] = pts[(i + 1) % pts.length]; if (!i) c.moveTo((x + nx) / 2, (y + ny) / 2); else c.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2); }); const [x0, y0] = pts[0], [x1, y1] = pts[1]; c.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2); c.closePath(); };
+  if (kind === 'lava') {
+    c.save(); c.shadowColor = '#ff5000'; c.shadowBlur = 10; shape(); c.fillStyle = '#c03000'; c.fill(); c.restore(); shape(); c.save(); c.clip();
+    for (let i = 0; i < 26; i++) { const x = r() * N, y = r() * N, R = 6 + r() * 20, g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, r() < 0.5 ? 'rgba(255,210,80,.9)' : 'rgba(255,120,20,.8)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, N, N); }
+    for (let i = 0; i < 8; i++) { c.fillStyle = 'rgba(40,10,4,.6)'; c.beginPath(); c.arc(r() * N, r() * N, 3 + r() * 6, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+  } else {
+    const mud = kind === 'mud';
+    shape(); c.fillStyle = mud ? 'rgba(70,48,24,.9)' : 'rgba(40,58,62,.85)'; c.fill();
+    shape(); c.save(); c.clip(); const g = c.createLinearGradient(0, 0, N, N); g.addColorStop(0, mud ? 'rgba(150,120,80,.35)' : 'rgba(190,215,230,.45)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.25)'); c.fillStyle = g; c.fillRect(0, 0, N, N); c.restore();
+    c.lineWidth = 3; c.strokeStyle = mud ? 'rgba(50,34,16,.8)' : 'rgba(30,45,30,.6)'; shape(); c.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function updatePools(dt) {
+  const g = game, list = (g && g.pools) || [], key = list.length ? g.cfg.pitchType + list[0].seed : '';
+  if (key !== POOLS.key) {
+    for (const q of POOLS.list) { scene.remove(q.m); q.m.material.map.dispose(); q.m.material.dispose(); } POOLS.list = []; POOLS.key = key;
+    const kind = g && g.cfg.pitchType === 'LAVA' ? 'lava' : g && g.cfg.pitchType === 'FANGOSO' ? 'mud' : 'water';
+    for (const p of list) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 2.25), new THREE.MeshBasicMaterial({ map: poolTexture(kind, p.seed), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+      mesh.rotation.x = -Math.PI / 2; mesh.rotation.z = -p.rot; mesh.position.set(p.x, 0.016, p.z); mesh.renderOrder = 1; scene.add(mesh); POOLS.list.push({ m: mesh, p });
+    }
+  }
+  const tm = performance.now() / 1000;
+  for (const q of POOLS.list) { q.m.scale.set(q.p.r, q.p.r * q.p.ax, 1); if (q.p.lava) { const k = 0.85 + Math.sin(tm * 2 + q.p.seed) * 0.15; q.m.material.color.setRGB(k, k, k); } }
+}
+// v81: orme: chi esce da una pozzanghera (o pesta la lava o le sue linee) lascia impronte per qualche passo
+const PR = { mesh: null, cv: null, ctx: null, tex: null, up: 0, fade: 0, wet: {}, kind: '' };
+function setupPrints(kind) {
+  if (PR.mesh) { scene.remove(PR.mesh); PR.tex.dispose(); PR.mesh = null; } PR.kind = kind; PR.wet = {};
+  if (!kind) return;
+  const cv = document.createElement('canvas'); cv.width = Math.round(SNOW_HX * 2 * SNOW_PX); cv.height = Math.round(SNOW_HZ * 2 * SNOW_PX);
+  const c = cv.getContext('2d', { willReadFrequently: true }), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SNOW_HX * 2, SNOW_HZ * 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: kind === 'lava' ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }));
+  mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.018; mesh.renderOrder = 2; scene.add(mesh);
+  Object.assign(PR, { mesh, cv, ctx: c, tex });
+}
+function onLavaLine(x, z) {
+  const ax = Math.abs(x), az = Math.abs(z), d = 0.35, bw = S.PITCH.boxW / 2, bd = HL - S.PITCH.boxD, sw = S.PITCH.smallW / 2, sdd = HL - S.PITCH.smallD;
+  if (Math.abs(ax - HW) < d && az <= HL + d) return true;
+  if (Math.abs(az - HL) < d && ax <= HW + d) return true;
+  if (Math.abs(z) < d) return true;
+  if (Math.abs(Math.hypot(x, z) - 9.15) < d) return true;
+  if ((Math.abs(ax - bw) < d && az > bd) || (Math.abs(az - bd) < d && ax < bw)) return true;
+  if ((Math.abs(ax - sw) < d && az > sdd) || (Math.abs(az - sdd) < d && ax < sw)) return true;
+  return false;
+}
+function updatePrints(dt) {
+  if (!PR.mesh || !game || !dt) return;
+  const c = PR.ctx, P = SNOW_PX, lava = PR.kind === 'lava';
+  for (const p of game.players) {
+    if (p.off) continue;
+    const inPool = S.poolAt(game, p.x, p.z), hot = inPool || (lava && onLavaLine(p.x, p.z));
+    if (hot) PR.wet[p.id] = lava ? 2.2 : 1.6;
+    const wt = PR.wet[p.id] || 0; if (wt <= 0) continue;
+    PR.wet[p.id] = wt - dt;
+    if (inPool || Math.hypot(p.vx || 0, p.vz || 0) < 0.8) continue;
+    p._stepT = (p._stepT || 0) - dt; if (p._stepT > 0) continue; p._stepT = 0.16;
+    p._foot = -(p._foot || 1);
+    const nx = -(p.fz || 0), nz = p.fx || 0, fx = p.x + nx * 0.13 * p._foot, fz = p.z + nz * 0.13 * p._foot, a = Math.min(1, wt / 1.6);
+    const px = (fx + SNOW_HX) * P, pz = (fz + SNOW_HZ) * P;
+    c.save(); c.translate(px, pz); c.rotate(Math.atan2(p.fz || 0, p.fx || 1));
+    if (lava) { const g = c.createRadialGradient(0, 0, 0, 0, 0, 0.3 * P); g.addColorStop(0, `rgba(255,200,80,${0.9 * a})`); g.addColorStop(0.6, `rgba(255,80,10,${0.6 * a})`); g.addColorStop(1, 'rgba(100,10,0,0)'); c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, 0.3 * P, 0.16 * P, 0, 0, Math.PI * 2); c.fill(); }
+    else { c.fillStyle = PR.kind === 'mud' ? `rgba(55,38,18,${0.55 * a})` : `rgba(25,40,30,${0.4 * a})`; c.beginPath(); c.ellipse(0, 0, 0.16 * P, 0.08 * P, 0, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+  }
+  PR.fade += dt; if (PR.fade > 0.25) { PR.fade = 0; c.globalCompositeOperation = 'destination-out'; c.fillStyle = `rgba(0,0,0,${lava ? 0.035 : 0.02})`; c.fillRect(0, 0, PR.cv.width, PR.cv.height); c.globalCompositeOperation = 'source-over'; }
+  PR.up += dt; if (PR.up > 0.12) { PR.up = 0; PR.tex.needsUpdate = true; }
+}
 function lavaFlowTexture(seed) {
   const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d');
   c.fillStyle = '#8a1e02'; c.fillRect(0, 0, N, N);
@@ -278,41 +418,12 @@ function updateLavaTrails(dt) {
   LT.up += dt; if (LT.up > 0.12) { LT.up = 0; LT.tex.needsUpdate = true; }
 }
 function setupLavaFlow(on) {
-  setupLavaTrails(on); if (!on) LF.base = null;
+  if (!on) { LF.base = null; lineMat.visible = true; lavaLinesMesh = null; }
   for (const x of LF.meshes) { scene.remove(x); x.material.dispose(); } LF.meshes = []; for (const t of LF.tex) t.dispose(); LF.tex = [];
   if (outerGrass) { if (outerGrass.userData.lava) { outerGrass.material.map = null; outerGrass.material.emissive.setHex(0); outerGrass.material.emissiveMap = null; outerGrass.material.needsUpdate = true; outerGrass.userData.lava = false; } }
   if (!on) return;
-  // lastre di pietra lavica nera a forma di strisce del campo (uno dei 5 disegni di SWOS a caso), bordi grossolani
-  const PX = 6, w = Math.round((W + 2 * GRASS_M) * PX), h = Math.round((L + 2 * GRASS_M) * PX);
-  const sh = document.createElement('canvas'); sh.width = w; sh.height = h; const c = sh.getContext('2d');
-  let sd = 31 + Math.floor(Math.random() * 100000); const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-  const des = Math.floor(Math.random() * 5), P = des === 2 ? 9 : 7.5;
-  const nz = (() => { const G = 64, v = Array.from({ length: G * G }, r); const at = (i, j) => v[((j % G + G) % G) * G + ((i % G + G) % G)];
-    return (x, y) => { const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, s = t => t * t * (3 - 2 * t);
-      const a = at(i, j) + (at(i + 1, j) - at(i, j)) * s(fx), b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * s(fx); return a + (b - a) * s(fy); }; })();
-  const isSlab = (x, z) => { const a = Math.floor((x + HW + 30) / P), b = Math.floor((z + HL + 30) / P);
-    return des === 0 ? a % 2 : des === 1 ? b % 2 : des === 2 ? (a + b) % 2 : des === 3 ? Math.floor((x + z + 200) / P) % 2 : (Math.floor((x + z + 200) / P) + Math.floor((x - z + 200) / P)) % 2; };
-  const CELL = 0.5;
-  c.fillStyle = '#fff';
-  for (let zz = -HL - GRASS_M; zz < HL + GRASS_M; zz += CELL) for (let xx = -HW - GRASS_M; xx < HW + GRASS_M; xx += CELL) {
-    const dx = (nz(xx * 0.35, zz * 0.35) - 0.5) * 2.6, dz = (nz(xx * 0.35 + 40, zz * 0.35 + 40) - 0.5) * 2.6;   // bordi mossi
-    if (!isSlab(xx + dx, zz + dz)) continue;
-    if (nz(xx * 0.9 + 90, zz * 0.9 + 90) > 0.86) continue;                                                     // qualche buco con la lava sotto
-    const px = (xx + HW + GRASS_M) * PX, pz = (zz + HL + GRASS_M) * PX;
-    c.beginPath(); c.arc(px + CELL * PX / 2, pz + CELL * PX / 2, CELL * PX * (0.62 + r() * 0.25), 0, Math.PI * 2); c.fill();
-  }
-  // superficie di basalto ruvida dentro la forma
-  const bs = document.createElement('canvas'); bs.width = w; bs.height = h; const bc = bs.getContext('2d');
-  bc.fillStyle = '#151210'; bc.fillRect(0, 0, w, h);
-  for (let i = 0; i < 9000; i++) { const v = 18 + Math.floor(r() * 34); bc.fillStyle = `rgb(${v},${v - 4},${v - 6})`; bc.fillRect(r() * w, r() * h, 1 + r() * 4, 1 + r() * 4); }
-  for (let i = 0; i < 500; i++) { bc.fillStyle = 'rgba(0,0,0,.55)'; bc.beginPath(); bc.arc(r() * w, r() * h, 0.8 + r() * 2.2, 0, Math.PI * 2); bc.fill(); }      // porosita'
-  c.globalCompositeOperation = 'source-in'; c.drawImage(bs, 0, 0); c.globalCompositeOperation = 'source-over';
-  // bordo incandescente sotto le lastre (si vede dove la pietra tocca la lava)
-  const out = document.createElement('canvas'); out.width = w; out.height = h; const o2 = out.getContext('2d');
-  o2.shadowColor = 'rgba(255,120,20,.9)'; o2.shadowBlur = 7; o2.drawImage(sh, 0, 0); o2.shadowBlur = 0; o2.drawImage(sh, 0, 0);
-  const stoneTex = new THREE.CanvasTexture(out); stoneTex.colorSpace = THREE.SRGBColorSpace; stoneTex.anisotropy = 4; LF.tex.push(stoneTex);
-  const stone = new THREE.Mesh(new THREE.PlaneGeometry(W + 2 * GRASS_M, L + 2 * GRASS_M), new THREE.MeshLambertMaterial({ map: stoneTex, transparent: true, alphaTest: 0.05, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-  stone.rotation.x = -Math.PI / 2; stone.position.y = 0.008; stone.renderOrder = 1; stone.receiveShadow = true; scene.add(stone); LF.meshes.push(stone);
+  // v81: linee di lava al posto di quelle bianche
+  lavaLinesMesh = makeLavaLines(); scene.add(lavaLinesMesh); LF.meshes.push(lavaLinesMesh); lineMat.visible = false;
   // fuori dal campo: lago di lava
   if (outerGrass) {
     const lt = lavaFlowTexture(53); lt.repeat.set(10, 12); LF.tex.push(lt); LF.lake = lt;
@@ -326,12 +437,14 @@ function flowLava(dt) {
 function applyPitchLook() {
   if (!grassMesh || !game) return;
   lavaOn = game.cfg.pitchType === 'LAVA';
+  { const t = game.cfg.pitchType; setupPrints(t === 'LAVA' ? 'lava' : t === 'FANGOSO' ? 'mud' : t === 'BAGNATO' ? 'water' : ''); }
   if (lavaOn) {
     // v79: il fondo e' tutto lava che scorre; sopra, le strisce del campo sono lastre grossolane di pietra lavica nera
-    const lt = lavaFlowTexture(17); lt.repeat.set(3, 4.5);
+    // v81: campo tutto di pietra lavica, con crepe e crateri antichi in rilievo (niente piu' lava sotto le lastre)
+    const BT = makeBasaltTexture();
     if (grassMesh.material.map) grassMesh.material.map.dispose();
-    grassMesh.material.map = lt; grassMesh.material.emissiveMap = lt; grassMesh.material.emissive.setHex(0xffffff); grassMesh.material.emissiveIntensity = 0.75;
-    grassMesh.material.color.setHex(0xffffff); grassMesh.material.needsUpdate = true; LF.base = lt;
+    grassMesh.material.map = BT.tex; grassMesh.material.emissiveMap = BT.emi; grassMesh.material.emissive.setHex(0xffffff); grassMesh.material.emissiveIntensity = 0.6;
+    grassMesh.material.color.setHex(0xffffff); grassMesh.material.needsUpdate = true; LF.base = null;
     setupLavaFlow(true);
     return;
   }
@@ -1143,6 +1256,15 @@ const LV = { meteors: [], craters: [], next: 2, tor: null, torK: -1 };
 const meteorGeo = new THREE.IcosahedronGeometry(0.45, 0), meteorMat = new THREE.MeshLambertMaterial({ color: 0x3a2a22, emissive: 0xff5a10, emissiveIntensity: 0.6 });
 const fireMat = new THREE.SpriteMaterial({ map: (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 2, 32, 32, 32);
   gr.addColorStop(0, 'rgba(255,240,170,1)'); gr.addColorStop(0.35, 'rgba(255,140,30,.8)'); gr.addColorStop(1, 'rgba(255,60,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+const crackTex = (() => { // v81: crepe che si aprono intorno all'impatto, piene di lava
+  const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d');
+  let sd = 77; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  c.lineCap = c.lineJoin = 'round';
+  for (let k = 0; k < 9; k++) { let x = N / 2, y = N / 2, a = k / 9 * 6.28 + r() * 0.5; c.beginPath(); c.moveTo(x, y);
+    for (let s2 = 0; s2 < 6; s2++) { a += (r() - 0.5) * 0.9; x += Math.cos(a) * (5 + r() * 5); y += Math.sin(a) * (5 + r() * 5); c.lineTo(x, y); }
+    c.strokeStyle = 'rgba(255,140,30,1)'; c.lineWidth = 3.5 - k * 0.15; c.shadowColor = '#ff4000'; c.shadowBlur = 6; c.stroke(); }
+  const g = c.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, 22); g.addColorStop(0, 'rgba(255,220,120,1)'); g.addColorStop(0.6, 'rgba(255,90,10,.9)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(N / 2, N / 2, 22, 0, Math.PI * 2); c.fill();
+  return new THREE.CanvasTexture(cv); })();
 const craterTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 2, 32, 32, 32);
   gr.addColorStop(0, 'rgba(255,200,80,1)'); gr.addColorStop(0.4, 'rgba(255,90,10,.85)'); gr.addColorStop(0.75, 'rgba(60,20,10,.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
 function spawnMeteor(cx, cz) {
@@ -1154,8 +1276,8 @@ function spawnMeteor(cx, cz) {
   LV.meteors.push({ g, rock, trail, x0: tx - dx, z0: tz - dz, y0: H, tx, tz, t: 0, T: 1.6 + Math.random() * 0.6 });
 }
 function impact(x, z) {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(1.6, 20), new THREE.MeshBasicMaterial({ map: craterTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 }));
-  m.rotation.x = -Math.PI / 2; m.position.set(x, 0.022, z); scene.add(m); LV.craters.push({ m, t: 0 });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 }));
+  m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * 6.28; m.position.set(x, 0.022, z); scene.add(m); LV.craters.push({ m, t: 0 });
   for (let i = 0; i < 10; i++) spawnPuff(x + (Math.random() - 0.5) * 2, z + (Math.random() - 0.5) * 2, 0x4a3a34);
   A.sBoom(); camShake = Math.max(camShake, 0.35);
 }
@@ -1171,7 +1293,8 @@ function updateLava(dt, cx, cz) {
   if (!dt) return;
   const tm = performance.now() / 1000;
   grassMesh.material.emissiveIntensity = 0.7 + Math.sin(tm * 1.3) * 0.08 + Math.sin(tm * 3.7) * 0.04; // la lava respira
-  flowLava(dt); updateLavaTrails(dt);
+  flowLava(dt);
+  if (lavaLinesMesh) { const k = 0.8 + Math.sin(tm * 2.4) * 0.2 + Math.sin(tm * 5.1) * 0.05; lavaLinesMesh.material.color.setRGB(k, k * 0.95, k * 0.9); } // linee che pulsano
   LV.next -= dt; if (LV.next <= 0) { spawnMeteor(cx, cz); A.sWhoosh(); LV.next = 1.2 + Math.random() * 2.8; }
   for (const q of LV.meteors) {
     q.t += dt; const k = Math.min(1, q.t / q.T), x = q.x0 + (q.tx - q.x0) * k, z = q.z0 + (q.tz - q.z0) * k, y = q.y0 * (1 - k);
@@ -1180,7 +1303,7 @@ function updateLava(dt, cx, cz) {
     if (k >= 1) { q.done = true; scene.remove(q.g); impact(q.tx, q.tz); }
   }
   LV.meteors = LV.meteors.filter(q => !q.done);
-  for (const c of LV.craters) { c.t += dt; c.m.material.opacity = Math.max(0, 1 - c.t / 9); if (c.t > 9) { scene.remove(c.m); c.done = true; } }
+  for (const c of LV.craters) { c.t += dt; const k = Math.max(0, 1 - c.t / 16); c.m.material.color.setRGB(0.35 + 0.65 * k, 0.15 + 0.85 * k * k, 0.1 + 0.9 * k * k * k); c.m.material.opacity = Math.min(1, k * 3); if (c.t > 16) { scene.remove(c.m); c.m.material.dispose(); c.done = true; } } // la lava si asciuga: da gialla a rossa a crosta scura
   LV.craters = LV.craters.filter(c => !c.done);
   const T = game.tornado;
   if (T) {
@@ -1284,7 +1407,7 @@ function drawWeatherOverlay(dt) {
   if (!snow) c.stroke();
 }
 function updateWeather(dt, cx, cz) {
-  drawWeatherOverlay(dt); updateGround(dt, cx, cz); updateLava(dt, cx, cz);
+  drawWeatherOverlay(dt); updateGround(dt, cx, cz); updateLava(dt, cx, cz); updatePools(dt); updatePrints(dt);
   if (!WX.obj) return;
   WX.obj.visible = camera !== orthoCam;
   if (WX.kind !== 'snow') WX.obj.position.set(cx, 0, cz); // la neve resta ferma sul campo: non scivola piu' insieme all'azione
@@ -1382,7 +1505,7 @@ function updateTvCamera(dt, snap, b) {
       const bx = b.x, bz = b.z, gx = spc.gk ? bx * 0.5 : 0, gz = spc.gz;
       const d = Math.hypot(gx - bx, gz - bz) || 1, ux = (gx - bx) / d, uz = (gz - bz) / d;
       // portiere: dietro di lui, non troppo lontano (dietro c'e' la porta e la tribuna), sguardo verso il centrocampo
-      const back = spc.gk ? 10 : 9 + d * 0.16, up = spc.gk ? 6.5 : 4.2 + d * 0.13, ahead = spc.gk ? 30 : d * 0.45;   // v57: un po' piu' alta
+      const back = spc.gk ? 13 : 9 + d * 0.16, up = spc.gk ? 4.2 : 4.2 + d * 0.13, ahead = spc.gk ? 30 : d * 0.45; // v81: portiere: piu' bassa e arretrata, cosi' non e' tagliato   // v57: un po' piu' alta
       spc.cp = new THREE.Vector3(bx - ux * back, up, bz - uz * back);
       spc.lk0 = new THREE.Vector3(bx + ux * ahead, 0.8, bz + uz * ahead);
     }
@@ -1514,6 +1637,7 @@ document.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click',
   if (k === 'camera' && game) updateCamera(0, true);
   if (k === 'stadium' || k === 'tod') applyStadium();
   if (k === 'audioOn') audioApply();
+  if (k === 'poolPhysics' && game) game.cfg.poolPhysics = v;
   if (k === 'halfSeconds' && game) game.cfg.halfSeconds = v;
   if (game && k === 'debugRec') { if (v && !rec) recStart(); if (!v) { rec = null; $('recdl').style.display = 'none'; } }
 }));
@@ -1947,20 +2071,38 @@ function openLineup() {
   else { const { mine, opp } = cup.next; $('lutitle').textContent = `FORMAZIONE · ${teamByKey(cup.me).name} - ${teamByKey(opp).name}${cup.final === mine ? ' · FINALE' : ' · SEMIFINALE'}`; }
   luRender(); showMenu('lineup'); focusIdx.lineup = 0; renderFocus();
 }
-function luRender() {
-  $('lutac').textContent = `Modulo: ${S.TACTICS[LU.tactic].name}  ◀ ▶`;
-  const row = (p, i) => { const inj = !!LU.inj[p.name], s = p.sk;
-    return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${i === 0 ? 'POR' : i < 11 ? p.role === 'GK' ? 'POR!' : p.role.replace('DF', 'DIF').replace('MF', 'CEN').replace('FW', 'ATT') : p.role.replace('DF', 'DIF').replace('MF', 'CEN').replace('FW', 'ATT').replace('GK', 'POR')}</span><span class="nm">${p.name}${inj ? ' <span class="ij">✚ INFORTUNATO</span>' : ''}</span><span class="sk">${p.role === 'GK' ? '' : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span></button>`; };
+const zoneOf = y => y < 0.38 ? 'DF' : y < 0.62 ? 'MF' : 'FW';
+function luRender() { // v81: tutti i moduli a vista e il campetto con i giocatori al loro posto, come in SWOS
+  const shape = S.tacticShape(LU.tactic);
+  const slotRole = i => i === 0 ? 'GK' : i < 11 ? zoneOf(shape[i - 1].y) : null;
+  $('lutacs').innerHTML = TAC_KEYS.map(k => `<button class="nav tacb${k === LU.tactic ? ' sel' : ''}" data-k="${k}">${S.TACTICS[k].name}</button>`).join('');
+  document.querySelectorAll('.tacb').forEach(b => b.addEventListener('click', () => { LU.tactic = b.dataset.k; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); }));
+  const row = (p, i) => { const inj = !!LU.inj[p.name], s = p.sk, sr = slotRole(i), oop = sr && sr !== p.role;
+    return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${ROLE_IT[sr || p.role]}</span><span class="nm">${p.name}${oop ? `<span class="oop" title="fuori ruolo: e' un ${ROLE_IT[p.role]}">! ${ROLE_IT[p.role]}</span>` : ''}${inj ? ' <span class="ij">✚</span>' : ''}</span><span class="sk">${p.role === 'GK' ? '' : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span></button>`; };
   $('lustart').innerHTML = '<div class="cap">TITOLARI</div>' + LU.squad.slice(0, 11).map((p, i) => row(p, i)).join('');
   $('lubench').innerHTML = '<div class="cap">PANCHINA</div>' + LU.squad.slice(11).map((p, i) => row(p, i + 11)).join('');
   document.querySelectorAll('.lrow').forEach(b => b.addEventListener('click', () => luTap(+b.dataset.i)));
+  // campetto: la tua porta in basso, si attacca verso l'alto
+  const cv = $('lupitch'), c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, mx = 14, my = 14, pw = Wc - 2 * mx, ph = Hc - 2 * my;
+  c.fillStyle = '#2f7a2a'; c.fillRect(0, 0, Wc, Hc);
+  for (let k = 0; k < 8; k++) { c.fillStyle = k % 2 ? '#2a7026' : '#338430'; c.fillRect(mx, my + k * ph / 8, pw, ph / 8); }
+  c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.5; c.strokeRect(mx, my, pw, ph); c.beginPath(); c.moveTo(mx, my + ph / 2); c.lineTo(mx + pw, my + ph / 2); c.stroke();
+  c.beginPath(); c.arc(mx + pw / 2, my + ph / 2, pw * 0.13, 0, Math.PI * 2); c.stroke();
+  for (const s of [0, 1]) { const y = s ? my + ph : my, d = s ? -1 : 1; c.strokeRect(mx + pw * 0.2, y, pw * 0.6, d * ph * 0.16); c.strokeRect(mx + pw * 0.37, y, pw * 0.26, d * ph * 0.055); }
+  const T = teamByKey(LU.me), k0 = T.home;
+  const dot = (x, y, p, i) => { const oop = slotRole(i) !== p.role, inj = !!LU.inj[p.name];
+    c.fillStyle = i === 0 ? '#e8d23a' : hexCss(k0.stripes != null && lumC(k0.shirt) < 60 ? k0.stripes : k0.shirt);
+    c.beginPath(); c.arc(x, y, 9, 0, Math.PI * 2); c.fill(); c.lineWidth = luPick === i ? 3 : 1.5; c.strokeStyle = luPick === i ? '#ffe94a' : oop ? '#ff3030' : '#000'; c.stroke();
+    c.fillStyle = lumC(i === 0 ? 0xe8d23a : (k0.stripes != null && lumC(k0.shirt) < 60 ? k0.stripes : k0.shirt)) > 140 ? '#000' : '#fff'; c.font = 'bold 9px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.num, x, y + 0.5);
+    c.font = '8px Arial'; c.fillStyle = oop ? '#ff8080' : '#fff'; c.fillText(p.name.split(' ').pop().slice(0, 9) + (inj ? '✚' : ''), x, y + 15); };
+  dot(mx + pw / 2, my + ph - 10, LU.squad[0], 0);
+  shape.forEach((q, k) => dot(mx + q.x * pw, my + ph - 18 - q.y * (ph - 30), LU.squad[k + 1], k + 1));
 }
 function luTap(i) {
   if (luPick < 0) luPick = i;
   else { if (luPick !== i) { const q = LU.squad; [q[luPick], q[i]] = [q[i], q[luPick]]; } luPick = -1; }
   const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus();
 }
-$('lutac').addEventListener('click', () => { LU.tactic = TAC_KEYS[(TAC_KEYS.indexOf(LU.tactic) + 1) % TAC_KEYS.length]; luRender(); focusIdx.lineup = 0; renderFocus(); });
 $('luback').addEventListener('click', () => { if (LU.friendly) openTeamSel('friendly'); else showCup(); });
 $('lugo').addEventListener('click', () => {
   if (LU.friendly) { const T = teamByKey(LU.me); match = { t0: LU.me, t1: LU.opp, cup: false, td0: { ...T, tactic: LU.tactic, players: LU.squad.map(p => ({ ...p })) } }; friendlySquad[LU.me] = LU; openPitchSel(() => { freshMatch(); startGame(); }); return; }

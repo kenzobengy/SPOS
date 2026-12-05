@@ -6,6 +6,14 @@ Gioca: https://kenzobengy.github.io/spos/
 
 Gioco di calcio amatoriale ispirato a Sensible World of Soccer, con grafica 3D (Three.js) e inquadratura classica dall'alto.
 
+## v81
+- Passaggio del portiere (e passaggi in genere): chi riceve va incontro alla palla e la stoppa anche se gli passa un po' di lato (prima, con l'effetto dato dalla leva, la palla gli sfilava accanto e lui sembrava andarsene).
+- Rimessa del portiere vista da dietro: telecamera più bassa e più arretrata, il portiere non è più tagliato.
+- Formazione stile SWOS: tutti i 12 moduli a vista (un tocco), campetto con i giocatori al loro posto, "!" rosso per chi gioca fuori ruolo.
+- Campo di lava rifatto: tutto pietra lavica con crepe e crateri antichi in rilievo; linee di lava rossa pulsante tracciate a mano; chiazze di lava che crescono durante la partita; chi ci passa sopra (o pesta le linee) lascia orme incandescenti; dove cade un meteorite si aprono crepe piene di lava che si asciuga (gialla, rossa, poi crosta scura). Sulla lava le squadre con maglie rosse o rosa giocano in bianco.
+- Bagnato e fangoso: pozzanghere vere che crescono durante la partita; chi ci passa lascia orme bagnate o di fango.
+- Opzioni > Realismo: "Pozzanghere e lava": la palla rallenta e rimbalza meno quando ci passa (spento di base).
+
 ## v80
 - Telefono: la TV vicina è più vicina al campo e un po' più bassa (giocatori circa il 25% più grandi). Sul computer resta com'era.
 
