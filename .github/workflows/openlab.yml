@@ -1,0 +1,35 @@
+name: OpenLab (OpenSWOS per il browser)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['openlab-src/**', '.github/workflows/openlab.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: OpenSWOS (commit fisso)
+        run: |
+          git clone https://github.com/benbaker76/OpenSWOS.git oswos
+          cd oswos && git checkout 5103818
+          cp ../openlab-src/spos_openlab.c src/
+      - name: Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git
+          cd emsdk && ./emsdk install latest && ./emsdk activate latest
+      - name: Compila (senza i file del gioco)
+        run: |
+          source emsdk/emsdk_env.sh
+          mkdir -p /tmp/noassets
+          cd oswos && make WASM=1 NETPLAY=0 SWOS_ASSETS=/tmp/noassets -j"$(nproc)"
+          ls -la dist/web
+      - name: Pubblica in openlab/game
+        run: |
+          rm -rf openlab/game && mkdir -p openlab/game
+          cp oswos/dist/web/SWOS.js oswos/dist/web/SWOS.wasm oswos/dist/web/SWOS.data openlab/game/
+          git config user.name "openlab-bot" && git config user.email "openlab-bot@users.noreply.github.com"
+          git add openlab/game
+          git commit -m "OpenLab: gioco compilato ($(date -u +%F))" || exit 0
+          git pull --rebase && git push
