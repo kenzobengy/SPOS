@@ -26,7 +26,7 @@
 </head>
 <body>
 <div id="ui">
-  <h1>OPENLAB</h1>
+  <h1>OPENLAB <small style="font-size:14px;color:#9c9">v1.2</small></h1>
   <div class="sub">Il vero SWOS 96/97 (OpenSWOS) nel browser, per confrontarlo con SPOS · tasto <b>N</b> per le note · registro automatico</div>
 
   <div class="box" id="dataBox">
@@ -53,7 +53,7 @@
   <div id="status"></div>
 </div>
 
-<div id="game"><canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas><div id="hud">● REG · N = nota</div></div>
+<div id="game"><canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas><div id="hud">● REG + COMANDI · N = nota</div></div>
 <div id="note"><b style="color:#ffe94a">NOTA PER IL COLLAUDO</b><textarea id="noteTxt" placeholder="Cosa hai notato? Cosa fa SWOS che SPOS non fa?"></textarea>
   <div style="text-align:right"><button id="noteCancel">ANNULLA</button><button id="noteSave" class="main">SALVA</button></div></div>
 <div id="end"><div class="box"><h2>Partita finita</h2><p>Il registro con le note è stato scaricato. Mandamelo in chat.</p>
@@ -92,13 +92,39 @@ if (q.get('env') && zipBuf) {
   const files = unzipSync(new Uint8Array(zipBuf));
   const now = () => new Date().toISOString();
   const rec = { programma: 'OpenLab (OpenSWOS nel browser)', partita: 'Inter - ' + (q.get('opp') || '?'), inizio: now(),
-    legenda: { f: '[secondi, stato]: stato del gioco 10 volte al secondo (ball: x,y,z,velocita,destX,destY; top/bot: has = ha la palla, ctl = giocatore controllato, pl = [x,y,stato,velocita] per i 11)', note: 'le tue note con lo stato del gioco in quel momento' },
-    f: [], note: [] };
+    legenda: { f: '[secondi, stato]: stato del gioco 10 volte al secondo (ball: x,y,z,velocita,destX,destY; top/bot: has = ha la palla, ctl = giocatore controllato, pl = [x,y,stato,velocita] per i 11)', note: 'le tue note con lo stato del gioco in quel momento',
+      cmd: 'nel 3o elemento di ogni f: k = tasti premuti in quel momento, g = joystick [asse x, asse y, pulsanti premuti]',
+      ev: '[secondi, tipo, cosa]: ogni comando nel momento esatto. tipo: kd/ku = tasto giu/su; pd/pu = pulsante joystick giu/su; pa = leva joystick (x,y: -1 sinistra/su, 1 destra/giu)' },
+    versione: 'OpenLab v1.2', f: [], note: [], ev: [] };
   const t0 = performance.now();
   let ready = false;
   const state = () => { if (!ready) return null; try { return JSON.parse(Module.ccall('spos_state', 'string', [], [])); } catch (e) { return null; } };
   const save = () => { rec.fine = now(); const t = JSON.stringify(rec); try { localStorage.setItem('openlab-lastlog', t); } catch (e) { /* troppo grande: resta solo il download */ } return t; };
   let ended = false;
+  let noteOpen = false;
+  // ---------- comandi: tastiera e joystick, al momento esatto ----------
+  const T = () => +((performance.now() - t0) / 1000).toFixed(3);
+  const down = new Set();
+  const onKey = (e, d) => { if (!e.isTrusted || e.repeat || e.code === 'KeyN') return; if (!d) { if (down.delete(e.code)) rec.ev.push([T(), 'ku', e.code]); return; } if (noteOpen) return; down.add(e.code); rec.ev.push([T(), 'kd', e.code]); };
+  window.addEventListener('keydown', e => onKey(e, true), true);
+  window.addEventListener('keyup', e => onKey(e, false), true);
+  let pad = { ax: [0, 0], bt: [] };
+  const ax = v => Math.abs(v) < 0.35 ? 0 : (v < 0 ? -1 : 1);
+  const pollPad = () => {
+    const g = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
+    if (g) {
+      const a = [ax(g.axes[0] || 0), ax(g.axes[1] || 0)];
+      if (g.buttons[14]?.pressed) a[0] = -1; if (g.buttons[15]?.pressed) a[0] = 1; if (g.buttons[12]?.pressed) a[1] = -1; if (g.buttons[13]?.pressed) a[1] = 1;
+      const b = g.buttons.map((x, i) => x.pressed && (i < 12 || i > 15) ? i : -1).filter(i => i >= 0);
+      if (a[0] !== pad.ax[0] || a[1] !== pad.ax[1]) rec.ev.push([T(), 'pa', a.join(',')]);
+      b.filter(i => !pad.bt.includes(i)).forEach(i => rec.ev.push([T(), 'pd', i]));
+      pad.bt.filter(i => !b.includes(i)).forEach(i => rec.ev.push([T(), 'pu', i]));
+      pad = { ax: a, bt: b };
+    }
+    if (!ended) requestAnimationFrame(pollPad);
+  };
+  requestAnimationFrame(pollPad);
+  const cmdNow = () => ({ k: [...down], g: [pad.ax[0], pad.ax[1], pad.bt] });
   const finish = () => { if (ended) return; ended = true; const t = save(); download(t, 'OpenLab_registro_' + rec.inizio.replace(/[:.]/g, '-') + '.json'); $('end').style.display = 'flex'; $('dlAgain').onclick = () => download(t, 'OpenLab_registro.json'); };
   window.Module = {
     canvas: $('canvas'),
@@ -117,11 +143,10 @@ if (q.get('env') && zipBuf) {
       }
     }],
   };
-  setInterval(() => { if (ended || !ready) return; const s = state(); if (s) rec.f.push([+((performance.now() - t0) / 1000).toFixed(2), s]); }, 100);
+  setInterval(() => { if (ended || !ready) return; const s = state(); if (s) rec.f.push([+((performance.now() - t0) / 1000).toFixed(2), s, cmdNow()]); }, 100);
   // ---------- tasto N: nota (con il gioco in pausa) ----------
   const key = (type, k, code, kc) => { const ev = new KeyboardEvent(type, { key: k, code, bubbles: true, cancelable: true }); Object.defineProperty(ev, 'keyCode', { get: () => kc }); Object.defineProperty(ev, 'which', { get: () => kc }); window.dispatchEvent(ev); document.dispatchEvent(ev); };
   const pauseToggle = () => { key('keydown', 'p', 'KeyP', 80); setTimeout(() => key('keyup', 'p', 'KeyP', 80), 60); };
-  let noteOpen = false;
   window.addEventListener('keydown', e => {
     if (noteOpen || e.code !== 'KeyN' || !e.isTrusted) return;
     e.preventDefault(); e.stopImmediatePropagation(); noteOpen = true;
