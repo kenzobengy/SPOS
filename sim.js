@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v81';
+export const VERSION = 'v85';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -1264,6 +1264,7 @@ export function step(g, input, dtReal) {
 
   computeAerial(g);
   selectControlled(g);
+  updateSupport(g);
   humanControl(g, inp, dt);
   const soFrozen = p => g.so && p.id !== g.so.taker && !(p.role === 'GK' && p.team !== g.so.turn); // v76: ai rigori finali si muovono solo chi tira e chi para
   if (g.so) for (const p of g.players) if (soFrozen(p)) { p.dvx = p.dvz = 0; p.vx = p.vz = 0; }
@@ -1282,6 +1283,39 @@ export function step(g, input, dtReal) {
   g.prevFire = inp.fire;
 }
 
+// v85: il "secondo uomo" di SWOS (UpdatePlayerBeingPassedTo, passToPlayerPtr): per OGNI squadra, a palla in gioco,
+// il secondo piu' vicino al pallone (escluso chi controlli e chi ha appena calciato) gli va incontro da solo.
+// Regola di SWOS: se chi controlli e' entro ~7,5 m dalla palla e piu' vicino di lui, e anche lui e' entro ~7,5 m,
+// si ferma (resta li' pronto per il passaggio); altrimenti corre verso la palla.
+const SUPPORT_R = 7.5;
+function updateSupport(g) {
+  g.support = g.support || [null, null];
+  for (const team of [0, 1]) {
+    g.support[team] = null;
+    if (g.mode !== 'play' || g.gkHold || g.so) continue;
+    if (g.passTo && g.players[g.passTo.id].team === team && g.lastTouch.team === team) continue; // c'e' gia' il ricevitore del passaggio
+    const ctl = team === 0 ? g.players[g.controlled] : chaserOf(g, team);
+    const kicker = g.kick && g.kick.t < 1 && g.kick.team === team ? g.kick.by : -1;   // SWOS: chi ha calciato e' escluso per 1 s
+    let best = null, bd = 1e9;
+    for (const p of active(g)) {
+      if (p.team !== team || p.role === 'GK' || p.state !== 'run' || p.off) continue;
+      if ((ctl && p.id === ctl.id) || p.id === kicker) continue;
+      const d = dist2(p, g.ball); if (d < bd) { bd = d; best = p; }
+    }
+    if (best) g.support[team] = best.id;
+  }
+}
+function supportMove(g, p) {
+  const b = g.ball, team = p.team;
+  const ctl = team === 0 ? g.players[g.controlled] : chaserOf(g, team);
+  const dP = dist2(p, b), dC = ctl ? dist2(ctl, b) : 1e9;
+  if (dC <= SUPPORT_R && dC <= dP && dP <= SUPPORT_R) {   // vicino al compagno con la palla: si ferma e guarda il pallone
+    p.dvx = p.dvz = 0; const n = norm(b.x - p.x, b.z - p.z); if (n.x || n.z) { p.fx = n.x; p.fz = n.z; }
+    return;
+  }
+  goTo(g, p, b.x + b.vx * 0.1, b.z + b.vz * 0.1 * g.cfg.vScale, 1);
+  aiTryHeader(g, p);
+}
 function selectControlled(g) {
   if (g.mode === 'restart' && g.restart.team === 0) { g.controlled = g.restart.taker; return; }
   if (g.gkHold) { const k = g.players[g.gkHold.id]; if (k.team === 0) { g.controlled = k.id; return; } }
@@ -1385,7 +1419,16 @@ function humanControl(g, inp, dt) {
       else startHeader(g, p, hasDir ? { x: inp.dx, z: inp.dz } : oldF, b.y < 1.7);
     }
     else if (d < 2.4 && b.y < 1.0) g.hold = { on: true, t: 0, dir: { x: p.fx, z: p.fz }, play: true, kicked: false };
-    else if (g.mode === 'play') { startSlide(g, p, { x: p.fx, z: p.fz }); p.slideHold = 0; }
+    else if (g.mode === 'play') {
+      // v85 (SWOS): la scivolata parte solo con la palla tra 1,1 e 6,5 m; se il secondo uomo e' piu' vicino al pallone
+      // (e a tiro) e la palla e' bassa, scivola anche lui da solo, verso il pallone
+      const sId = g.support && g.support[0], s = sId != null ? g.players[sId] : null;
+      if (s && s.state === 'run' && b.y < 1.8) {
+        const ds = dist2(s, b);
+        if (ds > 1.1 && ds <= 6.5 && ds <= d && s.slideCool <= 0) { startSlide(g, s, norm(b.x - s.x, b.z - s.z)); s.slideHold = 0; }
+      }
+      if (d <= 6.5) { startSlide(g, p, { x: p.fx, z: p.fz }); p.slideHold = 0; }
+    }
   }
   // scivolata: piu' tieni premuto, piu' lontano va la palla
   if (p.state === 'slide' && inp.fire && p.slideHold !== undefined) p.slideHold += dt;
@@ -1568,6 +1611,8 @@ function aiPlayer(g, p, dt) {
       return;
     } else g.passTo = null;
   }
+  // v85: secondo uomo di SWOS (anche nella tua squadra)
+  if (g.mode === 'play' && g.support && g.support[p.team] === p.id && !(chaser && chaser.id === p.id) && !g.aerial) { supportMove(g, p); return; }
   // palla alta in area (cross, angolo): i due piu' vicini per squadra la vanno ad attaccare
   if (g.aerial && g.aerial.ids.has(p.id) && !(chaser && chaser.id === p.id)) {
     goTo(g, p, g.aerial.x, g.aerial.z, 1);
@@ -1587,19 +1632,6 @@ function aiPlayer(g, p, dt) {
   // v40: palla vicina e non nostra: ci si va sopra (in SWOS nessuno guarda passare il pallone)
   if (p.team !== 0 && g.lastTouch.team !== p.team && dist2(p, b) < 6 && b.y < 2) {
     goTo(g, p, b.x + b.vx * 0.15, b.z + b.vz * 0.15 * c.vScale, 1); aiTryHeader(g, p); return;
-  }
-  // v39: niente omini "imbambolati": quando il computer difende, il secondo piu' vicino al pallone
-  // stringe tra palla e porta (raddoppio), come fanno i difensori di SWOS, invece di restare fermo in formazione
-  if (p.team !== 0 && g.lastTouch.team !== p.team && dist2(p, b) < 24) {
-    let sec = null, sd = 1e9;
-    for (const m of active(g)) if (m.team === p.team && m.role !== 'GK' && m.state === 'run' && (!chaser || m.id !== chaser.id)) {
-      const d = dist2(m, b); if (d < sd) { sd = d; sec = m; }
-    }
-    if (sec && sec.id === p.id) {
-      const z0 = ownGoalZ(g, p.team), n = norm(0 - b.x, z0 - b.z);
-      goTo(g, p, b.x + n.x * 4.5, b.z + n.z * 4.5, 0.95);
-      return;
-    }
   }
   const t = tacticalPos(g, p);
   // v40: niente statue: piccoli aggiustamenti continui attorno alla posizione, come in SWOS
@@ -2179,11 +2211,7 @@ function ballTouches(g) {
     bs = Math.max(bs, 3);
     b.vx = dir.x * bs * g.cfg.ballSpeed; b.vz = dir.z * bs * g.cfg.ballSpeed; b.spin = 0; if (b.vy > 0) b.vy = 0;
     p.cool = 0.4; p.slideWonBall = true;
-  } else if (ballSp > 22 && g.lastTouch.id !== p.id && rnd() < (1 - ctl) * 0.35) {
-    // stop sbagliato: il pallone rimbalza via
-    const r = rotate(norm(b.vx, b.vz), (rnd() - 0.5) * 2.4);
-    b.vx = r.x * ballSp * 0.25; b.vz = r.z * ballSp * 0.25; b.vy = 0.5; b.spin = 0;
-    p.cool = 0.3;
+    // v85: niente stop sbagliati a caso: in SWOS chi tocca il pallone lo controlla sempre
   } else if (sp > 1.5) {
     // palla al piede come in SWOS: resta a 30-50 cm, la spinta e' appena superiore alla corsa
     const cc = clamp(ctl * c.ballControl, 0, 1.3);
