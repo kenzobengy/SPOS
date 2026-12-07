@@ -76,7 +76,7 @@ var ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIR
 
 // --pre-jses are emitted after the Module integration code, so that they can
 // refer to Module (if they choose; they can also define Module)
-// include: /tmp/tmpc6adflpf.js
+// include: /tmp/tmpjcj2lxxr.js
 
   if (!Module['expectedDataFileDownloads']) Module['expectedDataFileDownloads'] = 0;
   Module['expectedDataFileDownloads']++;
@@ -270,14 +270,14 @@ Module['FS_createPath']("/", "sound", true, true);
 
   })();
 
-// end include: /tmp/tmpc6adflpf.js
-// include: /tmp/tmp6alfqq80.js
+// end include: /tmp/tmpjcj2lxxr.js
+// include: /tmp/tmp89u1e4y2.js
 
     // All the pre-js content up to here must remain later on, we need to run
     // it.
     if ((typeof ENVIRONMENT_IS_WASM_WORKER !== 'undefined' && ENVIRONMENT_IS_WASM_WORKER) || (typeof ENVIRONMENT_IS_PTHREAD !== 'undefined' && ENVIRONMENT_IS_PTHREAD) || (typeof ENVIRONMENT_IS_AUDIO_WORKLET !== 'undefined' && ENVIRONMENT_IS_AUDIO_WORKLET)) Module['preRun'] = [];
     var necessaryPreJSTasks = Module['preRun'].slice();
-  // end include: /tmp/tmp6alfqq80.js
+  // end include: /tmp/tmp89u1e4y2.js
 // include: wasm/pre.js
 // Emscripten --pre-js: persistent saves via IDBFS (IndexedDB-backed) at /save.
 //
@@ -351,13 +351,13 @@ if (typeof location !== 'undefined')
   });
 })();
 // end include: wasm/pre.js
-// include: /tmp/tmpahjxuff5.js
+// include: /tmp/tmpr6qp0mxc.js
 
     if (!Module['preRun']) throw 'Module.preRun should exist because file support used it; did a pre-js delete it?';
     necessaryPreJSTasks.forEach((task) => {
       if (!Module['preRun'].includes(task)) throw 'All preRun tasks that exist before user pre-js code should remain after; did you replace Module or modify Module.preRun?';
     });
-  // end include: /tmp/tmpahjxuff5.js
+  // end include: /tmp/tmpr6qp0mxc.js
 
 
 var programArgs = [];
@@ -12483,6 +12483,8 @@ var _PlaySample2IfNotTraining = Module['_PlaySample2IfNotTraining'] = makeInvali
 var _PlayMissGoalSample = Module['_PlayMissGoalSample'] = makeInvalidEarlyAccess('_PlayMissGoalSample');
 var _PlayPenalty = Module['_PlayPenalty'] = makeInvalidEarlyAccess('_PlayPenalty');
 var _PlayGameStateWhistleSample = Module['_PlayGameStateWhistleSample'] = makeInvalidEarlyAccess('_PlayGameStateWhistleSample');
+var _spos_noinj = Module['_spos_noinj'] = makeInvalidEarlyAccess('_spos_noinj');
+var _spos_paused = Module['_spos_paused'] = makeInvalidEarlyAccess('_spos_paused');
 var _spos_state = Module['_spos_state'] = makeInvalidEarlyAccess('_spos_state');
 var _SortSprites = Module['_SortSprites'] = makeInvalidEarlyAccess('_SortSprites');
 var _QueueMaskedSpriteBlitClipped = Module['_QueueMaskedSpriteBlitClipped'] = makeInvalidEarlyAccess('_QueueMaskedSpriteBlitClipped');
@@ -14045,6 +14047,8 @@ function assignWasmExports(wasmExports) {
   assert(typeof wasmExports['PlayMissGoalSample'] !== 'undefined', 'missing Wasm export: PlayMissGoalSample');
   assert(typeof wasmExports['PlayPenalty'] !== 'undefined', 'missing Wasm export: PlayPenalty');
   assert(typeof wasmExports['PlayGameStateWhistleSample'] !== 'undefined', 'missing Wasm export: PlayGameStateWhistleSample');
+  assert(typeof wasmExports['spos_noinj'] !== 'undefined', 'missing Wasm export: spos_noinj');
+  assert(typeof wasmExports['spos_paused'] !== 'undefined', 'missing Wasm export: spos_paused');
   assert(typeof wasmExports['spos_state'] !== 'undefined', 'missing Wasm export: spos_state');
   assert(typeof wasmExports['SortSprites'] !== 'undefined', 'missing Wasm export: SortSprites');
   assert(typeof wasmExports['QueueMaskedSpriteBlitClipped'] !== 'undefined', 'missing Wasm export: QueueMaskedSpriteBlitClipped');
@@ -15604,6 +15608,8 @@ function assignWasmExports(wasmExports) {
   _PlayMissGoalSample = Module['_PlayMissGoalSample'] = createExportWrapper('PlayMissGoalSample', wasmExports['PlayMissGoalSample'], 0);
   _PlayPenalty = Module['_PlayPenalty'] = createExportWrapper('PlayPenalty', wasmExports['PlayPenalty'], 0);
   _PlayGameStateWhistleSample = Module['_PlayGameStateWhistleSample'] = createExportWrapper('PlayGameStateWhistleSample', wasmExports['PlayGameStateWhistleSample'], 0);
+  _spos_noinj = Module['_spos_noinj'] = createExportWrapper('spos_noinj', wasmExports['spos_noinj'], 0);
+  _spos_paused = Module['_spos_paused'] = createExportWrapper('spos_paused', wasmExports['spos_paused'], 0);
   _spos_state = Module['_spos_state'] = createExportWrapper('spos_state', wasmExports['spos_state'], 0);
   _SortSprites = Module['_SortSprites'] = createExportWrapper('SortSprites', wasmExports['SortSprites'], 0);
   _QueueMaskedSpriteBlitClipped = Module['_QueueMaskedSpriteBlitClipped'] = createExportWrapper('QueueMaskedSpriteBlitClipped', wasmExports['QueueMaskedSpriteBlitClipped'], 3);
