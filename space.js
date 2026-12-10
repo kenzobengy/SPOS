@@ -96,7 +96,7 @@ export function createSpace(scene, HW, HL, goalH) {
   const holes = [];
   for (const s of [-1, 1]) {
     const h = new THREE.Group(); h.position.set(0, goalH * 0.5, s * (HL + 1.25));
-    const core = new THREE.Mesh(new THREE.SphereGeometry(1.15, 32, 20), new THREE.MeshBasicMaterial({ color: 0x000000, fog: false }));
+    const core = new THREE.Mesh(new THREE.SphereGeometry(1.15, 32, 20), new THREE.MeshBasicMaterial({ color: 0x000000, fog: false, transparent: true, opacity: 1 })); // v94: trasparente gia' dalla creazione (cambiarlo dopo non aveva effetto)
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture('rgba(255,150,60,0.9)'), blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     halo.scale.setScalar(6.5);
     const disk = new THREE.Mesh(new THREE.RingGeometry(1.25, 3.0, 64), new THREE.MeshBasicMaterial({ map: diskTexture('rgba(255,240,200,1)', 'rgba(255,90,30,0.75)'), transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
@@ -125,9 +125,10 @@ export function createSpace(scene, HW, HL, goalH) {
       st.t += dt;
       for (const m of galaxies) m.rotateZ(m.userData.spin * dt);
       for (const m of floorGal) m.rotation.z += m.userData.spin * dt;
-      { const op = this.see ? 0.3 : 1; for (const o of holes) { o.core.material.transparent = op < 1; o.core.material.opacity = op; o.disk.material.opacity = op; o.disk2.material.opacity = op; } } // v90b: dalla vista del portiere si vede dove va la palla
+      { const op = this.see ? 0.18 : 1; for (const o of holes) { o.core.material.opacity += (op - o.core.material.opacity) * Math.min(1, dt * 6); o.core.material.depthWrite = o.core.material.opacity > 0.9;
+        o.disk.material.opacity = o.disk2.material.opacity = 0.25 + 0.75 * o.core.material.opacity; o.halo.material.opacity = (0.75 + Math.sin(st.t * 3 + o.s) * 0.15) * (0.2 + 0.8 * o.core.material.opacity); } } // v90b: dalla vista del portiere si vede dove va la palla
       for (const p of planets) p.rotation.y += dt * 0.02;
-      for (const o of holes) { o.disk.rotation.z += dt * 1.6; o.disk2.rotation.z -= dt * 0.9; o.halo.material.opacity = 0.75 + Math.sin(st.t * 3 + o.s) * 0.15; }
+      for (const o of holes) { o.disk.rotation.z += dt * 1.6; o.disk2.rotation.z -= dt * 0.9; }
       wRing.rotation.z -= dt * 0.8; const pul = 1 + Math.sin(st.t * 2.2) * 0.08; wDisk.scale.setScalar(pul);
       if (!g || !live) return;
       // gol: la palla viene risucchiata a spirale dentro il buco nero, poi sparisce fino alla ripresa

@@ -183,7 +183,7 @@
   #bench:not(.pickmode) #bnpick { display: none; }
   #bench.outmode #bntac, #bench.outmode #bnoff, #bench.outmode .bncols > div:last-child { display: none; }
   #bench.coachmode #bnoff, #bench.coachmode .bncols > div:last-child, #bench.coachmode #bngo { display: none; }
-  .bnpick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; } .bnpick button { padding: 8px 10px; border: 2px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; font-weight: bold; } .bnpick button.used { opacity: .45; } .bnpick button.coach { border-color: #ffd23a; }
+  .bnpick { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; justify-content: center; } .bnpick button { padding: 7px 8px; white-space: nowrap; font-size: 13px; border: 2px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; font-weight: bold; } .bnpick button.used { opacity: .45; } .bnpick button.coach { border-color: #ffd23a; }
   #bench:not(.coachmode) .bnpw { display: none; } .bnpw canvas { border-radius: 6px; }
   .lgv { max-width: 980px; } .lgcols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; font-size: 13px; }
   .lgv table { width: 100%; border-collapse: collapse; } .lgv td, .lgv th { padding: 2px 5px; text-align: right; } .lgv td:nth-child(2), .lgv th:nth-child(2) { text-align: left; }
@@ -361,6 +361,8 @@
       <div class="sect">Telecamere</div>
     <div class="optrow nav choice"><div class="t">Inquadratura (C in partita per cambiarla)</div>
       <div class="optbtns wrapbtns"><button data-opt="camera" data-val="swos">SWOS dall'alto</button><button data-opt="camera" data-val="behind">Da dietro</button><button data-opt="camera" data-val="tvnear">Laterale stretta</button><button data-opt="camera" data-val="tvfar">Laterale larga</button></div></div>
+    <div class="optrow nav choice"><div class="t">Passaggio da un'inquadratura all'altra</div>
+      <div class="optbtns"><button data-opt="camTrans" data-val="drone">Volo tipo drone</button><button data-opt="camTrans" data-val="fade">Dissolvenza</button></div></div>
     <div class="optrow nav choice"><div class="t">Fermo immagine durante il cambio di inquadratura</div>
       <div class="optbtns"><button data-opt="camFreeze" data-val="true">Sì</button><button data-opt="camFreeze" data-val="false">No, il gioco continua</button></div></div>
     <div class="optrow nav choice"><div class="t">Punizioni vicino all'area, rimesse dal fondo e rigori con la vista da dietro anche nella visuale dall'alto</div>

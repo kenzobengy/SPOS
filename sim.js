@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v93';
+export const VERSION = 'v94';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -961,7 +961,7 @@ function computeAerial(g) {
 
 // ---------- ciclo principale ----------
 // ---------- v57: esultanza dopo il gol e a fine partita ----------
-export const CELEB_T = 6.0, FT_CELEB = 6.0;
+export const CELEB_T = 6.0, FT_CELEB = 5.0;
 // winner = squadra che festeggia (-1 = pareggio), hero = chi ha segnato (corre verso la bandierina)
 function setMoods(g, winner, hero) {
   g.ftMood = g.mode === 'fulltime'; g.ftMeet = null;
@@ -1137,7 +1137,8 @@ function cpuSubs(g) {
 const TUNNEL = { x: -(PITCH.W / 2 + 4), z: 0 };
 // v90: sottopassaggio vero a lato degli spalti: si entra in fila dall'imbocco e si sparisce sotto la tribuna
 export const TUNNEL_IN = { x: -(PITCH.W / 2 + 5.5), deep: -(PITCH.W / 2 + 16) };
-const tunnelWay = p => p.x > TUNNEL_IN.x + 0.4 ? { x: TUNNEL_IN.x, z: ((p.id % 3) - 1) * 0.7 } : { x: TUNNEL_IN.deep, z: ((p.id % 3) - 1) * 0.7 };
+// v94: si esce come si rientra: prima al centro della linea laterale (lontano da panchine e riserve), poi nel tunnel
+const tunnelWay = p => p.x > -HW + 1.2 && Math.abs(p.z) > 1.6 ? { x: -HW + 2.5, z: ((p.id % 3) - 1) * 0.7 } : p.x > TUNNEL_IN.x + 0.4 ? { x: TUNNEL_IN.x, z: ((p.id % 3) - 1) * 0.7 } : { x: TUNNEL_IN.deep, z: ((p.id % 3) - 1) * 0.7 };
 export const WALK_OFF = 5.0, WALK_ON = 3.6; // v90: piu' tempo per arrivare al sottopassaggio
 function walkTeams(g, dt, dest) {
   let still = false;
@@ -1148,7 +1149,7 @@ function walkTeams(g, dt, dest) {
     p.state = 'run'; p.hurt = 0;
     if (d < 0.3) { p.vx = p.vz = 0; continue; }
     still = true;
-    const sp = Math.min(g.reentry ? 11 : 9, d / dt);   // v52: si rientra di corsa (v54: anche l'uscita)
+    const sp = Math.min(g.reentry ? 7 : 5.5, d / dt);   // v94: corsetta naturale (prima piu' veloce della corsa normale)
     p.vx = dx / d * sp; p.vz = dz / d * sp; p.x += p.vx * dt; p.z += p.vz * dt; p.fx = dx / d; p.fz = dz / d;
     p.anim = (p.anim || 0) + sp * dt * 1.6;
   }
@@ -1282,14 +1283,16 @@ export function step(g, input, dtReal) {
   if (g.mode === 'play' || g.mode === 'restart') growPools(g, dt);
   if (g.mode === 'fulltime') {
     // v57: a fine partita prima si festeggia (o si piange), poi si esce
-    if (g.modeT < FT_CELEB) { if (!g.ftMood) setMoods(g, g.winner != null ? g.winner : (g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1)), null); for (const p of g.players) if (!p.off) moodMove(g, p, dt, null); }
-    else { for (const p of g.players) if (p.mood === 'kneel') p.mood = 'sad'; if (g.modeT < FT_CELEB + WALK_OFF + 2) walkTeams(g, dt, tunnelWay); } // v70: escono continuando a festeggiare o a testa bassa
+    if (g.modeT < FT_CELEB) { if (!g.ftMood) setMoods(g, g.winner != null ? g.winner : (g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1)), null);
+      // v94: niente piu' secondi da fermi: chi vince esulta, chi perde (o col pareggio tutti) va subito verso il tunnel camminando
+      for (const p of g.players) if (!p.off) { if (p.mood === 'cheer') { moodMove(g, p, dt, null); p.vx = p.dvx || 0; p.vz = p.dvz || 0; p.x += p.vx * dt; p.z += p.vz * dt; const v = Math.hypot(p.vx, p.vz); if (v > 0.3) { p.fx = p.vx / v; p.fz = p.vz / v; } p.anim = (p.anim || 0) + v * dt * 1.6; } else if (p.mood !== 'kneel' || g.modeT > 1.5) { if (p.mood === 'kneel') p.mood = 'sad'; walkTeams(g, dt, q => q === p ? tunnelWay(q) : null); } } }
+    else { for (const p of g.players) if (p.mood === 'kneel') p.mood = 'sad'; if (!g.ftIn && g.modeT < 30) { if (!walkTeams(g, dt, tunnelWay) || active(g).every(p => p.x < TUNNEL_IN.deep + 1.5)) { g.ftIn = true; g.events.push({ type: 'allIn', final: true }); } } } // v70 (v94: finche' sono tutti dentro): escono continuando a festeggiare o a testa bassa
     g.prevFire = inp.fire; return;
   }
   if (g.mode === 'halftime') {
     // v51: come in SWOS: al fischio le squadre escono verso il tunnel, poi rientrano a campi invertiti
     // v90b: si esce finche' tutti sono dentro il sottopassaggio (max 12 s) e si rientra finche' tutti sono al loro posto: niente scatti
-    if (!g.reentry && !g.htIn && g.modeT < 12) { if (!walkTeams(g, dt, tunnelWay) || active(g).every(p => p.x < TUNNEL_IN.deep + 1.5)) g.htIn = true; }
+    if (!g.reentry && !g.htIn && g.modeT < 20) { if (!walkTeams(g, dt, tunnelWay) || active(g).every(p => p.x < TUNNEL_IN.deep + 1.5)) { g.htIn = true; g.events.push({ type: 'allIn' }); } }
     else if (!g.reentry) {
       g.htIn = false;
       g.half++; g.clock = 0;
