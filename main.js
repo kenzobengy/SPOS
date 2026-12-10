@@ -8,6 +8,7 @@ let MO = null;
 const curStadium = () => (MO && MO.stadium) || settings.stadium;
 const curTod = () => (MO && MO.tod) || settings.tod;
 import { drawSprite, dir8, SW, SH } from './sprites.js';
+import { createSpace, spaceGroundTexture } from './space.js';
 
 const { W, L } = S.PITCH;
 const HW = W / 2, HL = L / 2;
@@ -31,6 +32,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   stoppage: true,              // v30: recupero
   stoppageShow: true,          // v30: recupero annunciato
   injuries: true,              // v34: infortuni
+  fatigue: false, maxSubs: 5, poolPhysics: false, // v90
   tapDesk: 0.23,               // v26: soglia misurata su SWOS (colpetti fino a ~250 ms, tiri da ~300 ms)
   tapTouch: 0.25,              // v26: col dito un filo di piu'
   debugVideo: false,           // v42: video della scheda insieme al registro
@@ -86,7 +88,7 @@ const hexCss = c => '#' + c.toString(16).padStart(6, '0');
 const lumC = c => 0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255);
 function radarCol(t) { const k = TEAM_COLORS[t], c = k.stripes != null && lumC(k.shirt) < 60 ? k.stripes : k.shirt; return lumC(c) < 50 ? '#9a9a9a' : hexCss(c); }
 function newGame() {
-  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries,
+  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries, fatigue: !!settings.fatigue, maxSubs: settings.maxSubs || 5,
     difficulty: settings.difficulty, pitch: MO ? MO.pitch : settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide,
     teamsData: [match.td0 || teamByKey(match.t0), teamByKey(match.t1)], cup: !!match.cup, humanTactic: settings.tacticChosen, poolPhysics: !!settings.poolPhysics });
   setKits();
@@ -151,7 +153,7 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-34, 58,
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 220 }); sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
-let skyGeo = null;
+let skyGeo = null, skyMesh = null, groundMesh = null;
 // v54: cielo vero (cupola) e terreno attorno allo stadio: nelle inquadrature TV e nel replay niente piu' fondo nero
 {
   const geo = new THREE.SphereGeometry(820, 32, 16), col = [], top = new THREE.Color(0x3a6db5), mid = new THREE.Color(0x8fb8df), low = new THREE.Color(0xdfe9ef);
@@ -159,10 +161,10 @@ let skyGeo = null;
   for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 820, c = y > 0.25 ? mid.clone().lerp(top, Math.min(1, (y - 0.25) / 0.75)) : low.clone().lerp(mid, Math.max(0, (y + 0.1) / 0.35)); col.push(c.r, c.g, c.b); }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const sky = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, fog: false }));
-  sky.renderOrder = -10; scene.add(sky);
+  sky.renderOrder = -10; scene.add(sky); skyMesh = sky;
   skyGeo = geo;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1700, 1700), new THREE.MeshLambertMaterial({ color: 0x4d7340 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true; scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true; scene.add(ground); groundMesh = ground;
 }
 
 const flat = (w, h, color, x, z, y = 0.01) => {
@@ -449,6 +451,12 @@ function applyPitchLook() {
     return;
   }
   setupLavaFlow(false);
+  if (game.cfg.pitchType === 'SPAZIO') { // v90: piastre scure con griglia luminosa
+    if (grassMesh.material.emissiveMap) { grassMesh.material.emissiveMap.dispose(); grassMesh.material.emissiveMap = null; }
+    if (grassMesh.material.map) grassMesh.material.map.dispose();
+    const t = spaceGroundTexture(W, L, GRASS_M); grassMesh.material.map = t; grassMesh.material.emissiveMap = t; grassMesh.material.emissive.setHex(0xffffff); grassMesh.material.emissiveIntensity = 0.5;
+    grassMesh.material.color.setHex(0xffffff); grassMesh.material.needsUpdate = true; if (outerGrass) outerGrass.material.color.setHex(0x0a0a22); return;
+  }
   if (grassMesh.material.emissiveMap) { grassMesh.material.emissiveMap.dispose(); grassMesh.material.emissiveMap = null; grassMesh.material.emissive.setHex(0x000000); }
   pitchDesign = Math.floor(Math.random() * SW_DESIGNS.length);
   const g = makeGrassTexture(game.cfg.pitchType, pitchDesign);
@@ -488,6 +496,7 @@ for (const s of [-1, 1]) {
 // porte (v20): pali e traversa con spessore, rete fitta con profondita' (inclinata verso il fondo), ombra a terra
 const postMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 const netLineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 });
+const netMeshes = [];
 const goalShadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false });
 function netGrid(pts, a, b, c, d, nu, nv) { // quadrilatero a-b-c-d (a-b in alto, d-c in basso) a maglie
   const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
@@ -514,11 +523,24 @@ for (const s of [-1, 1]) {
   netGrid(pts, [-gw, gh, gz], TL, BL, [-gw, 0, gz], 5, 10);                                      // lati
   netGrid(pts, [gw, gh, gz], TR, BR, [gw, 0, gz], 5, 10);
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  scene.add(new THREE.LineSegments(geo, netLineMat));
+  { const nm = new THREE.LineSegments(geo, netLineMat); scene.add(nm); netMeshes.push(nm); }
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(gw * 2 + 0.6, DB + 0.6), goalShadowMat);
   sh.rotation.x = -Math.PI / 2; sh.position.set(0.35, 0.012, gz + s * (DB / 2 + 0.35)); scene.add(sh);
 }
 
+const SPACE = createSpace(scene, HW, HL, S.PITCH.goalH); // v90: campo nello spazio
+const spaceOn = () => !!(game && game.cfg.pitchType === 'SPAZIO');
+function spaceApply() {
+  const on = spaceOn();
+  SPACE.setOn(on);
+  if (skyMesh) skyMesh.visible = !on; if (groundMesh) groundMesh.visible = !on;
+  for (const n of netMeshes) n.visible = !on;
+  if (on) {
+    if (bigStad) bigStad.visible = false; for (const m of smallStad) m.visible = false; smallLights.visible = false;
+    scene.background = new THREE.Color(0x02020a); lineMat.color.setHex(0x8ff6ff); postMat.color.setHex(0xb8f0ff);
+    hemi.intensity = 1.3; sun.intensity = 0.9;
+  } else { lineMat.color.setHex(0xf4f4f4); postMat.color.setHex(0xffffff); }
+}
 // ---------- stadio: cartelloni e spalti (statici) ----------
 // scritte inventate: i marchi dell'originale sono di altri
 const ADS = [['PIXEL PIZZA', '#d8262a', '#ffffff'], ['RETRO SPORT', '#1c1c8c', '#ffe94a'], ['SUPER GOL', '#ffe94a', '#111111'],
@@ -871,7 +893,7 @@ function applyStadium() {
   if (bigStad) bigStad.visible = big;
   for (const m of smallStad) m.visible = !big;
   smallLights.visible = !big;
-  buildFlashes(); applyTod();
+  buildFlashes(); applyTod(); spaceApply();
 }
 function applyTod() {
   const tod = curTod() || 'day', phone = settings.platform === 'touch';
@@ -1046,12 +1068,12 @@ function poseTarget(m, o) {
       m.hips[0].rotation.x = -0.2; m.hips[1].rotation.x = 0.2; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.3; break;
     case 'header':
     case 'jhead':
-      m.body.position.y = 0.45; m.body.rotation.x = -0.25;
+      m.body.position.y = spaceOn() ? 0.85 : 0.45; m.body.rotation.x = -0.25; // v90: nello spazio si salta piu' in alto
       m.knees[0].rotation.x = m.knees[1].rotation.x = 0.8;
       m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -0.6; break;
     case 'dhead': { // v88: tuffo di testa di SWOS: si lancia in volo nella direzione della leva, corpo orizzontale
       // all'altezza della palla (1,6 m) e braccia indietro lungo i fianchi, poi scende e atterra di pancia
-      const t = o.hT || 0, y = t < 0.2 ? 0.9 + t * 3.5 : Math.max(0.5, 1.6 - (t - 0.2) * 2.2);
+      const lg = spaceOn(), t = (o.hT || 0) * (lg ? 0.75 : 1), y = (t < 0.2 ? 0.9 + t * 3.5 : Math.max(0.5, 1.6 - (t - 0.2) * 2.2)) * (lg ? 1.25 : 1); // v90: nello spazio piu' alto e piu' lento a ricadere
       m.body.rotation.x = 1.5; m.body.position.y = y;
       m.hips[0].rotation.x = m.hips[1].rotation.x = 0.05; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.25;
       m.shoulders[0].rotation.set(0.5, 0, 0.35); m.shoulders[1].rotation.set(0.5, 0, -0.35); m.elbows[0].rotation.x = m.elbows[1].rotation.x = 0; break; }
@@ -1536,7 +1558,7 @@ function updateTvCamera(dt, snap, b) {
   // la palla resta un po' sopra il centro dello schermo: cosi' l'azione sulla fascia vicina non finisce sotto il radar
   const wantOff = (far ? 6 : 4.5) + (radarOverlay && radarH ? 2 : 0);
   tvc.off += (wantOff - tvc.off) * (snap ? 1 : 1 - Math.exp(-2 * dt));
-  tvCam.position.set(HW + back, up, tvc.z * 0.94);
+  tvCam.position.set(HW + back, up, tvc.z); // v90: carrellata orizzontale pura (prima 0,94: ruotava di 1-2 gradi)
   tvc.off = Math.min(tvc.off, HW - (far ? 12 : 9) - tvc.x); // v57: mai mirare oltre la linea laterale vicina (meno fondo, piu' campo)
   tvCam.lookAt(tvc.x + tvc.off, 0, tvc.z);
   // se la palla scende comunque sotto il bordo alto del radar, la telecamera la riporta su
@@ -1632,7 +1654,7 @@ function renderOptions() {
 document.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => {
   const k = b.dataset.opt; let v = b.dataset.val;
   if (v === 'true' || v === 'false') v = v === 'true';
-  if (k === 'halfSeconds') v = +v;
+  if (k === 'halfSeconds' || k === 'maxSubs') v = +v;
   settings[k] = v; saveSettings(); renderOptions(); resize();
   if (game && k === 'offside') game.cfg.offside = v;
   if (game && k === 'bicycle') game.cfg.bicycle = v;
@@ -1833,7 +1855,7 @@ function bindSlider(id, key, fmt, apply) {
 }
 bindSlider('s_sfx', 'sfxVol', v => Math.round(v * 100) + '%', () => audioApply());
 bindSlider('s_crowd', 'crowdVol', v => Math.round(v * 100) + '%', () => audioApply());
-bindSlider('s_speed', 'gameSpeed', v => v.toFixed(2) + '×', v => game.cfg.gameSpeed = v);
+settings.gameSpeed = 1.0; // v90: tolta la regolazione della velocita' del gioco
 bindSlider('s_pspeed', 'playerSpeed', v => v.toFixed(1) + ' m/s', v => game.cfg.playerSpeed = v);
 bindSlider('s_curve', 'curve', v => v.toFixed(0), v => game.cfg.curve = v);
 bindSlider('s_zoom', 'zoom', v => v.toFixed(2) + '×');
@@ -1948,10 +1970,13 @@ $('pfgo').addEventListener('click', () => { saveSettings(); initAudio(); showMen
 
 // menu principale
 // v56: prima della partita si sceglie il campo
-const PITCH_COL = { LAVA: '#c2410c', GHIACCIATO: '#9cc4d8', FANGOSO: '#6b5a33', BAGNATO: '#3f7a52', MORBIDO: '#6fa055', NORMALE: '#4f9636', SECCO: '#9a9a45', DURO: '#8a8a3a', CASUALE: '#444' };
+const PITCH_COL = { LAVA: '#c2410c', SPAZIO: '#2a1a5e', GHIACCIATO: '#9cc4d8', FANGOSO: '#6b5a33', BAGNATO: '#3f7a52', MORBIDO: '#6fa055', NORMALE: '#4f9636', SECCO: '#9a9a45', DURO: '#8a8a3a', CASUALE: '#444' };
 let pitchThen = null;
-function openPitchSel(then) { // v62: schermata unica prima della partita: campo, stadio, orario, durata
+function openPitchSel(then, cup) { // v62: schermata unica prima della partita: campo, stadio, orario, durata
   pitchThen = then;
+  // v90: Vulcano e Spazio solo nelle amichevoli
+  document.querySelectorAll('#pitchsel button.special').forEach(b => b.style.display = cup ? 'none' : '');
+  if (cup && (settings.pitch === 'LAVA' || settings.pitch === 'SPAZIO')) settings.pitch = 'NORMALE';
   document.querySelectorAll('#pitchsel [data-opt="pitch"]').forEach(b => b.style.background = PITCH_COL[b.dataset.val]);
   renderOptions(); showMenu('pitchsel');
   const it = navItems(); focusIdx.pitchsel = Math.max(0, it.indexOf($('pitchgo'))); renderFocus();
@@ -2144,7 +2169,7 @@ $('cambtn').addEventListener('click', e => { e.stopPropagation(); $('cambtn').bl
 $('cambtn').addEventListener('pointerdown', e => e.stopPropagation());
 $('resume').addEventListener('click', resumeGame);
 $('restart').addEventListener('click', () => { if (rec && !rec.saved && rec.in.length > 10) recDownload(true); // v37: partita interrotta: salva prima di ricominciare
-  openPitchSel(() => { freshMatch(); resumeGame(); message(`${game.teams[0].name} - ${game.teams[1].name} · CAMPO ${game.cfg.pitchType}`, 2.6); whistle('short', 0.3); }); });
+  openPitchSel(() => { freshMatch(); resumeGame(); message(`${game.teams[0].name} - ${game.teams[1].name} · CAMPO ${game.cfg.pitchType}`, 2.6); whistle('short', 0.3); }, true); });
 $('optpause').addEventListener('click', () => { optionsReturn = 'pause'; showMenu('options'); });
 
 function startGame() {
@@ -2239,7 +2264,10 @@ applyPlatform(); showMenu('platform');
 
 function hud() {
   const g = game;
-  $('score').textContent = `${S.matchClockText(g)} mins.`;
+  { // v90: accanto ai minuti il tempo in corso e, durante il recupero, quanto ne e' stato dato (45+1, 45+2... fino alla fine)
+    const ct = S.matchClockText(g), P0 = g.cfg.periods, tp = g.half > P0 ? `${g.half - P0}° SUPPL.` : `${g.half}° TEMPO`;
+    const rec0 = g.extra != null && ct.includes('+') ? ` · RECUPERO +${g.extra}'` : '';
+    $('score').textContent = `${ct} mins · ${tp}${rec0}`; }
   const P = g.cfg.periods, per = g.so ? 'RIGORI' : g.half > P ? `${g.half - P}° SUPPL.` : `${g.half}° TEMPO`;
   $('clock').textContent = `${g.teams[0].name} ${g.score[0]} - ${g.score[1]} ${g.teams[1].name}  ·  ${per}`;
   if (g.so) { const dots = t => g.so.kicks[t].map(k => k ? '●' : '○').join(''); $('score').textContent = `RIGORI ${g.so.goals[0]}-${g.so.goals[1]}  ${dots(0)} | ${dots(1)}`; } // v76: serie dei rigori
@@ -2373,6 +2401,7 @@ function drawFrame(g = game) {
     if (settings.sprites === 'swos') ballMesh.visible = false;
   }
   ballMesh.rotation.x += b.vz * 0.05; ballMesh.rotation.z -= b.vx * 0.05;
+  SPACE.update(menuName || noteOpen ? 0 : poseDt, g, ballMesh, g === game && !replay); // v90: buco nero al gol, buco bianco alla ripresa
   // v34: con gli sprite la palla segue lo stesso ordine di disegno: se e' dietro al giocatore, il corpo la copre
   { const sp = settings.sprites === 'swos', bm = ballMesh.material;
     if (bm.depthTest === sp) { bm.depthTest = !sp; bm.transparent = sp; bm.needsUpdate = true; }
@@ -2384,7 +2413,14 @@ function drawFrame(g = game) {
   ballShadow.visible = settings.sprites === 'swos';
   ballShadow.position.set(b.x + b.y * 0.25, 0.016, b.z + b.y * 0.15);
   const ss = Math.max(0.4, 1 - b.y * 0.08); ballShadow.scale.setScalar(ss);
-  const cp = g.players[g.controlled];
+  let cp = g.players[g.controlled];
+  // v90: rigore contro: il rombo va sul tuo portiere (con la leva scegli il lato del tuffo, il fuoco non serve)
+  const penAg = (g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && g.restart.team === 1) || (g.mode === 'play' && g.kick && g.kick.penalty && g.kick.team === 1 && !g.kick.touched);
+  if (penAg) { const gk = g.players.find(q => q.team === 0 && q.role === 'GK' && !q.off); if (gk) cp = gk; }
+  // v90: stanchezza: verde, giallo, rosso, rosso lampeggiante (rischio infortunio)
+  { const en = g.cfg.fatigue ? (cp.en ?? 1) : 1, col = en > 0.6 ? 0x6fe36f : en > 0.35 ? 0xffd23a : 0xff3b30;
+    marker.material.color.setHex(g.cfg.fatigue ? col : 0xffffff);
+    marker.material.opacity = 1; if (g.cfg.fatigue && en < 0.12 && Math.floor(performance.now() / 180) % 2) marker.material.color.setHex(0x661010); }
   marker.visible = g.mode !== 'fulltime' && g.mode !== 'replay';
   marker.position.set(cp.x, 2.75 + Math.sin(performance.now() / 180) * 0.08, cp.z);
   marker.rotation.y = performance.now() / 400;
@@ -2876,7 +2912,6 @@ function frameBody(now) {
       { const b = game.ball; if (prevBallVy < -2 && b.vy >= 0 && b.y < 0.4) A.sBounce(-prevBallVy, game.cfg.pitchType); prevBallVy = b.vy; } // v62: rimbalzo
       recordFrame();
       if (pendingGoalReplay > 0) { pendingGoalReplay -= STEP * game.cfg.gameSpeed; if (pendingGoalReplay <= 0) { pendingGoalReplay = -1; startReplay(lastClip(6.5), 'goal'); } }
-      if (game.mode === 'fulltime' && !game.statsShown) { game.statsShown = true; try { if (rec && !rec.saved) recDownload(true); } catch (e) { console.error(e); } } // v37: registro scaricato da solo a fine partita
       acc -= STEP;
     }
   }
@@ -2884,7 +2919,11 @@ function frameBody(now) {
   // v70: dopo il fischio si festeggia (o si piange) e si esce dal campo; le statistiche arrivano dopo (fire per vederle subito)
   if (game && game.mode === 'fulltime' && !menuName && !replay && !noteOpen) {
     const inF = input.fire; if (inF && !ftFirePrev && game.modeT > 1.2) game.ftSkip = true; ftFirePrev = inF;
-    if (game.modeT > S.FT_CELEB + S.WALK_OFF + 1.5 || game.ftSkip) openStats(true);
+    if (game.modeT > S.FT_CELEB + S.WALK_OFF + 1.5 || game.ftSkip) {
+      // v90: registro e video si salvano solo adesso: salvarli al fischio bloccava il gioco per qualche secondo (giocatori immobili)
+      if (!game.statsShown) { game.statsShown = true; try { if (rec && !rec.saved) recDownload(true); } catch (e) { console.error(e); } }
+      openStats(true);
+    }
   }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show'); placeMessage(); }
   const view = replay ? replayView() : game;
