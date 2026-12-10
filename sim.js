@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v88';
+export const VERSION = 'v89';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -223,8 +223,8 @@ export function createGame(cfgOverrides = {}) {
   if (cfg.teamsData) for (let t = 0; t < 2; t++) {
     const T = cfg.teamsData[t]; if (!T) continue;
     g.teams[t].name = T.name; g.teams[t].key = T.key;
-    g.players.filter(p => p.team === t).forEach((p, i) => { const d = T.players[i]; p.name = d.name; p.num = d.num; p.sk = { ...d.sk }; p.pos = d.pos; p.skin = d.skin; if (d.injured) p.injured = true; });
-    g.bench[t] = T.players.slice(11, 16).map((d, i) => ({ name: d.name, num: d.num, role: d.role, pos: d.pos, sk: { ...d.sk }, skin: d.skin, injured: !!d.injured, used: false, lk: 60 + t * 11 + i * 5 }));
+    g.players.filter(p => p.team === t).forEach((p, i) => { const d = T.players[i]; p.name = d.name; p.num = d.num; p.sk = { ...d.sk }; p.pos = d.pos; p.price = d.price; p.skin = d.skin; if (d.injured) p.injured = true; });
+    g.bench[t] = T.players.slice(11, 16).map((d, i) => ({ name: d.name, num: d.num, role: d.role, pos: d.pos, price: d.price, sk: { ...d.sk }, skin: d.skin, injured: !!d.injured, used: false, lk: 60 + t * 11 + i * 5 }));
     if (T.tactic && TACTICS[T.tactic] && !(t === 0 && cfg.humanTactic)) setTactic(g, t, T.tactic);
   }
   setKickoff(g, 0);
@@ -1199,6 +1199,7 @@ export function step(g, input, dtReal) {
   if (g.mode === 'restart' && g.restart.fade && !g.restart.placed && g.modeT >= FADE.black) { placeRestart(g); g.outBall = null; }
   if (g.outBall && g.mode === 'restart') moveOutBall(g, dt); else g.outBall = null;
   g.time = (g.time || 0) + dt;
+  if (g.gkBeaten && (g.gkBeaten.t -= dt) <= 0) g.gkBeaten = null;
   if (g.subBoard) { g.subBoard.t += dt; if (g.subBoard.t > 4) g.subBoard = null; }
   if (g.leavers && g.leavers.length) for (const L of g.leavers) {   // v61: chi esce cammina verso la panchina
     if (L.stage) continue;   // v70: aspetta il suo turno per il cinque
@@ -1858,7 +1859,37 @@ function aiRestartKick(g, p) {
 }
 
 // v29: bravura del portiere (0..1) dalle abilita' della squadra
-const gkSkill = k => clamp((sk(k, 'tac') + sk(k, 'ctl')) / 2, 0, 1);
+// v88: abilita' del portiere come in SWOS (goalieSkill): (prezzo + 3) / 7 + 1 + un caso 0/1, e +1 al portiere del
+// computer quando gioca contro di te; da 0 a 7 (prima: media di contrasto e controllo, troppo alta per il Palermo)
+const gkSkill = k => {
+  if (k.gs == null) {
+    if (k.price == null) k.gs = Math.round(clamp((sk(k, 'tac') + sk(k, 'ctl')) / 2, 0, 1) * 7);
+    else k.gs = clamp(Math.floor((k.price + 3) / 7) + 1 + (rnd() < 0.5 ? 1 : 0) + (k.team === 1 ? 1 : 0), 0, 7);
+  }
+  return k.gs / 7;
+};
+// v88: il duello di SWOS (§15.3) tra chi tira e il portiere quando la palla gli arriva addosso (entro ~1,5 m, sotto 3,8 m):
+// idx = finalizzazione - abilita' del portiere + 7; il portiere e' battuto su (idx+1) casi su 16: si tuffa ma la palla passa.
+// Come nell'originale la finalizzazione si legge nella squadra del portiere, col numero di maglia di chi ha tirato.
+function gkDuel(g, k) {
+  const b = g.ball, kk = g.kick;
+  if (!kk || kk.kind !== 'shot' || kk.team === k.team || kk.duel || kk.touched) return false;
+  if (dist2(k, b) > 1.5 || b.y > 17 * SW_Z) return false;
+  kk.duel = true;
+  const shooter = g.players[kk.by], twin = shooter && g.players.find(q => q.team === k.team && q.num === shooter.num);
+  const fin = twin ? Math.round(clamp((twin.sk.fin ?? twin.sk.sho) / 7, 0, 1) * 7) : 0;
+  const idx = clamp(fin - Math.round(gkSkill(k) * 7) + 7, 0, 15);
+  const chance = idx === 15 ? 0 : idx + 1;
+  if (Math.floor(rnd() * 16) < chance) {
+    g.gkBeaten = { id: k.id, t: 0.6 };
+    const sp = Math.hypot(b.vx, b.vz), cap = 1536 * SW_V;
+    if (sp > cap) { b.vx *= cap / sp; b.vz *= cap / sp; }
+    if (kk) kk.spinT = -1;
+    g.events.push({ type: 'dive' });
+    return true;
+  }
+  return false;
+}
 // v30: tempo scaduto: il portiere mette la palla a terra e la gioca coi piedi come un giocatore normale
 function dropBall(g, k) {
   if (!g.cfg.gkHoldLimit || !g.gkHold || g.gkHold.id !== k.id || g.gkHold.t < 6) return false;
@@ -2180,6 +2211,8 @@ function ballTouches(g) {
     const ownBall = g.lastTouch.team === k.team && g.lastTouch.id !== k.id &&
       (c.backpass || !(g.lastKickBy && g.lastKickBy.team === k.team && (g.lastKickBy.kind === 'throw' || g.lastKickBy.kind === 'header')));
     if (g.lastTouch.id === k.id || ownBall) continue;
+    if (g.gkBeaten && g.gkBeaten.id === k.id) continue;          // v88: battuto nel duello: la palla gli passa oltre
+    if (gkDuel(g, k)) continue;
     if (k.state === 'dive') {
       // v47: contatto del corpo in tuffo (SWOS: finestra larga quanto la figura, entro 7 unita' in profondita', palla sotto 20)
       if (k.diveHit || b.vz * a >= 0) continue;

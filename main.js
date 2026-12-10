@@ -1049,10 +1049,12 @@ function poseTarget(m, o) {
       m.body.position.y = 0.45; m.body.rotation.x = -0.25;
       m.knees[0].rotation.x = m.knees[1].rotation.x = 0.8;
       m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -0.6; break;
-    case 'dhead': // tuffo di testa: corpo in orizzontale in avanti
-      m.body.rotation.x = 1.35; m.body.position.y = 0.55;
-      m.hips[0].rotation.x = m.hips[1].rotation.x = 0.15; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.4;
-      m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = 0.9; m.elbows[0].rotation.x = m.elbows[1].rotation.x = 0; break;
+    case 'dhead': { // v88: tuffo di testa di SWOS: si lancia in volo nella direzione della leva, corpo orizzontale
+      // all'altezza della palla (1,6 m) e braccia indietro lungo i fianchi, poi scende e atterra di pancia
+      const t = o.hT || 0, y = t < 0.2 ? 0.9 + t * 3.5 : Math.max(0.5, 1.6 - (t - 0.2) * 2.2);
+      m.body.rotation.x = 1.5; m.body.position.y = y;
+      m.hips[0].rotation.x = m.hips[1].rotation.x = 0.05; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.25;
+      m.shoulders[0].rotation.set(0.5, 0, 0.35); m.shoulders[1].rotation.set(0.5, 0, -0.35); m.elbows[0].rotation.x = m.elbows[1].rotation.x = 0; break; }
     case 'bike': // rovesciata: corpo all'indietro, gambe in alto
       m.body.rotation.x = -2.2; m.body.position.y = 1.0;
       m.hips[0].rotation.x = -2.1; m.hips[1].rotation.x = -0.7; m.knees[0].rotation.x = 0.1; m.knees[1].rotation.x = 1.0;
@@ -2335,7 +2337,7 @@ function drawFrame(g = game) {
       return;
     }
     if (sprites[i]) sprites[i].spr.visible = false;
-    pose(m, { state: diving ? 'dive' : p.state, anim: p.anim, speed: Math.hypot(p.vx, p.vz), ...extra });
+    pose(m, { state: diving ? 'dive' : p.state, anim: p.anim, speed: Math.hypot(p.vx, p.vz), hT: p.hT, ...extra });
   });
   const r = g.ref;
   refMesh.root.visible = !!r; refMesh.blob.visible = false;
