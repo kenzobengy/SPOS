@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v90';
+export const VERSION = 'v91';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -563,7 +563,7 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   if (!fade && !walk) { taker.x = tx; taker.z = tz; taker.fx = q.x; taker.fz = q.z; }
   taker.vx = taker.vz = 0; taker.state = 'run';
   g.mode = 'restart'; g.modeT = 0;
-  g.restart = { type, team, taker: taker.id, fade, walk, placed: !fade, tx, tz, fx: q.x, fz: q.z, readyT: fade ? FADE.ready : walk ? 99 : 0 };
+  g.restart = { type, team, taker: taker.id, fade, walk, placed: !fade && !walk, tx, tz, fx: q.x, fz: q.z, readyT: fade ? FADE.ready : walk ? 99 : 0 };
   for (const p of g.players) p.rt = null;
   const swName = swRestartName(g, type, team);
   if (swName) for (const p of active(g)) if (p.id !== taker.id && p.role !== 'GK') { const t = swRestartPos(g, p, swName, team); if (t) p.rt = t; }
@@ -1029,7 +1029,7 @@ export function requestSub(g, team, outId, benchIdx) {
   return true;
 }
 // v70: sequenza del cambio: chi esce raggiunge la linea a meta' campo, cinque con chi entra, poi uno va in panchina e l'altro entra
-export const SUB_LINE = { x: -(HW + 0.25), zIn: 0.62, zOut: -0.62 };
+export const SUB_LINE = { x: -(HW + 0.25), zIn: 0.3, zOut: -0.3 }; // v91: vicini per l'abbraccio
 function updateSubSeq(g, dt, input) {
   const S = g.subSeq, it = S.list[S.i];
   if (!it) { g.subSeq = null; for (const p of g.players) p.five = false; return true; }
@@ -1231,6 +1231,7 @@ export function step(g, input, dtReal) {
   g.events = [];
   g.modeT += dt;
   if (g.mode === 'restart' && g.restart.fade && !g.restart.placed && g.modeT >= FADE.black) { placeRestart(g); g.outBall = null; }
+  if (g.mode === 'restart' && g.restart.walk && !g.restart.placed && g.modeT >= 1.0) { g.restart.placed = true; g.outBall = null; } // v90b: prima si vede la palla uscire e rimbalzare
   if (g.outBall && g.mode === 'restart') moveOutBall(g, dt); else g.outBall = null;
   g.time = (g.time || 0) + dt;
   if (g.gkBeaten && (g.gkBeaten.t -= dt) <= 0) g.gkBeaten = null;
@@ -1262,8 +1263,10 @@ export function step(g, input, dtReal) {
   }
   if (g.mode === 'halftime') {
     // v51: come in SWOS: al fischio le squadre escono verso il tunnel, poi rientrano a campi invertiti
-    if (g.modeT < WALK_OFF) walkTeams(g, dt, tunnelWay);
+    // v90b: si esce finche' tutti sono dentro il sottopassaggio (max 12 s) e si rientra finche' tutti sono al loro posto: niente scatti
+    if (!g.reentry && !g.htIn && g.modeT < 12) { if (!walkTeams(g, dt, tunnelWay) || active(g).every(p => p.x < TUNNEL_IN.deep + 1.5)) g.htIn = true; }
     else if (!g.reentry) {
+      g.htIn = false;
       g.half++; g.clock = 0;
       for (const t of g.teams) t.attack = -t.attack;
       setKickoff(g, (g.half - 1) % 2);
@@ -1271,10 +1274,10 @@ export function step(g, input, dtReal) {
       g.restart.fade = false; g.restart.placed = true;
       g.reentry = {};
       for (const p of g.players) { g.reentry[p.id] = { x: p.x, z: p.z }; if (!p.off) { p.x = TUNNEL_IN.x - 4 - (p.id % 11) * 0.9; p.z = ((p.id % 3) - 1) * 0.7; } } // v90: escono dal sottopassaggio in fila
-      g.mode = 'halftime'; g.modeT = WALK_OFF; g.ball.x = 0; g.ball.z = 0;
+      g.mode = 'halftime'; g.modeT = 0; g.htBack = true; g.ball.x = 0; g.ball.z = 0;
       g.events.push({ type: 'secondhalf' });
       for (const q of g.players) q.en = Math.min(1, (q.en ?? 1) + 0.2); // v90: nell'intervallo si recupera un po'
-    } else if (g.modeT < WALK_OFF + WALK_ON && walkTeams(g, dt, p => g.reentry[p.id])) { /* rientrano */ }
+    } else if (g.modeT < 12 && walkTeams(g, dt, p => g.reentry[p.id])) { /* rientrano di corsa dal sottopassaggio */ }
     else {
       for (const p of g.players) if (g.reentry[p.id] && !p.off) { p.x = g.reentry[p.id].x; p.z = g.reentry[p.id].z; p.vx = p.vz = 0; }
       g.reentry = null; g.mode = 'restart'; g.modeT = 0;
@@ -1421,6 +1424,10 @@ function humanControl(g, inp, dt) {
   if (g.mode === 'goal' || g.mode === 'foul' || g.mode === 'card') { p.dvx = p.dvz = 0; return; }
 
   if (inRestart && approachTaker(g, p, dt)) { g.prevFireBlock = true; return; }
+  // v90b: sui calci piazzati del computer (non il calcio d'inizio) il tuo giocatore si piazza da solo: comandi solo dopo il tiro
+  if (g.mode === 'restart' && g.restart.team !== p.team && g.restart.type !== 'kickoff' && !holding) {
+    const t0 = p.rt || tacticalPos(g, p); goTo(g, p, t0.x, t0.z, 1.0); return;
+  }
   if (inRestart || holding) {
     p.dvx = p.dvz = 0;
     if (hasDir) {

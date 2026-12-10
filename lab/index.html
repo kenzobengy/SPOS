@@ -178,6 +178,12 @@
   .rphead .rphelp { margin-left: auto; font-size: 12px; letter-spacing: 0; color: #ddd; font-weight: normal; }
   .rec { width: 12px; height: 12px; border-radius: 50%; background: #e01010; animation: blink 1s infinite; }
   @keyframes blink { 50% { opacity: .2; } }
+  #bench.pickmode .panel { position: fixed; left: 50%; bottom: 14px; top: auto; transform: translateX(-50%); width: min(96vw, 980px); max-height: 40vh; background: rgba(0,0,0,.7); }
+  #bench.pickmode #bntac, #bench.pickmode .bncols, #bench.pickmode #bngo { display: none; }
+  #bench:not(.pickmode) #bnpick { display: none; }
+  #bench.outmode #bntac, #bench.outmode #bnoff, #bench.outmode .bncols > div:last-child { display: none; }
+  #bench.coachmode #bnoff, #bench.coachmode .bncols > div:last-child, #bench.coachmode #bngo { display: none; }
+  .bnpick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; } .bnpick button { padding: 8px 10px; border: 2px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; font-weight: bold; } .bnpick button.used { opacity: .45; } .bnpick button.coach { border-color: #ffd23a; }
   .rptl { display: flex; align-items: center; gap: 6px; min-width: 220px; flex: 1; } .rptl input { flex: 1; } .rptl span { color: #fff; font: bold 12px monospace; min-width: 52px; }
   .rprow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .rprow > button, .rprow .choice button { padding: 7px 10px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 13px; }
@@ -217,6 +223,7 @@
     .row { margin: 3px 0; font-size: 12px; } .row label { flex: 0 0 120px; }
     .btns { margin-top: 6px; } .btns button { font-size: 13px; }
     #options .help, #pause .help { display: none; }
+    #pause .row.slider { display: none; } /* v90b: niente regolazioni in pausa: si cambiano solo su richiesta */
     .optbtns button small { display: block; font-weight: normal; font-size: 10px; opacity: .8; }
     #pause .btns.wrap button { flex: 1 1 15%; padding: 7px 4px; }
     #pause .panel { display: flex; flex-wrap: wrap; justify-content: space-between; align-content: flex-start; }
@@ -419,7 +426,7 @@
 
 <div id="pause" class="overlay">
   <div class="panel">
-    <h2>PAUSA · REGOLAZIONI</h2>
+    <h2>PAUSA</h2>
     <div class="btns wrap"><button id="resume" class="nav">Riprendi</button><button id="statspause" class="nav">Statistiche</button><button id="benchpause" class="nav">Panchina</button><button id="replaypause" class="nav">Replay</button><button id="optpause" class="nav">Opzioni</button><button id="restart" class="nav">Nuova partita</button><button id="tomenu" class="nav">Menù principale</button><button id="recdl" class="nav" style="display:none">Scarica registro</button></div>
     <div class="row nav slider"><label>Velocità giocatori</label><input id="s_pspeed" type="range" min="5" max="10" step="0.1"><span id="s_pspeedv"></span></div>
     <div class="row nav slider"><label>Effetto (aftertouch)</label><input id="s_curve" type="range" min="0" max="45" step="1"><span id="s_curvev"></span></div>
@@ -472,10 +479,11 @@
 </div>
 <div id="bench" class="overlay">
   <div class="panel">
-    <h2>PANCHINA <small id="bnsubs"></small></h2>
+    <h2 id="bnhead">PANCHINA <small id="bnsubs"></small></h2>
+    <div id="bnpick" class="bnpick"></div>
     <div class="optrow nav choice" id="bntac"><div class="t">Tattica</div><div class="optbtns wrapbtns" id="bntacbtns"></div></div>
     <div class="bncols"><div><div class="sect">In campo · esce</div><div id="bnon"></div></div><div><div class="sect">In panchina · entra</div><div id="bnoff"></div></div></div>
-    <div class="help" id="bnhelp">Scegli chi esce e chi entra: il cambio si fa alla prossima palla ferma (il portiere solo col portiere). Due giocatori in campo uno dopo l'altro: si scambiano di posizione. Esc o Torna per uscire. A palla ferma la panchina si apre anche con due colpetti rapidi a destra o a sinistra.</div>
+    <div class="help" id="bnhelp" data-x="">Scegli chi esce e chi entra: il cambio si fa alla prossima palla ferma (il portiere solo col portiere). Due giocatori in campo uno dopo l'altro: si scambiano di posizione. Esc o Torna per uscire. A palla ferma la panchina si apre anche con due colpetti rapidi a destra o a sinistra.</div>
     <div class="btns"><button id="bngo" class="nav">Fai il cambio</button><button id="bnclose" class="nav">Torna (Esc)</button></div>
   </div>
 </div>

@@ -78,6 +78,20 @@ export function createSpace(scene, HW, HL, goalH) {
     ring.position.copy(p.position); ring.rotation.x = 1.25; ring.rotation.y = 0.3; group.add(ring);
     const q = new THREE.Mesh(new THREE.SphereGeometry(30, 28, 16), new THREE.MeshBasicMaterial({ map: planetTexture(0x4aa0e0, 0x1a3a8a, 5), fog: false }));
     q.position.set(260, 120, -240); group.add(q); planets.push(q); }
+  // v90b: sotto il campo (che e' quasi trasparente) un fondale di stelle e galassie: si vede anche dalla visuale dall'alto
+  const floorGal = [];
+  { const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+    c.fillStyle = '#02020a'; c.fillRect(0, 0, S, S);
+    const neb = (x, y, r, col) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, S, S); };
+    neb(300, 380, 320, 'rgba(90,40,160,.35)'); neb(760, 640, 360, 'rgba(30,80,170,.3)'); neb(640, 220, 200, 'rgba(180,60,120,.22)');
+    for (let i = 0; i < 2600; i++) { const b = rand(); c.fillStyle = `rgba(${200 + b * 55},${200 + b * 55},255,${0.3 + b * 0.7})`; const z = rand() < 0.03 ? 2.4 : 1.2; c.fillRect(rand() * S, rand() * S, z, z); }
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshBasicMaterial({ map: tex, fog: false, depthWrite: false }));
+    fl.rotation.x = -Math.PI / 2; fl.position.y = -60; fl.renderOrder = -20; group.add(fl);
+    [[200, 4, -30, 40, 130], [300, 2, 50, -60, 110], [40, 3, -45, -70, 70], [160, 2, 55, 55, 80]].forEach(([hue, arms, x, z, size]) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: galaxyTexture(hue, arms), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, -58, z); m.renderOrder = -19; m.userData.spin = (rand() < 0.5 ? -1 : 1) * (0.04 + rand() * 0.05); group.add(m); floorGal.push(m);
+    }); }
   // buchi neri dentro le porte: orizzonte nero, disco che gira, alone
   const holes = [];
   for (const s of [-1, 1]) {
@@ -89,7 +103,7 @@ export function createSpace(scene, HW, HL, goalH) {
     disk.rotation.x = Math.PI / 2 - 0.35 * s;
     const disk2 = new THREE.Mesh(new THREE.RingGeometry(1.2, 2.2, 64), new THREE.MeshBasicMaterial({ map: diskTexture('rgba(220,200,255,1)', 'rgba(140,60,255,0.6)'), transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     disk2.lookAt(0, 0, -s); // anello di luce "piegata" attorno al buco, di fronte al campo
-    h.add(halo, disk, disk2, core); group.add(h); holes.push({ h, disk, disk2, halo, s });
+    h.add(halo, disk, disk2, core); group.add(h); holes.push({ h, disk, disk2, halo, core, s });
   }
   // buco bianco a centrocampo: disco luminoso a terra che pulsa
   const white = new THREE.Group(); white.position.set(0, 0.03, 0);
@@ -110,6 +124,8 @@ export function createSpace(scene, HW, HL, goalH) {
       if (!group.visible) return;
       st.t += dt;
       for (const m of galaxies) m.rotateZ(m.userData.spin * dt);
+      for (const m of floorGal) m.rotation.z += m.userData.spin * dt;
+      { const op = this.see ? 0.3 : 1; for (const o of holes) { o.core.material.transparent = op < 1; o.core.material.opacity = op; o.disk.material.opacity = op; o.disk2.material.opacity = op; } } // v90b: dalla vista del portiere si vede dove va la palla
       for (const p of planets) p.rotation.y += dt * 0.02;
       for (const o of holes) { o.disk.rotation.z += dt * 1.6; o.disk2.rotation.z -= dt * 0.9; o.halo.material.opacity = 0.75 + Math.sin(st.t * 3 + o.s) * 0.15; }
       wRing.rotation.z -= dt * 0.8; const pul = 1 + Math.sin(st.t * 2.2) * 0.08; wDisk.scale.setScalar(pul);
@@ -117,11 +133,19 @@ export function createSpace(scene, HW, HL, goalH) {
       // gol: la palla viene risucchiata a spirale dentro il buco nero, poi sparisce fino alla ripresa
       if (g.mode === 'goal') {
         if (!st.swallow) st.swallow = { x: ballMesh.position.x, y: ballMesh.position.y, z: ballMesh.position.z, s: Math.sign(g.ball.z) || 1, sc: ballMesh.scale.x, t: 0 };
-        const w = st.swallow; w.t += dt; const k = Math.min(1, w.t / 1.3), e = k * k;
-        const hx = 0, hy = goalH * 0.5, hz = w.s * (HL + 1.25), ang = e * 9, rr = (1 - e) * 1.2;
-        ballMesh.position.set(w.x + (hx - w.x) * e + Math.cos(ang) * rr * (1 - e), w.y + (hy - w.y) * e + Math.sin(ang) * rr * 0.5 * (1 - e), w.z + (hz - w.z) * e);
-        ballMesh.scale.setScalar(w.sc * Math.max(0.001, 1 - e)); ballMesh.rotation.y += dt * 20 * e;
-        if (k >= 1) ballMesh.visible = false;
+        // v90b: spaghettificazione: la palla entra nel disco di accrescimento, ci gira 3-4 volte sempre piu' veloce
+        // e piu' vicina al centro, allungandosi come uno spaghetto, poi sparisce nell'orizzonte
+        const w = st.swallow; w.t += dt;
+        const hx = 0, hy = goalH * 0.5, hz = w.s * (HL + 1.25), T1 = 0.45, T2 = 2.6;
+        let px, py, pz, stretch = 1, thin = 1;
+        if (w.t < T1) { const k = w.t / T1; const r0 = 2.7; px = w.x + (hx + r0 - w.x) * k; py = w.y + (hy - w.y) * k; pz = w.z + (hz - w.z) * k; }
+        else { const k = Math.min(1, (w.t - T1) / (T2 - T1)), turns = 3.5, ang = (k ** 1.6) * turns * Math.PI * 2, r = 2.7 * (1 - k) ** 0.8 + 0.05;
+          const tilt = -0.35 * w.s; px = hx + Math.cos(ang) * r; py = hy + Math.sin(ang) * r * Math.sin(tilt) * 0.9; pz = hz + Math.sin(ang) * r * Math.cos(tilt) * 0.35;
+          stretch = 1 + k * 6; thin = Math.max(0.12, 1 - k * 0.85); }
+        const prev = ballMesh.position.clone();
+        ballMesh.position.set(px, py, pz);
+        if (stretch > 1.01) { const d = ballMesh.position.clone().sub(prev); if (d.lengthSq() > 1e-6) { ballMesh.lookAt(ballMesh.position.clone().add(d)); } ballMesh.scale.set(w.sc * thin, w.sc * thin, w.sc * stretch * thin * 1.4); }
+        if (w.t >= T2) ballMesh.visible = false;
         st.spit = { pending: true };
         return;
       }
