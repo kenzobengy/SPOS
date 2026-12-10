@@ -184,6 +184,12 @@
   #bench.outmode #bntac, #bench.outmode #bnoff, #bench.outmode .bncols > div:last-child { display: none; }
   #bench.coachmode #bnoff, #bench.coachmode .bncols > div:last-child, #bench.coachmode #bngo { display: none; }
   .bnpick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; } .bnpick button { padding: 8px 10px; border: 2px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; font-weight: bold; } .bnpick button.used { opacity: .45; } .bnpick button.coach { border-color: #ffd23a; }
+  #bench:not(.coachmode) .bnpw { display: none; } .bnpw canvas { border-radius: 6px; }
+  .lgv { max-width: 980px; } .lgcols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; font-size: 13px; }
+  .lgv table { width: 100%; border-collapse: collapse; } .lgv td, .lgv th { padding: 2px 5px; text-align: right; } .lgv td:nth-child(2), .lgv th:nth-child(2) { text-align: left; }
+  .lgv tr.me { background: rgba(255,233,74,.22); font-weight: bold; } .lgnext { font-size: 16px; font-weight: bold; color: #ffe94a; margin-bottom: 8px; } .lgv .sect { margin-top: 8px; }
+  .lgslot { display: block; width: 100%; text-align: left; margin: 3px 0; padding: 7px 10px; }
+  .lrow .cf { min-width: 74px; text-align: right; font-size: 12px; } .lrow.out { opacity: .45; }
   .rptl { display: flex; align-items: center; gap: 6px; min-width: 220px; flex: 1; } .rptl input { flex: 1; } .rptl span { color: #fff; font: bold 12px monospace; min-width: 52px; }
   .rprow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .rprow > button, .rprow .choice button { padding: 7px 10px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 13px; }
@@ -223,7 +229,6 @@
     .row { margin: 3px 0; font-size: 12px; } .row label { flex: 0 0 120px; }
     .btns { margin-top: 6px; } .btns button { font-size: 13px; }
     #options .help, #pause .help { display: none; }
-    #pause .row.slider { display: none; } /* v90b: niente regolazioni in pausa: si cambiano solo su richiesta */
     .optbtns button small { display: block; font-weight: normal; font-size: 10px; opacity: .8; }
     #pause .btns.wrap button { flex: 1 1 15%; padding: 7px 4px; }
     #pause .panel { display: flex; flex-wrap: wrap; justify-content: space-between; align-content: flex-start; }
@@ -249,6 +254,8 @@
     .mainbtns { gap: 6px; margin: 8px auto; } .mainbtns button.big { padding: 8px; font-size: 18px; }
     #menu .help { display: none; } #menu p.small { font-size: 11.5px; margin: 3px 0; }
   }
+  /* v93: le regolazioni in pausa non si vedono su nessuno schermo (prima la regola valeva solo per gli schermi bassi) */
+  #pause .row.slider, #pause .help { display: none !important; }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
@@ -307,6 +314,7 @@
     <div class="mainbtns">
       <button id="play" class="nav big">AMICHEVOLE</button>
       <button id="cupbtn" class="nav big">COPPA</button>
+      <button id="leaguebtn" class="nav big">CAMPIONATO</button>
       <button id="optmenu" class="nav big">OPZIONI</button>
     </div>
     <p class="small">Due tempi · scegli difficoltà e tattica in Opzioni › Partita</p>
@@ -469,6 +477,13 @@
     <div class="btns"><button id="lugo" class="nav">GIOCA</button><button id="luback" class="nav ghost">Indietro</button></div>
   </div>
 </div>
+<div id="leagueview" class="overlay">
+  <div class="panel lgv">
+    <h2 id="lgtitle">SERIE A 1996/97</h2>
+    <div class="lgcols"><div id="lgtable"></div><div><div id="lgnext" class="lgnext"></div><div id="lglast"></div><div id="lgscorers"></div></div></div>
+    <div class="btns"><button id="lggo" class="nav">GIOCA</button><button id="lgsave" class="nav ghost">Salva con nome</button><button id="lgload" class="nav ghost">Carica</button><button id="lgquit" class="nav ghost">Esci</button><button id="lgnew" class="nav ghost">Nuovo campionato</button></div>
+  </div>
+</div>
 <div id="cupview" class="overlay">
   <div class="panel cupv">
     <h2>COPPA SPOS</h2>
@@ -482,7 +497,7 @@
     <h2 id="bnhead">PANCHINA <small id="bnsubs"></small></h2>
     <div id="bnpick" class="bnpick"></div>
     <div class="optrow nav choice" id="bntac"><div class="t">Tattica</div><div class="optbtns wrapbtns" id="bntacbtns"></div></div>
-    <div class="bncols"><div><div class="sect">In campo · esce</div><div id="bnon"></div></div><div><div class="sect">In panchina · entra</div><div id="bnoff"></div></div></div>
+    <div class="bncols"><div><div class="sect">In campo · esce</div><div id="bnon"></div></div><div id="bnpw" class="bnpw"><canvas id="bnpitch" width="200" height="270"></canvas></div><div><div class="sect">In panchina · entra</div><div id="bnoff"></div></div></div>
     <div class="help" id="bnhelp" data-x="">Scegli chi esce e chi entra: il cambio si fa alla prossima palla ferma (il portiere solo col portiere). Due giocatori in campo uno dopo l'altro: si scambiano di posizione. Esc o Torna per uscire. A palla ferma la panchina si apre anche con due colpetti rapidi a destra o a sinistra.</div>
     <div class="btns"><button id="bngo" class="nav">Fai il cambio</button><button id="bnclose" class="nav">Torna (Esc)</button></div>
   </div>
@@ -493,7 +508,7 @@
     <div id="stscore" class="stscore"></div>
     <table id="sttable"></table>
     <div class="help" id="sthelp"></div>
-    <div class="btns"><button id="stclose" class="nav">Chiudi</button><button id="sthl" class="nav">Highlights</button><button id="stcup" class="nav" style="display:none">CONTINUA LA COPPA</button><button id="stnew" class="nav">Nuova partita</button><button id="recdl2" class="nav">Scarica registro</button></div>
+    <div class="btns"><button id="stclose" class="nav">Chiudi</button><button id="sthl" class="nav">Highlights</button><button id="stcup" class="nav" style="display:none">CONTINUA LA COPPA</button><button id="stleague" class="nav" style="display:none">CONTINUA IL CAMPIONATO</button><button id="stnew" class="nav">Nuova partita</button><button id="recdl2" class="nav">Scarica registro</button></div>
   </div>
 </div>
 
