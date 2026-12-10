@@ -336,8 +336,7 @@
       <button class="nav optsub" data-open="comandi">COMANDI<span>tastiera, gamepad, touch</span></button>
       <button class="nav optsub" data-open="telecamere">TELECAMERE<span>inquadratura, vista da dietro, fermo immagine</span></button>
       <button class="nav optsub" data-open="schermo">SCHERMO<span>formato, cornice, radar, TV vecchie, pixel</span></button>
-      <button class="nav optsub" data-open="regole">GIOCO<span>rovesciata</span></button>
-      <button class="nav optsub" data-open="realismo">REALISMO<span>fuorigioco, retropassaggio, portiere, pozzanghere, infortuni, stanchezza, cambi, recupero</span></button>
+      <button class="nav optsub" data-open="realismo">REALISMO<span>rovesciata, fuorigioco, retropassaggio, portiere, pozzanghere, infortuni, stanchezza, cambi, recupero</span></button>
       <button class="nav optsub" data-open="audio">AUDIO<span>effetti, pubblico (M in partita per spegnerlo)</span></button>
       <button class="nav optsub" data-open="collaudo">COLLAUDO<span>omini stile SWOS, registro di debug, prove</span></button>
     </div>
@@ -385,13 +384,10 @@
     <div class="optrow nav choice"><div class="t">Filtro pixel</div>
       <div class="optbtns"><button data-opt="pixel" data-val="off">Spento</button><button data-opt="pixel" data-val="light">Leggero</button><button data-opt="pixel" data-val="amiga">Amiga</button></div></div>
     </div>
-    <div class="sub hidden" data-sub="regole">
-      <div class="sect">Gioco</div>
-    <div class="optrow nav choice"><div class="t">Rovesciata (palla alta: leva indietro + fire)</div>
-      <div class="optbtns"><button data-opt="bicycle" data-val="false">No</button><button data-opt="bicycle" data-val="true">Sì</button></div></div>
-    </div>
     <div class="sub hidden" data-sub="realismo">
       <div class="sect">Realismo</div>
+    <div class="optrow nav choice"><div class="t">Rovesciata (palla alta: leva indietro + fire)</div>
+      <div class="optbtns"><button data-opt="bicycle" data-val="false">No</button><button data-opt="bicycle" data-val="true">Sì</button></div></div>
     <div class="optrow nav choice"><div class="t">Fuorigioco (in SWOS non c'era)</div>
       <div class="optbtns"><button data-opt="offside" data-val="false">No</button><button data-opt="offside" data-val="true">Sì</button></div></div>
     <div class="optrow nav choice"><div class="t">Retropassaggio: il portiere non può prendere con le mani un passaggio di piede del compagno</div>
@@ -456,7 +452,7 @@
     <h2>PRIMA DELLA PARTITA</h2>
     <div class="optrow nav choice"><div class="t">Campo</div><div class="optbtns wrapbtns pitchrow"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button><button data-opt="pitch" data-val="LAVA" class="special">🌋 Vulcano!</button><button data-opt="pitch" data-val="SPAZIO" class="special">🌌 Spazio!</button></div></div>
     <div class="optrow nav choice"><div class="t">Livello del computer</div><div class="optbtns"><button data-opt="difficulty" data-val="FACILE">Facile</button><button data-opt="difficulty" data-val="NORMALE">Normale</button><button data-opt="difficulty" data-val="DIFFICILE">Difficile</button><button data-opt="difficulty" data-val="CAMPIONE">Campione</button></div></div>
-    <div class="optrow nav choice"><div class="t">Stadio</div><div class="optbtns"><button data-opt="stadium" data-val="small">Piccolo</button><button data-opt="stadium" data-val="big">Grande · tre anelli</button></div></div>
+    <div class="optrow nav choice"><div class="t">Stadio</div><div class="optbtns"><button data-opt="stadium" data-val="small">Piccolo</button><button data-opt="stadium" data-val="mid">Medio · due anelli</button><button data-opt="stadium" data-val="big">Grande · tre anelli</button></div></div>
     <div class="optrow nav choice"><div class="t">Orario</div><div class="optbtns"><button data-opt="tod" data-val="day">Pranzo</button><button data-opt="tod" data-val="sunset">Tramonto</button><button data-opt="tod" data-val="night">Sera · fari accesi</button></div></div>
     <div class="optrow nav choice"><div class="t">Durata della partita</div><div class="optbtns"><button data-opt="halfSeconds" data-val="90">3 min</button><button data-opt="halfSeconds" data-val="120">4 min</button><button data-opt="halfSeconds" data-val="150">5 min</button><button data-opt="halfSeconds" data-val="210">7 min</button><button data-opt="halfSeconds" data-val="300">10 min</button></div></div>
     <div class="help">Ghiacciato: la palla scivola e rimbalza tanto, nevica · Fangoso: la palla si ferma, piove forte · Bagnato: piove · Secco e Duro: palla veloce e rimbalzi alti. Vulcano e Spazio: campi speciali, solo in amichevole. Durata: minuti veri di gioco, il cronometro conta sempre fino a 90'.</div>

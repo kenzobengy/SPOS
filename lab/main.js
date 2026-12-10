@@ -6,6 +6,10 @@ import { TEAMS } from './teams.js';
 // v76: condizioni della partita di coppa (a caso) al posto di quelle scelte nelle opzioni
 let MO = null;
 const curStadium = () => (MO && MO.stadium) || settings.stadium;
+// v95: lo stadio di casa vero di ogni squadra (stagione 1996/97), diviso per grandezza
+const STADI = { MILAN: ['San Siro', 'big'], INTER: ['San Siro', 'big'], JUVENTUS: ['Delle Alpi', 'big'], ROMA: ['Olimpico', 'big'], LAZIO: ['Olimpico', 'big'], NAPOLI: ['San Paolo', 'big'],
+  FIORENTINA: ['Franchi', 'mid'], BOLOGNA: ["Dall'Ara", 'mid'], SAMPDORIA: ['Marassi', 'mid'], CAGLIARI: ["Sant'Elia", 'mid'], UDINESE: ['Friuli', 'mid'], VERONA: ['Bentegodi', 'mid'], PALERMO: ['La Favorita', 'mid'],
+  ATALANTA: ["Atleti Azzurri d'Italia", 'small'], PARMA: ['Tardini', 'small'], PERUGIA: ['Curi', 'small'], PIACENZA: ['Garilli', 'small'], REGGIANA: ['Giglio', 'small'], VICENZA: ['Menti', 'small'] };
 const curTod = () => (MO && MO.tod) || settings.tod;
 import { drawSprite, dir8, SW, SH } from './sprites.js';
 import { createSpace, spaceGroundTexture } from './space.js';
@@ -336,10 +340,10 @@ function poolTexture(kind, seed) {
     // v90: pozzanghere piu' vere: bordo irregolare, alone d'erba bagnata sfumato, acqua semitrasparente che riflette il cielo
     const mud = kind === 'mud';
     for (let i = 0; i < pts.length; i++) { const k = 0.82 + r() * 0.3; pts[i][0] = N / 2 + (pts[i][0] - N / 2) * k * 0.92; pts[i][1] = N / 2 + (pts[i][1] - N / 2) * k * 0.92; }
-    c.save(); c.filter = 'blur(5px)'; c.translate(N / 2, N / 2); c.scale(1.12, 1.12); c.translate(-N / 2, -N / 2); shape(); c.fillStyle = mud ? 'rgba(40,26,10,.45)' : 'rgba(10,30,10,.35)'; c.fill(); c.restore();
-    c.save(); c.filter = 'blur(1.2px)'; shape(); c.fillStyle = mud ? 'rgba(78,54,28,.92)' : 'rgba(70,92,104,.62)'; c.fill(); c.restore();
+    c.save(); c.filter = 'blur(5px)'; c.translate(N / 2, N / 2); c.scale(1.12, 1.12); c.translate(-N / 2, -N / 2); shape(); c.fillStyle = mud ? 'rgba(40,26,10,.45)' : 'rgba(10,40,20,.22)'; c.fill(); c.restore(); // v95: acqua trasparente: si vede l'erba sotto
+    c.save(); c.filter = 'blur(1.2px)'; shape(); c.fillStyle = mud ? 'rgba(78,54,28,.92)' : 'rgba(40,80,110,.26)'; c.fill(); c.restore();
     shape(); c.save(); c.clip();
-    const g = c.createLinearGradient(0, 0, N * 0.3, N); g.addColorStop(0, mud ? 'rgba(170,140,100,.35)' : 'rgba(215,232,245,.55)'); g.addColorStop(0.55, 'rgba(160,190,210,.12)'); g.addColorStop(1, 'rgba(0,0,0,.2)'); c.fillStyle = g; c.fillRect(0, 0, N, N);
+    const g = c.createLinearGradient(0, 0, N * 0.3, N); g.addColorStop(0, mud ? 'rgba(170,140,100,.35)' : 'rgba(215,232,245,.3)'); g.addColorStop(0.55, 'rgba(160,190,210,.06)'); g.addColorStop(1, mud ? 'rgba(0,0,0,.2)' : 'rgba(0,20,30,.12)'); c.fillStyle = g; c.fillRect(0, 0, N, N);
     if (!mud) for (let i = 0; i < 3; i++) { c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5 + r() * 2; const y = N * (0.25 + r() * 0.5); c.beginPath(); c.moveTo(N * 0.2, y); c.quadraticCurveTo(N * 0.5, y - 6, N * 0.8, y + 3); c.stroke(); } // riflessi
     if (mud) for (let i = 0; i < 14; i++) { c.fillStyle = `rgba(${40 + r() * 40},${28 + r() * 20},12,.5)`; c.beginPath(); c.arc(r() * N, r() * N, 2 + r() * 5, 0, Math.PI * 2); c.fill(); }
     c.restore();
@@ -358,7 +362,8 @@ function updatePools(dt) {
     }
   }
   const tm = performance.now() / 1000;
-  for (const q of POOLS.list) { q.m.scale.set(q.p.r, q.p.r * q.p.ax, 1); if (q.p.lava) { const k = 0.85 + Math.sin(tm * 2 + q.p.seed) * 0.15; q.m.material.color.setRGB(k, k, k); } }
+  for (const q of POOLS.list) { q.m.scale.set(q.p.r, q.p.r * q.p.ax, 1); if (q.p.lava) { const k = 0.85 + Math.sin(tm * 2 + q.p.seed) * 0.15; q.m.material.color.setRGB(k, k, k); }
+    else { const w = Math.sin(tm * 1.7 + q.p.seed) * 0.012; q.m.scale.x *= 1 + w; q.m.scale.y *= 1 - w; q.m.material.opacity = 0.9 + Math.sin(tm * 2.3 + q.p.seed * 0.3) * 0.1; } } // v95: l'acqua trema un po'
 }
 // v81: orme: chi esce da una pozzanghera (o pesta la lava o le sue linee) lascia impronte per qualche passo
 const PR = { mesh: null, cv: null, ctx: null, tex: null, up: 0, fade: 0, wet: {}, kind: '' };
@@ -843,11 +848,11 @@ const smallLights = new THREE.Group(); scene.add(smallLights);
     addGlow(head, 0, 0, 1.2, 26);
   }
 }
-function buildBigStadium() {
+function buildBigStadium(nT = 3) { // v95: nT = 3 anelli (grande) o 2 (medio)
   const gr = new THREE.Group(); scene.add(gr);
   const concrete = lam(0x8a867e), dark = lam(0x2d3036), red = lam(0xc0262a);
   // tre anelli sovrapposti: [distanza dal campo, profondita', pendenza, quota di partenza]
-  const tiers = [[8, 23, 0.5, 0.6], [22, 20, 0.66, 15.5], [35, 18, 0.85, 31]];
+  const tiers = [[8, 23, 0.5, 0.6], [22, 20, 0.66, 15.5], [35, 18, 0.85, 31]].slice(0, nT);
   const sides = [[W, 0, -HL, 0], [W, Math.PI, HL, 0], [L, -Math.PI / 2, HW, 1], [L, Math.PI / 2, -HW, 1]];
   let seed = 101;
   tiers.forEach(([off, depth, slope, y0], ti) => {
@@ -870,7 +875,7 @@ function buildBigStadium() {
     }
   });
   // muro esterno, tetto e travi rosse
-  const R = 56, roofY = 52;
+  const R = nT === 3 ? 56 : 42, roofY = nT === 3 ? 52 : 34;
   for (const [len, yaw, pos, isSide] of sides) {
     const wl = len + 2 * R + 10;
     const wall = new THREE.Mesh(new THREE.BoxGeometry(wl, roofY, 1.5), concrete); wall.rotation.y = yaw;
@@ -920,7 +925,7 @@ const flashTex = (() => { const cv = document.createElement('canvas'); cv.width 
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(cv); })();
 function buildFlashes() {
   if (flashPts) { scene.remove(flashPts); flashPts = null; }
-  const list = curStadium() === 'big' && bigStad ? bigStad.children.filter(m => m.isMesh && m.material.map && m.geometry.type === 'PlaneGeometry' && m.geometry.parameters.height > 10) : smallStad;
+  const list = bigStad ? bigStad.children.filter(m => m.isMesh && m.material.map && m.geometry.type === 'PlaneGeometry' && m.geometry.parameters.height > 10) : smallStad;
   const pos = [], col = [], v = new THREE.Vector3();
   for (const m of list) { if (m.userData.near || m.position.x > HW + 5) continue; // v71: niente lampi sugli spalti alle spalle della telecamera TV (finivano sospesi davanti al campo)
     m.updateMatrixWorld(true); const { width, height } = m.geometry.parameters;
@@ -946,17 +951,20 @@ function setSky(top, mid, low) {
 }
 // la telecamera TV sta in tribuna dal lato x+: lassu' i due anelli alti e il muro le starebbero davanti
 function stadiumCull(rc, force) {
-  smallLights.visible = curStadium() !== 'big' && !rc.isOrthographicCamera; // v64: dall'alto le torri faro (alte 40 m) finivano sopra il campo come quadrati chiari
+  smallLights.visible = !bigStad && !rc.isOrthographicCamera; // v64: dall'alto le torri faro (alte 40 m) finivano sopra il campo come quadrati chiari
   if (!bigStad || !bigStad.visible) return;
   const hide = !!force || (rc.isPerspectiveCamera && rc.position.x > HW + 20), top = !!force || !!rc.isOrthographicCamera, key = hide + '/' + top; // v92: in volo niente tetto
   if (bigStad.userData.key === key) return; bigStad.userData.key = key;
   bigStad.traverse(o => { if (o.userData.near) o.visible = !hide; if (o.userData.top) o.visible = !top; }); // dall'alto niente tetto
   for (const g of bigLamps) g.visible = !top && curTod() !== 'day';
 }
+const stadGroups = {}; // v95: stadio grande (3 anelli) e medio (2 anelli)
 function applyStadium() {
-  const big = curStadium() === 'big';
-  if (big && !bigStad) bigStad = buildBigStadium();
-  if (bigStad) bigStad.visible = big;
+  const kind = curStadium(), big = kind === 'big' || kind === 'mid';
+  if (big && !stadGroups[kind]) { lampMats.length = lampMats.length; stadGroups[kind] = buildBigStadium(kind === 'mid' ? 2 : 3); }
+  for (const k in stadGroups) stadGroups[k].visible = false;
+  bigStad = big ? stadGroups[kind] : null;
+  if (bigStad) { bigStad.visible = true; bigStad.userData.key = null; }
   for (const m of smallStad) m.visible = !big;
   smallLights.visible = !big;
   buildFlashes(); applyTod(); spaceApply();
@@ -1006,8 +1014,12 @@ const toonGrad = (() => { const d = new Uint8Array([90, 170, 255]); const t = ne
 const lathe = (pts, seg = 20) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
 Object.assign(GEO, {
   torsoL: lathe([[0.0, -0.2], [0.17, -0.2], [0.21, -0.12], [0.235, 0.02], [0.255, 0.14], [0.25, 0.2], [0.2, 0.25], [0.09, 0.275], [0.0, 0.28]]),
+  trouser: new THREE.CylinderGeometry(0.1, 0.085, 0.86, 14), // v95: pantalone dell'allenatore
+  jacket: lathe([[0.0, -0.36], [0.2, -0.36], [0.205, -0.2], [0.215, -0.05], [0.25, 0.14], [0.245, 0.2], [0.2, 0.25], [0.09, 0.275], [0.0, 0.28]]),
+  lapel: new THREE.BoxGeometry(0.05, 0.2, 0.015),
+  sleeveU: new THREE.CylinderGeometry(0.075, 0.07, 0.3, 12), sleeveF: new THREE.CylinderGeometry(0.068, 0.06, 0.26, 12),
   shortLeg: new THREE.CylinderGeometry(0.135, 0.15, 0.24, 14), // v94: gamba dei pantaloncini, si muove con la coscia (niente piu' 'gonna')
-  waist: lathe([[0.0, -0.05], [0.215, -0.05], [0.22, 0.04], [0.2, 0.12], [0.0, 0.12]]),
+  waist: lathe([[0.0, -0.05], [0.2, -0.05], [0.19, 0.04], [0.175, 0.12], [0.0, 0.12]]), // v95: stretta come la maglia (niente 'pancia')
   shortsL: lathe([[0.0, -0.13], [0.275, -0.13], [0.265, -0.1], [0.235, 0.0], [0.205, 0.12], [0.19, 0.17], [0.0, 0.17]]), // v92: chiusi sopra (niente fascia trasparente) // v90b: punti dal basso in alto (prima le facce guardavano dentro: 'sedere di fuori')
   hand: new THREE.SphereGeometry(0.058, 10, 8),
   vcollar: new THREE.TorusGeometry(0.095, 0.022, 6, 14, Math.PI),
@@ -1025,7 +1037,7 @@ Object.assign(GEO, {
   shirtV: new THREE.PlaneGeometry(0.14, 0.2),
   badge: new THREE.PlaneGeometry(0.09, 0.1),
 });
-for (const k of ['torsoL', 'shortsL', 'shortLeg', 'waist', 'hand', 'cap', 'fringe', 'lock', 'tail', 'jaw', 'goatee']) OUTLINED.add(GEO[k]);
+for (const k of ['torsoL', 'shortsL', 'shortLeg', 'waist', 'trouser', 'jacket', 'sleeveU', 'sleeveF', 'hand', 'cap', 'fringe', 'lock', 'tail', 'jaw', 'goatee']) OUTLINED.add(GEO[k]);
 const badgeTex = {};
 function badgeTexture(a, b) { // stemmino inventato con i colori sociali (i loghi veri sono marchi registrati)
   const key = a + '_' + b; if (badgeTex[key]) return badgeTex[key];
@@ -1061,19 +1073,20 @@ function makePlayerMesh(p, forceColors) {
   const legTop = coach ? c.shorts : skin, legLow = coach ? c.shorts : c.socks;
   for (const sx of [-0.11, 0.11]) {
     const hip = new THREE.Group(); hip.position.set(sx, 0.9, 0); body.add(hip);
-    mesh(GEO.thigh, legTop, hip, 0, -0.19);
+    if (!coach) mesh(GEO.thigh, legTop, hip, 0, -0.19);
+    else mesh(GEO.trouser, c.shorts, hip, 0, -0.41); // v95: allenatore: pantalone dritto, un pezzo solo, niente ginocchio
     if (!coach) mesh(GEO.shortLeg, c.shorts, hip, 0, -0.1);
     const knee = new THREE.Group(); knee.position.y = -0.4; hip.add(knee);
-    mesh(GEO.shin, legLow, knee, 0, -0.18);
+    if (!coach) mesh(GEO.shin, legLow, knee, 0, -0.18);
     if (!coach) mesh(GEO.band, c.shorts === c.socks ? 0xffffff : c.shorts, knee, 0, -0.02);  // fascia in cima ai calzettoni
     const boot = mesh(GEO.boot, 0x151515, knee, 0, -0.41, 0.05); boot.rotation.x = Math.PI / 2;
     mesh(GEO.sole, coach ? 0x2a1a10 : 0xe8e8e8, knee, 0, -0.475, 0.06);
     hips.push(hip); knees.push(knee);
   }
   if (!coach) mesh(GEO.shorts, c.shorts, body, 0, 0.93).visible = false;
-  if (!coach) mesh(GEO.waist, c.shorts, body, 0, 1.0); // v94: vita dei pantaloncini; le gambe sono attaccate alle cosce
-  else mesh(GEO.waist, c.shorts, body, 0, 1.0).scale.set(0.95, 0.9, 0.8); // allenatore: solo i pantaloni, niente pantaloncini
-  const torso = mesh(GEO.torsoL, c.shirt, body, 0, 1.3); if (coach) torso.scale.set(1.0, 1.04, 0.72); else torso.scale.set(1.1, 1, 0.78); // v92: allenatore piu' snello
+  if (!coach) mesh(GEO.waist, c.shorts, body, 0, 1.0).scale.set(1.08, 1, 0.76); // v94: vita dei pantaloncini; le gambe sono attaccate alle cosce (v95: schiacciata come la maglia)
+  // allenatore: niente pantaloncini; giacca lunga fino ai fianchi con i revers
+  const torso = coach ? mesh(GEO.jacket, c.shirt, body, 0, 1.3) : mesh(GEO.torsoL, c.shirt, body, 0, 1.3); if (coach) { torso.scale.set(1.0, 1, 0.72); for (const sx of [-1, 1]) { const lp = new THREE.Mesh(GEO.lapel, lam(0x0f1013)); lp.position.set(sx * 0.07, 1.43, 0.19); lp.rotation.set(-0.15, 0, sx * 0.35); body.add(lp); } } else torso.scale.set(1.1, 1, 0.78); // v92/v95: allenatore piu' snello, giacca coi revers
   if (c.stripes != null && p.role !== 'GK' && !coach) torso.material = stripeMat(c.shirt, c.stripes); // v76: maglie a strisce (Milan, Inter, Juve)
   const trim = c.trim != null ? c.trim : (lumOf(c.shirt) > 160 ? c.shorts : 0xffffff);
   if (!coach) { const col = mesh(GEO.vcollar, trim, body, 0, 1.56, 0.02); col.rotation.x = Math.PI / 2 + 0.25; } // colletto davanti (niente piu' anello giallo dietro la nuca)
@@ -1092,9 +1105,9 @@ function makePlayerMesh(p, forceColors) {
   const shoulders = [], elbows = [];
   for (const sx of [-0.29, 0.29]) {
     const sh = new THREE.Group(); sh.position.set(sx, 1.47, 0); body.add(sh);
-    mesh(GEO.upper, c.shirt, sh, 0, -0.13);
+    mesh(coach ? GEO.sleeveU : GEO.upper, c.shirt, sh, 0, -0.13);
     const el = new THREE.Group(); el.position.y = -0.28; sh.add(el);
-    mesh(GEO.fore, p.role === 'GK' || coach ? c.shirt : skin, el, 0, -0.11);
+    mesh(coach ? GEO.sleeveF : GEO.fore, p.role === 'GK' || coach ? c.shirt : skin, el, 0, -0.11);
     mesh(GEO.hand, p.role === 'GK' ? (c.gloves || 0xf0f0f0) : skin, el, 0, -0.26); // v90: mani (si vedono nelle esultanze e nel batti 5)
     shoulders.push(sh); elbows.push(el);
   }
@@ -2461,16 +2474,18 @@ $('lugo').addEventListener('click', () => {
     const L = league, T = teamByKey(L.me), O = teamByKey(LU.opp);
     L.squadOrder = LU.squad.map(p => p.name); L.tactic = LU.tactic; LG.save(L);
     match = { t0: L.me, t1: LU.opp, cup: false, league: true, td0: { ...T, tactic: LU.tactic, players: LU.squad.slice(0, 16).map(p => ({ ...p })) }, td1: { ...O, players: LG.cpuEleven(L, O).map(p => ({ ...p, sk: { ...p.sk } })) } };
-    cup = null; MO = { pitch: 'CASUALE', stadium: Math.random() < 0.5 ? 'big' : 'small', tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
-    freshMatch(); applyLeagueToGame(); if (started) { resumeGame(); whistle('short', 0.3); } else startGame(); return;
+    const home = LG.myFixture(L).h, ST = STADI[home] || ['', 'small'];
+    cup = null; MO = { pitch: 'CASUALE', stadium: ST[1], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
+    freshMatch(); applyLeagueToGame(); if (started) { resumeGame(); whistle('short', 0.3); } else startGame(); message(`STADIO ${ST[0].toUpperCase()} · ${tName(L.me)} - ${tName(LU.opp)}`, 3); return;
   }
   if (LU.friendly) { const T = teamByKey(LU.me); match = { t0: LU.me, t1: LU.opp, cup: false, td0: { ...T, tactic: LU.tactic, players: LU.squad.map(p => ({ ...p })) } }; friendlySquad[LU.me] = LU; openPitchSel(() => { freshMatch(); startGame(); }); return; }
   const { mine, opp } = cup.next, me = cup.me;
   const T = teamByKey(me);
   match = { t0: me, t1: opp, cup: true, td0: { ...T, tactic: LU.tactic, players: LU.squad.map(p => ({ ...p, injured: !!LU.inj[p.name] })) } }; cup.playing = mine; cup.injNow = new Set();
   // condizioni a sorpresa (niente lava: solo amichevoli)
-  MO = { pitch: 'CASUALE', stadium: Math.random() < (cup.final === mine ? 0.75 : 0.4) ? 'big' : 'small', tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
-  freshMatch(); if (started) { resumeGame(); message(`${cup.final === mine ? 'FINALE' : 'SEMIFINALE'} · CAMPO ${game.cfg.pitchType}`, 2.6); whistle('short', 0.3); } else startGame();
+  const ST = cup.final === mine ? ['Olimpico', 'big'] : (STADI[mine.a] || ['', 'small']); // v95: semifinali nello stadio di chi e' in casa, finale all'Olimpico
+  MO = { pitch: 'CASUALE', stadium: ST[1], stadiumName: ST[0], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
+  freshMatch(); if (started) { resumeGame(); message(`${cup.final === mine ? 'FINALE' : 'SEMIFINALE'} · STADIO ${(MO.stadiumName || '').toUpperCase()}`, 2.6); whistle('short', 0.3); } else startGame();
 });
 $('cupquit').addEventListener('click', () => { cup = null; MO = null; showMenu('menu'); });
 $('stcup').addEventListener('click', () => {
@@ -2504,10 +2519,17 @@ function droneRender(dt) { // restituisce la telecamera da usare per disegnare
     if (drone && drone.t < 0.45 && drone.from) { droneCam.aspect = (renderer.domElement.clientWidth || 1) / (renderer.domElement.clientHeight || 1); droneCam.position.copy(drone.from.p); droneCam.quaternion.copy(drone.from.q); droneCam.fov = drone.from.fov; droneCam.updateProjectionMatrix(); return droneCam; }
     return camera; }
   if (!drone) return camera;
-  drone.t += dt; const k0 = Math.min(1, drone.t / (drone.fade ? 0.9 : 1.6)), /* v94: volo piu' lento */ k = k0 < 0.5 ? 4 * k0 ** 3 : 1 - (-2 * k0 + 2) ** 3 / 2, to = camPose(); // v92: piu' lungo e morbido
+  // v95: volo da gru TV: si interpolano in modo uniforme il punto guardato, la rotazione e il LOGARITMO della distanza
+  // (cosi' l'avvicinamento sembra costante e non arriva tutto alla fine), in 1,5 s con partenza e arrivo dolci
+  drone.t += dt; const k0 = Math.min(1, drone.t / 1.5), k = 0.5 - 0.5 * Math.cos(k0 * Math.PI), to = camPose();
+  const fwd = q => new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+  const look = (P) => { const f = fwd(P.q); const d = f.y < -0.05 ? Math.min(400, P.p.y / -f.y) : 60; return { L: P.p.clone().addScaledVector(f, d), d }; };
+  if (!drone.fl) drone.fl = look(drone.from);
+  const tl = look(to), Lk = drone.fl.L.clone().lerp(tl.L, k), D = Math.exp(Math.log(drone.fl.d) + (Math.log(tl.d) - Math.log(drone.fl.d)) * k);
   droneCam.aspect = (renderer.domElement.clientWidth || 1) / (renderer.domElement.clientHeight || 1);
-  droneCam.position.lerpVectors(drone.from.p, to.p, k); droneCam.position.y += Math.sin(k * Math.PI) * 6; // sale un po' a meta' volo (v91: meno, per non entrare nel tetto)
-  droneCam.quaternion.slerpQuaternions(drone.from.q, to.q, k); droneCam.fov = drone.from.fov + (to.fov - drone.from.fov) * k; droneCam.updateProjectionMatrix();
+  droneCam.quaternion.slerpQuaternions(drone.from.q, to.q, k);
+  droneCam.position.copy(Lk).addScaledVector(fwd(droneCam.quaternion), -D);
+  droneCam.fov = Math.exp(Math.log(drone.from.fov) + (Math.log(to.fov) - Math.log(drone.from.fov)) * k); droneCam.updateProjectionMatrix();
   if (k0 >= 1) drone = null;
   return droneCam;
 }
@@ -2958,7 +2980,7 @@ function drawRadar() {
 // ---------- fischio (suono generato dal browser) ----------
 let audio = null;
 function initAudio() { audio = A.audioInit(); audioApply(); } // v62: effetti e pubblico in audio.js
-function audioApply() { A.audioSet({ on: settings.audioOn !== false, sfxVol: settings.sfxVol ?? 0.8, crowdVol: settings.crowdVol ?? 0.7, big: curStadium() === 'big', night: curTod() === 'night', wet: game && ['BAGNATO', 'FANGOSO'].includes(game.cfg.pitchType) }); }
+function audioApply() { A.audioSet({ on: settings.audioOn !== false, sfxVol: settings.sfxVol ?? 0.8, crowdVol: settings.crowdVol ?? 0.7, big: curStadium() !== 'small', night: curTod() === 'night', wet: game && ['BAGNATO', 'FANGOSO'].includes(game.cfg.pitchType) }); }
 function whistle(kind, delay = 0) { A.sWhistle(kind, delay); }
 function whistleEnd() { whistle('short', 0); whistle('short', 0.5); whistle('long', 1.0); }
 
@@ -3375,9 +3397,8 @@ function frameBody(now) {
   else {
     let tgt = replay ? view.ball : S.shownBall(game);
     if (!replay && game.mode === 'goal' && game.hero != null && game.modeT > 0.8) { const h = game.players[game.hero]; tgt = { x: h.x, y: 0, z: h.z, vx: 0, vz: 0 }; } // v57: la telecamera segue chi esulta
-    if (!replay && game.mode === 'fulltime') { // v70: a fine partita la telecamera segue i giocatori (festa, poi uscita verso il tunnel)
-      let cx = 0, cz = 0, n = 0; for (const p of game.players) if (!p.off && p.role !== 'GK') { cx += p.x; cz += p.z; n++; }
-      if (n) tgt = { x: cx / n, y: 0, z: cz / n, vx: 0, vz: 0 };
+    if (!replay && (game.mode === 'fulltime' || (game.mode === 'halftime' && !game.htBack))) { // v95: all'uscita la telecamera va verso il centro, dove c'e' il tunnel
+      const k = Math.min(1, game.modeT / 3); tgt = { x: -HW * 0.45 * k, y: 0, z: game.ball.z * (1 - k), vx: 0, vz: 0 };
     }
     updateCamera(dt, fadeLevel() > 0.95, tgt); stadiumCull(camera);
     const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine

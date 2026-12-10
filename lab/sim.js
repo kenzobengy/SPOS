@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v94';
+export const VERSION = 'v95';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -1149,7 +1149,7 @@ function walkTeams(g, dt, dest) {
     p.state = 'run'; p.hurt = 0;
     if (d < 0.3) { p.vx = p.vz = 0; continue; }
     still = true;
-    const sp = Math.min(g.reentry ? 7 : 5.5, d / dt);   // v94: corsetta naturale (prima piu' veloce della corsa normale)
+    const sp = Math.min(g.reentry ? 8 : 6.5, d / dt);   /* v95: un pelo piu' veloci */   // v94: corsetta naturale (prima piu' veloce della corsa normale)
     p.vx = dx / d * sp; p.vz = dz / d * sp; p.x += p.vx * dt; p.z += p.vz * dt; p.fx = dx / d; p.fz = dz / d;
     p.anim = (p.anim || 0) + sp * dt * 1.6;
   }
@@ -1281,6 +1281,7 @@ export function step(g, input, dtReal) {
   if (g.cfg.pitchType === 'LAVA') stepTornado(g, dt);
   if (!g.pools) makePools(g);
   if (g.mode === 'play' || g.mode === 'restart') growPools(g, dt);
+  if ((g.mode === 'fulltime' || g.mode === 'halftime') && g.gkHold) { g.gkHold = null; } // v95: al fischio il portiere non 'tiene' piu' la palla (correva come se tenesse un bambino)
   if (g.mode === 'fulltime') {
     // v57: a fine partita prima si festeggia (o si piange), poi si esce
     if (g.modeT < FT_CELEB) { if (!g.ftMood) setMoods(g, g.winner != null ? g.winner : (g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1)), null);
@@ -1308,7 +1309,7 @@ export function step(g, input, dtReal) {
     } else if (g.modeT < 12 && walkTeams(g, dt, p => p.x < -HW + 1.5 && !p.inField ? { x: -HW + 2.5, z: ((p.id % 3) - 1) * 0.7 } : (p.inField = true, g.reentry[p.id]))) { /* v92: escono al centro, passano la linea laterale e solo dopo si distribuiscono (niente piu' sopra le panchine) */ }
     else {
       for (const p of g.players) if (g.reentry[p.id] && !p.off) { p.x = g.reentry[p.id].x; p.z = g.reentry[p.id].z; p.vx = p.vz = 0; }
-      g.reentry = null; g.mode = 'restart'; g.modeT = 0; for (const p of g.players) p.inField = false;
+      g.reentry = null; g.mode = 'restart'; g.modeT = 0; g.htBack = false; for (const p of g.players) p.inField = false;
       if (g.restart) g.restart.readyT = 0;
     }
     g.prevFire = inp.fire; return;
