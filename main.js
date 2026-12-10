@@ -628,6 +628,7 @@ boardRow(L, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(-HW - BOARD, 0.
     m.position.set(sx * HW + Math.cos(a) * R, 0.5 * Math.cos(tilt), sz * HL + Math.sin(a) * R); scene.add(m); boardMeshes.push(m);
   }
 }
+let tunnelGr = null;
 { // v90: sottopassaggio a lato degli spalti: tunnel telescopico che porta sotto la tribuna
   const gr = new THREE.Group(), len = 9, x0 = -HW - 5, TR = 2.7; // v90b: piu' alto e largo (3 giocatori affiancati)
   const tube = new THREE.Mesh(new THREE.CylinderGeometry(TR, TR, len, 24, 1, true, 0, Math.PI), new THREE.MeshLambertMaterial({ color: 0xdcdcdc, side: THREE.DoubleSide }));
@@ -635,7 +636,7 @@ boardRow(L, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(-HW - BOARD, 0.
   for (let i = 0; i <= 4; i++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(TR + 0.02, 0.08, 6, 28, Math.PI), new THREE.MeshLambertMaterial({ color: 0x2a62d8 })); ring.rotation.y = Math.PI / 2; ring.position.set(x0 - i * len / 4, 0, 0); gr.add(ring); }
   const dark = new THREE.Mesh(new THREE.CircleGeometry(TR - 0.05, 24, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0x050505 })); dark.rotation.y = Math.PI / 2; dark.position.set(x0 - len + 0.1, 0, 0); gr.add(dark);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(len, TR * 2), new THREE.MeshLambertMaterial({ color: 0x3a3a3a })); floor.rotation.x = -Math.PI / 2; floor.position.set(x0 - len / 2, 0.01, 0); gr.add(floor);
-  scene.add(gr);
+  scene.add(gr); tunnelGr = gr;
 }
 boardRow(L, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(HW + BOARD, 0.5 * Math.cos(BT_SIDE), t); m.rotation.y = -Math.PI / 2; m.rotation.x = -BT_SIDE; });
 // spalti: piani inclinati con il pubblico disegnato a puntini
@@ -879,7 +880,8 @@ function buildBigStadium(nT = 3) { // v95: nT = 3 anelli (grande) o 2 (medio)
       fm.rotation.y = yaw; const fd = Math.sign(pos) * (Math.abs(pos) + off - 0.05);
       if (isSide) fm.position.set(fd, y0 - fh / 2 + 0.4, 0); else fm.position.set(0, y0 - fh / 2 + 0.4, fd);
       gr.add(fm);
-      if (isSide && pos > 0 && ti >= 1) m.userData.near = fm.userData.near = true; // nascosti quando la telecamera TV e' da quel lato
+      if (isSide && pos > 0 && ti >= 1) m.userData.near = fm.userData.near = true;
+      if (isSide && pos < 0 && ti >= 1) m.userData.nearL = fm.userData.nearL = true; /* v102: anche le tribune dal lato del tunnel */ // nascosti quando la telecamera TV e' da quel lato
     }
   });
   // muro esterno, tetto e travi rosse
@@ -887,7 +889,7 @@ function buildBigStadium(nT = 3) { // v95: nT = 3 anelli (grande) o 2 (medio)
   for (const [len, yaw, pos, isSide] of sides) {
     const wl = len + 2 * R + 10;
     const wall = new THREE.Mesh(new THREE.BoxGeometry(wl, roofY, 1.5), concrete); wall.rotation.y = yaw;
-    const d = Math.sign(pos) * (Math.abs(pos) + R); if (isSide) wall.position.set(d, roofY / 2, 0); else wall.position.set(0, roofY / 2, d); gr.add(wall); if (isSide && pos > 0) wall.userData.near = true;
+    const d = Math.sign(pos) * (Math.abs(pos) + R); if (isSide) wall.position.set(d, roofY / 2, 0); else wall.position.set(0, roofY / 2, d); gr.add(wall); if (isSide && pos > 0) wall.userData.near = true; if (isSide && pos < 0) wall.userData.nearL = true;
     const roof = new THREE.Mesh(new THREE.BoxGeometry(wl, 0.8, R - 9), lam(0xa9b0b8)); roof.rotation.y = yaw;
     const rd = Math.sign(pos) * (Math.abs(pos) + 9 + (R - 9) / 2); if (isSide) roof.position.set(rd, roofY, 0); else roof.position.set(0, roofY, rd); roof.userData.top = true; gr.add(roof);
     const beam = new THREE.Mesh(new THREE.BoxGeometry(wl, 6, 3), red); beam.rotation.y = yaw;
@@ -961,9 +963,9 @@ function setSky(top, mid, low) {
 function stadiumCull(rc, force) {
   smallLights.visible = !bigStad && !rc.isOrthographicCamera; // v64: dall'alto le torri faro (alte 40 m) finivano sopra il campo come quadrati chiari
   if (!bigStad || !bigStad.visible) return;
-  const hide = rc.isPerspectiveCamera && rc.position.x > HW + 20, top = !!force || !!rc.isOrthographicCamera, key = hide + '/' + top; // v96: tribune vicine nascoste solo se la telecamera e' oltre (come per la laterale)
+  const hide = rc.isPerspectiveCamera && rc.position.x > HW + 20, hideL = rc.isPerspectiveCamera && rc.position.x < -(HW + 12), top = !!force || !!rc.isOrthographicCamera, key = hide + '/' + hideL + '/' + top; // v96: tribune vicine nascoste solo se la telecamera e' oltre (come per la laterale)
   if (bigStad.userData.key === key) return; bigStad.userData.key = key;
-  bigStad.traverse(o => { if (o.userData.near) o.visible = !hide; if (o.userData.top) o.visible = !top; }); // dall'alto niente tetto
+  bigStad.traverse(o => { if (o.userData.near) o.visible = !hide; if (o.userData.nearL) o.visible = !hideL; if (o.userData.top) o.visible = !top; }); if (tunnelGr) tunnelGr.visible = !hideL; // dall'alto niente tetto
   for (const g of bigLamps) g.visible = !top && curTod() !== 'day';
 }
 const stadGroups = {}; // v95: stadio grande (3 anelli) e medio (2 anelli)
@@ -2287,7 +2289,7 @@ function openPitchSel(then, cup) { // v62: schermata unica prima della partita: 
 }
 $('pitchgo').addEventListener('click', () => { saveSettings(); const f = pitchThen; pitchThen = null; f && f(); });
 $('pitchback').addEventListener('click', () => showMenu(started ? 'pause' : 'menu'));
-function freshMatch() { newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); }
+function freshMatch() { drone = null; spPrevOn = false; /* v102: una partita nuova non parte con un volo dalla telecamera della partita prima (si vedeva il tunnel da sotto la tribuna) */ newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); }
 $('play').addEventListener('click', () => openTeamSel('friendly'));
 $('cupbtn').addEventListener('click', () => openTeamSel('cup'));
 // ---------- v76: selezione squadre stile SWOS ----------
@@ -2354,11 +2356,25 @@ let lgAsk = null; // squadra scelta, in attesa della durata (34 giornate o solo 
 function askLeagueLen(me) {
   lgAsk = me;
   $('lgtitle').textContent = `NUOVO CAMPIONATO · ${tName(me)}`; $('lgtable').innerHTML = '<p>Quante giornate?</p>'; $('lgnext').textContent = ''; $('lglast').innerHTML = ''; $('lgscorers').innerHTML = '';
+  for (const id of ['lgnew']) $(id).style.display = ''; for (const id of ['lgopts', 'lgsave', 'lgexp', 'lgimp']) $(id).style.display = 'none';
   $('lggo').style.display = ''; $('lggo').textContent = 'ANDATA E RITORNO · 34'; $('lgnew').textContent = 'SOLO ANDATA · 17'; $('lgquit').textContent = 'Indietro';
   showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus();
 }
 function lgStart(short) { const me = lgAsk; lgAsk = null; $('lggo').textContent = 'GIOCA'; $('lgnew').textContent = 'Nuovo campionato'; $('lgquit').textContent = 'Esci'; league = LG.newLeague(TEAMS, me, short); cup = null; showLeague(); }
-$('leaguebtn').addEventListener('click', () => { league = LG.load(); if (league && !LG.finished(league)) showLeague(); else if (LG.slots().length) showSlots(); else openTeamSel('league'); });
+$('leaguebtn').addEventListener('click', () => showLeagueStart());
+// v102: entrando nel campionato si sceglie: continuare quello in corso, caricarne uno salvato (o da file) o iniziarne uno nuovo
+function showLeagueStart() {
+  const cur = LG.load(), slots = LG.slots();
+  $('lgtitle').textContent = 'CAMPIONATO'; $('lgnext').textContent = ''; $('lglast').innerHTML = ''; $('lgscorers').innerHTML = ''; $('lgtable').innerHTML = '';
+  const add = (txt, fn, off) => { const b = document.createElement('button'); b.className = 'nav lgslot' + (off ? ' off' : ''); b.textContent = txt; b.addEventListener('click', () => { if (!off) fn(); }); $('lgtable').appendChild(b); };
+  if (cur && !LG.finished(cur)) add(`CONTINUA · ${teamByKey(cur.me).name} · giornata ${cur.round + 1} di ${cur.rounds.length}`, () => { league = cur; showLeague(); });
+  else if (cur) add(`CONTINUA · ${teamByKey(cur.me).name} · campionato finito (classifica)`, () => { league = cur; showLeague(); });
+  add(`CARICA UN SALVATAGGIO${slots.length ? ` (${slots.length})` : ' · nessuno'}`, () => showSlots(), !slots.length);
+  add('IMPORTA DA FILE (.json)', () => $('lgfile').click());
+  add('NUOVO CAMPIONATO', () => { if (cur && !LG.finished(cur) && !confirm('Il campionato in corso resta solo se l\'hai salvato con nome o esportato. Iniziarne uno nuovo?')) return; openTeamSel('league'); });
+  for (const id of ['lggo', 'lgopts', 'lgsave', 'lgexp', 'lgimp', 'lgnew']) if ($(id)) $(id).style.display = 'none';
+  showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus();
+}
 // v93: salvataggi con nome
 $('lgsave').addEventListener('click', () => { if (!league) return; const T = teamByKey(league.me);
   const name = prompt('Nome del salvataggio:', `${T.name} giornata ${league.round + 1}`); if (!name) return;
@@ -2383,7 +2399,7 @@ function showSlots() {
   for (const sl of list) { const b = document.createElement('button'); b.className = 'nav lgslot';
     b.textContent = `${sl.name} · ${teamByKey(sl.me).name} · giornata ${Math.min(sl.round + 1, sl.total)}/${sl.total} · ${new Date(sl.when).toLocaleDateString('it-IT')}`;
     b.addEventListener('click', () => { league = LG.loadSlot(sl.name); if (league) showLeague(); }); $('lgtable').appendChild(b); }
-  $('lggo').style.display = 'none'; showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus();
+  $('lggo').style.display = 'none'; for (const id of ['lgopts', 'lgsave', 'lgexp', 'lgnew']) $(id).style.display = 'none'; $('lgimp').style.display = ''; showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus();
 }
 $('lgquit').addEventListener('click', () => { if (lgAsk) { lgAsk = null; $('lggo').textContent = 'GIOCA'; $('lgnew').textContent = 'Nuovo campionato'; $('lgquit').textContent = 'Esci'; openTeamSel('league'); return; } showMenu('menu'); });
 $('lgnew').addEventListener('click', () => { if (lgAsk) { lgStart(true); return; } if (confirm('Cancellare il campionato in corso e ricominciare?')) { LG.clear(); league = null; openTeamSel('league'); } });
@@ -2398,7 +2414,7 @@ function showLeague() {
   $('lglast').innerHTML = L.last.length ? '<div class="sect">Ultima giornata</div>' + L.last.map(r => `<div>${tName(r.h)} ${r.gh} - ${r.ga} ${tName(r.a)}</div>`).join('') : '';
   const sc = Object.entries(L.scorers).sort((a, b) => b[1] - a[1]).slice(0, 8);
   $('lgscorers').innerHTML = sc.length ? '<div class="sect">Marcatori</div>' + sc.map(([id, n]) => { const [k, nm] = id.split('|'); return `<div>${n} · ${nm} (${tName(k)})</div>`; }).join('') : '';
-  $('lggo').style.display = LG.finished(L) ? 'none' : '';
+  $('lggo').style.display = LG.finished(L) ? 'none' : ''; for (const id of ['lgopts', 'lgsave', 'lgexp', 'lgimp', 'lgnew']) $(id).style.display = '';
   showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus();
 }
 $('lggo').addEventListener('click', () => {
