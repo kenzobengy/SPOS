@@ -2357,7 +2357,8 @@ function drawFrame(g = game) {
     updateSprite(refSprite, r.x, r.z, r.state === 'show' ? 0 : r.fx, r.state === 'show' ? 1 : r.fz, 'run', (g.time || 0) * 6.25, r.state !== 'show' ? 6 : 0, { raised: r.state === 'show', diveSide: 1, card: r.state === 'show' ? r.card : null }); // v43: cartellino visibile anche con gli sprite
   }
   const b = S.shownBall(g); // v40: la palla uscita continua a vedersi
-  ballMesh.position.set(b.x, b.y + 0.26, b.z);
+  // v87: in 2D palla piu' piccola, nella stessa proporzione degli sprite di SWOS
+  { const bs = 0.69; ballMesh.scale.setScalar(bs); ballMesh.position.set(b.x, b.y + 0.26 * bs, b.z); } // v87: palla alla misura di SWOS (circa 36 cm sul campo), in 3D e in 2D
   if (g.mode === 'restart' && g.restart.type === 'throw') { // palla tra le mani, sopra la testa
     const tk = g.players[g.restart.taker], sc = playerScale * (settings.playerScale || 1);
     ballMesh.position.set(tk.x - tk.fx * 0.12 * sc, 2.2 * sc, tk.z - tk.fz * 0.12 * sc);
@@ -2958,3 +2959,7 @@ window.__spos = { get rec() { return rec; }, recDownload, get game() { return ga
   btn.addEventListener('keydown', e => e.preventDefault()); // la barra spaziatrice resta per il tiro
   document.addEventListener('fullscreenchange', sync); document.addEventListener('webkitfullscreenchange', sync);
 })();
+
+// v87: il puntatore del mouse sparisce dopo 2 secondi fermo e ricompare appena lo muovi
+(() => { let t = null; const show = () => { document.body.style.cursor = ''; clearTimeout(t); t = setTimeout(() => { document.body.style.cursor = 'none'; }, 2000); };
+  window.addEventListener('mousemove', show); show(); })();

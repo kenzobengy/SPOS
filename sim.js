@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v86';
+export const VERSION = 'v87';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -1337,6 +1337,8 @@ function selectControlled(g) {
   if (g.gkHold) { const k = g.players[g.gkHold.id]; if (k.team === 0) { g.controlled = k.id; return; } }
   if (g.hold.on || g.mode === 'foul' || g.mode === 'card') return;
   const b = g.ball;
+  // v87: come in SWOS, finche' hai la palla al piede il controllo resta a te (prima, in curva, passava a un compagno)
+  if (g.mode === 'play' && g.dribbler === g.controlled && dist2(g.players[g.controlled], b) < 2.5) return;
   // v35: passaggio in viaggio: il controllo resta sul compagno scelto alla battuta, il ricevitore diventa tuo quando tocca palla
   const pt = g.passTo;
   if (pt && pt.ctl != null) {
@@ -1466,14 +1468,17 @@ function humanControl(g, inp, dt) {
     g.hold.t += dt;
     if (!g.hold.kicked && g.hold.t >= c.tapTime) {
       // oltre il colpetto: il tiro parte subito, dritto davanti; finche' tieni premuto si rinforza
-      if (near()) { doKick(g, p, 'shot', 0, g.hold.dir, true); g.kick.charge = true; g.hold.kicked = true; }
+      // v87: come in SWOS la direzione e' quella della leva nel momento in cui parte il tiro (non quando premi):
+      // premi dritto e giri in diagonale, il tiro va in diagonale
+      if (near()) { doKick(g, p, 'shot', 0, hasDir ? { x: inp.dx, z: inp.dz } : g.hold.dir, true); g.kick.charge = true; g.hold.kicked = true; }
     }
     if (released) {
       g.hold.on = false;
       if (!g.hold.kicked) {
         const kind = g.hold.t < c.tapTime ? 'pass' : 'shot';
-        if (near()) { doKick(g, p, kind, 0, g.hold.dir, true); }
-        else g.tapPend = { kind, dir: g.hold.dir, t: 0.35, id: p.id };
+        const kd = hasDir ? { x: inp.dx, z: inp.dz } : g.hold.dir;
+        if (near()) { doKick(g, p, kind, 0, kd, true); }
+        else g.tapPend = { kind, dir: kd, t: 0.35, id: p.id };
       }
     }
   } else if (g.hold.on) {
@@ -1485,7 +1490,7 @@ function humanControl(g, inp, dt) {
       g.hold.kicked = true;
       const dir = { x: p.fx, z: p.fz };
       if (holding) { g.gkHold = null; b.y = 0.8; doKick(g, p, 'punt', 0, dir, true); }
-      else { doKick(g, p, 'shot', 0, dir, true); afterRestartKick(g, rtype); }
+      else { doKick(g, p, 'shot', 0, rtype === 'corner' ? cornerBend(g, dir) : dir, true); afterRestartKick(g, rtype); }
       g.kick.charge = true;
     }
     if (released && g.hold.kicked) { g.hold.on = false; }
@@ -1504,6 +1509,9 @@ function humanControl(g, inp, dt) {
           const og = oppGoalZ(g, p.team), side = Math.abs(dir.x) > 0.3 ? Math.sign(dir.x) : 0;
           kdir = norm(side * (PITCH.goalW / 2 - 1.3) - b.x, (og - b.z) / c.vScale);
         }
+        // v87: angolo come in SWOS: anche con la leva dritta verso la porta la palla entra di ~12 gradi verso il campo
+        // e cade a 5-9 m dalla linea davanti alla porta (prima viaggiava radente la linea e finiva in mano al portiere)
+        if (type === 'corner' && kind === 'shot') kdir = cornerBend(g, kdir);
         doKick(g, p, kind, type === 'penalty' && tap ? 0.5 : power, kdir, true);
         if (type === 'penalty') g.kick.penalty = true;
         afterRestartKick(g, type);
@@ -1540,6 +1548,14 @@ function placeRestart(g) {
 }
 const sinceReady = g => g.restart ? g.modeT - g.restart.readyT : 0;
 
+
+// v87: angolo come in SWOS: anche con la leva dritta verso la porta la palla entra di ~12 gradi verso il campo
+// e cade a 5-9 m dalla linea davanti alla porta (prima viaggiava radente la linea e finiva in mano al portiere)
+function cornerBend(g, kdir) {
+  const into = -Math.sign(g.ball.z) || 1, ang = 0.21;
+  const r1 = rotate(kdir, ang), r2 = rotate(kdir, -ang);
+  return (r1.z * into > r2.z * into) ? r1 : r2;
+}
 function afterRestartKick(g, type) {
   g.mode = 'play'; g.restart = null;
   { const tk = g.players[g.lastTouch.id]; if (tk) tk.kickT = g.time || 0; }
@@ -2262,11 +2278,15 @@ function ballTouches(g) {
         return;
       }
     }
-    const near = 0.32 + 0.22 * (1 - Math.min(cc, 1));
-    const push = Math.max(sp * (1.03 + 0.12 * (1 - Math.min(cc, 1))), 2.5);
+    // v87: palla al piede di SWOS (§12.4): la palla va alla velocita' del giocatore piu' un piccolo scarto che dipende
+    // dal controllo (130 unita' per il peggiore, 32 per il migliore, a fotogrammi alterni) e si ritocca subito:
+    // prima la spinta la mandava avanti, rotolava e il giocatore "andava a singhiozzo"
+    const near = 0.3;
+    const delta = (130 - 14 * Math.round(ctl * 7)) * SW_V * 0.5;
+    const push = Math.max(sp + delta, 2.5);
     b.vx = p.fx * push; b.vz = p.fz * push; b.vy = 0; b.spin = 0;
     b.x = p.x + p.fx * near; b.z = p.z + p.fz * near;
-    p.cool = c.touchCooldown;
+    p.cool = 0.04;
     p.dribDir = { x: p.fx, z: p.fz };
     if (g.dribbler !== p.id) { p.turnT = 0; p.turnAcc = 0; p.lastD8 = dir8(p.fx, p.fz); }
     g.dribbler = p.id; // v40: palla al piede: gira insieme al giocatore (dribbling a 360 gradi)
