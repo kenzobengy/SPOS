@@ -1008,6 +1008,16 @@ function makeBench(g) {
   g.subsLeft = [g.cfg.maxSubs || 5, g.cfg.maxSubs || 5]; g.subQueue = [];
 }
 // richiesta di cambio: si fa subito a palla ferma, altrimenti alla prossima interruzione
+// v90: scambio di posizione tra due giocatori in campo (anche un giocatore in porta, se serve)
+export function swapPlayers(g, team, aId, bId) {
+  const a = g.players[aId], b = g.players[bId];
+  if (!a || !b || a === b || a.team !== team || b.team !== team || a.off || b.off) return false;
+  for (const k of ['slot', 'role', 'hx', 'hd']) { const t = a[k]; a[k] = b[k]; b[k] = t; }
+  for (const p of [a, b]) { delete p.gs; if (p.role === 'GK' && p.pos !== 'GK') p.gs = 1; } // chi non e' portiere tra i pali para poco
+  setTactic(g, team, g.teams[team].tactic);
+  if (g.controlled === aId || g.controlled === bId) g.controlled = g.controlled;
+  return true;
+}
 export function requestSub(g, team, outId, benchIdx) {
   const p = g.players[outId], b = g.bench[team][benchIdx];
   if (!p || p.team !== team || p.off || !b || b.used || g.subsLeft[team] <= 0) return false;
@@ -1066,7 +1076,7 @@ function applySubs(g) {
     // v61: chi esce cammina fino alla sua panchina e si siede; chi entra parte dalla panchina
     const bz = BENCH.z[q.team];
     g.leavers = g.leavers || [];
-    const L = { k: (g.leaverK = (g.leaverK || 0) + 1), team: q.team, role: p.role, num: old.num, lk: old.lk, skin: p.skin, x: p.x, z: p.z, fx: 0, fz: 1, anim: 0, tx: BENCH.x - 0.4, tz: bz + (q.benchIdx - 2) * 1.3, stage: 'wait', bx: BENCH.x - 0.4, bz: bz + (q.benchIdx - 2) * 1.3 };
+    const L = { k: (g.leaverK = (g.leaverK || 0) + 1), team: q.team, role: p.role, num: old.num, name: old.name, lk: old.lk, skin: p.skin, x: p.x, z: p.z, fx: 0, fz: 1, anim: 0, tx: BENCH.x - 0.4, tz: bz + (q.benchIdx - 2) * 1.3, stage: 'wait', bx: BENCH.x - 0.4, bz: bz + (q.benchIdx - 2) * 1.3 };
     g.leavers.push(L);
     // v70: prima di uscire si battono il cinque a bordo campo, davanti al quarto uomo con la lavagnetta
     g.subSeq = g.subSeq || { list: [], i: 0, phase: 'start', t: 0 };
