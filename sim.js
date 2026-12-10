@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v90';
+export const VERSION = 'v89';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -41,9 +41,7 @@ export const DEFAULTS = {
   gkHoldLimit: false,
   poolPhysics: false,   // v81: realismo: nelle pozzanghere (e nella lava) la palla rallenta e rimbalza meno    // v30: palla in mano al massimo 6 s, poi a terra
   stoppage: false,       // v30: recupero calcolato sul tempo perso
-  injuries: true,
-  fatigue: false,        // v90: stanchezza (opzione): chi corre tanto rallenta un po'; rombo verde, giallo, rosso, rosso lampeggiante
-  maxSubs: 5,            // v90: cambi con le regole moderne (5); 3 come in SWOS        // v34: infortuni semplici (giocatore piu' lento)
+  injuries: true,        // v34: infortuni semplici (giocatore piu' lento)
   stoppageShow: true,    // v30: minuti di recupero annunciati (false = a sorpresa)
   aftertouchTime: 0.5,   // v26: dal registro del joystick l'effetto si da' fino a ~0,5 s
   curve: 24,
@@ -74,8 +72,7 @@ export const DIFFICULTIES = ['FACILE', 'NORMALE', 'DIFFICILE', 'CAMPIONE'];
 export const PITCHES = {
   GHIACCIATO: { fr: -2, bh: 24, bv: 88 }, FANGOSO: { fr: 2, bh: 80, bv: 112 }, BAGNATO: { fr: 3, bh: 80, bv: 104 },
   MORBIDO: { fr: 0, bh: 72, bv: 104 }, NORMALE: { fr: 0, bh: 64, bv: 96 }, SECCO: { fr: -1, bh: 40, bv: 88 }, DURO: { fr: -1, bh: 32, bv: 80 },
-  LAVA: { fr: -1, bh: 48, bv: 84 },
-  SPAZIO: { fr: 0, bh: 64, bv: 96 },  // v90: campo nello spazio (solo amichevoli): palla normale, giocatori un po' senza peso   // v76: campo di lava (solo amichevoli): roccia dura, rimbalzi vivaci
+  LAVA: { fr: -1, bh: 48, bv: 84 },   // v76: campo di lava (solo amichevoli): roccia dura, rimbalzi vivaci
 };
 export const PITCH_KEYS = Object.keys(PITCHES);
 export const SKILLS = ['spd', 'ctl', 'pas', 'sho', 'tac', 'hea'];
@@ -246,8 +243,6 @@ const ownGoalZ = (g, team) => -g.teams[team].attack * HL;
 const oppGoalZ = (g, team) => g.teams[team].attack * HL;
 // v45: velocita' vera di SWOS: 928..1250 secondo l'abilita' (12..16,2 m/s); il cursore "velocita' giocatori" la scala (8,2 = 100%)
 const speedOf = (g, p) => (928 + 46 * SW_SKILL(sk(p, 'spd'))) * SW_V * (g.cfg.playerSpeed / 8.2) * (p.injured ? 0.88 : 1)
-  * (g.cfg.fatigue ? 0.86 + 0.14 * (p.en ?? 1) : 1)
-  * (g.cfg.poolPhysics && g.pools && poolAt(g, p.x, p.z) ? 0.78 : 1) // v90: nelle pozzanghere (e nella lava) si arranca un attimo
   * (g.dribbler === p.id ? 0.875 : 1); // SWOS: con la palla al piede si va il 12,5% piu' piano
 
 function homePos(g, p, squeeze = 1) {
@@ -557,17 +552,15 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   // (se e' molto lontano, fuori dall'inquadratura, parte da circa 20 m: non si vede)
   // v28: rimesse, angoli, rimesse dal fondo e punizioni con dissolvenza rapida: i giocatori si fermano,
   // lo schermo va al nero, tutti vengono messi al loro posto e la scena torna gia' pronta
-  // v90: rimessa dal fondo come in SWOS: niente dissolvenza, il portiere va a piazzare la palla e gli altri camminano al loro posto
-  const walk = type === 'goalkick' && g.time > 0.5;
-  const fade = !walk && (type !== 'kickoff' || g.time > 0.5);
-  if (!fade && !walk) { taker.x = tx; taker.z = tz; taker.fx = q.x; taker.fz = q.z; }
+  const fade = type !== 'kickoff' || g.time > 0.5;
+  if (!fade) { taker.x = tx; taker.z = tz; taker.fx = q.x; taker.fz = q.z; }
   taker.vx = taker.vz = 0; taker.state = 'run';
   g.mode = 'restart'; g.modeT = 0;
-  g.restart = { type, team, taker: taker.id, fade, walk, placed: !fade, tx, tz, fx: q.x, fz: q.z, readyT: fade ? FADE.ready : walk ? 99 : 0 };
+  g.restart = { type, team, taker: taker.id, fade, placed: !fade, tx, tz, fx: q.x, fz: q.z, readyT: fade ? FADE.ready : 0 };
   for (const p of g.players) p.rt = null;
   const swName = swRestartName(g, type, team);
   if (swName) for (const p of active(g)) if (p.id !== taker.id && p.role !== 'GK') { const t = swRestartPos(g, p, swName, team); if (t) p.rt = t; }
-  if (fade || walk) for (const p of active(g)) if (!p.rt && p.id !== taker.id && p.role !== 'GK') { const t = tacticalPos(g, p); p.rt = { x: t.x, z: t.z }; }
+  if (fade) for (const p of active(g)) if (!p.rt && p.id !== taker.id && p.role !== 'GK') { const t = tacticalPos(g, p); p.rt = { x: t.x, z: t.z }; }
   // gli avversari troppo vicini vanno a distanza regolamentare
   const minD = type === 'throw' ? 2.2 : 9.3; // regolamento: 2 m nella rimessa laterale, 9,15 m negli altri casi
   for (const p of active(g)) if (p.team !== team && p.role !== 'GK') {
@@ -709,7 +702,7 @@ function foul(g, off, vic, behind) {
   g.pending = { type: inBox ? 'penalty' : 'freekick', team: vTeam, x: vic.x, z: vic.z, card, offender: off.id };
   g.events.push({ type: 'foul', offender: off.id, victim: vic.id, penalty: inBox });
   // v34: infortunio semplice: piu' probabile sui falli da dietro e su quelli da cartellino; resta fino a fine partita
-  if (g.cfg.injuries && !vic.injured && vic.role !== 'GK' && !g.players.some(q => q.injured && q.team === vic.team) && rnd() < (behind ? 0.1 : 0.04) + (card ? 0.03 : 0) + (g.cfg.fatigue && (vic.en ?? 1) < 0.12 ? 0.08 : 0)) { // v86: piu' rari, come SWOS (~8% per contatto)
+  if (g.cfg.injuries && !vic.injured && vic.role !== 'GK' && !g.players.some(q => q.injured && q.team === vic.team) && rnd() < (behind ? 0.1 : 0.04) + (card ? 0.03 : 0)) { // v86: piu' rari, come SWOS (~8% per contatto)
     vic.injured = true; g.events.push({ type: 'injury', player: vic.id });
     vic.state = 'down'; vic.st = 3.5; vic.hurt = 3.5; vic.vx = vic.vz = 0; // v36: resta a terra dolorante per qualche secondo
   }
@@ -870,7 +863,7 @@ function startHeader(g, p, dir, dive, moveDir) {
   p.fx = hd.x; p.fz = hd.z; p.hdir = hd; p.headDone = false; p.hStatic = !dive && !(d.x || d.z); // v52: leva al centro = colpo di testa da fermo (SWOS)
   if (dive) { // v86: tuffo di testa di SWOS (§13.1): parte a 2048, -72 a fotogramma per 13 fotogrammi, poi atterra
     const mv = moveDir ? norm(moveDir.x, moveDir.z) : hd;
-    p.state = 'dhead'; p.st = g.cfg.pitchType === 'SPAZIO' ? 1.0 : 0.85; p.hT = 0; p.hU = 2048; p.hmv = mv;
+    p.state = 'dhead'; p.st = 0.85; p.hT = 0; p.hU = 2048; p.hmv = mv;
     const v = 2048 * SW_V * (g.cfg.playerSpeed / 8.2); p.vx = mv.x * v; p.vz = mv.z * v;
   }
   else { p.state = 'jhead'; p.st = 0.38; p.vx *= 0.5; p.vz *= 0.5; }
@@ -961,7 +954,7 @@ function computeAerial(g) {
 export const CELEB_T = 6.0, FT_CELEB = 6.0;
 // winner = squadra che festeggia (-1 = pareggio), hero = chi ha segnato (corre verso la bandierina)
 function setMoods(g, winner, hero) {
-  g.ftMood = g.mode === 'fulltime'; g.ftMeet = null;
+  g.ftMood = g.mode === 'fulltime';
   g.hero = hero ? hero.id : null;
   const losers = active(g).filter(p => p.team !== winner && winner >= 0);
   const kneel = new Set(losers.filter(p => p.role !== 'GK').sort(() => rnd() - 0.5).slice(0, 2).map(p => p.id));
@@ -980,12 +973,6 @@ function moodMove(g, p, dt, heroPos) {
   if (p.mood === 'cheer') {
     if (p.id === g.hero && g.heroTo) { tx = g.heroTo.x; tz = g.heroTo.z; sp = 0.95; }
     else if (heroPos && p.role !== 'GK') { const a = p.id * 2.4; tx = heroPos.x + Math.cos(a) * 1.6; tz = heroPos.z + Math.sin(a) * 1.6; sp = 0.9; }
-    else if (g.mode === 'fulltime') {
-      // v90: fischio finale: chi vince corre ad abbracciarsi in gruppo e fa il girotondo saltando, non resta fermo
-      if (!g.ftMeet) { const w = active(g).filter(q => q.mood === 'cheer'); g.ftMeet = { x: w.reduce((a, q) => a + q.x, 0) / (w.length || 1) * 0.5, z: w.reduce((a, q) => a + q.z, 0) / (w.length || 1) * 0.5 }; }
-      const a = p.id * 2.4 + g.modeT * 0.9, r = p.role === 'GK' ? 3.2 : 2.2;
-      tx = g.ftMeet.x + Math.cos(a) * r; tz = g.ftMeet.z + Math.sin(a) * r; sp = g.modeT < 2.5 ? 0.85 : 0.45;
-    }
   } else if (p.mood === 'sad') { if (g.modeT > 2) { const t = tacticalPos(g, p); tx = t.x; tz = t.z; sp = 0.25; } } // v60: subito fermi a testa bassa, poi tornano piano
   const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
   if (sp && d > 0.6) goTo(g, p, tx, tz, sp); else { p.dvx = p.dvz = 0; }
@@ -1005,19 +992,9 @@ function makeBench(g) {
     for (const k of SKILLS) sk[k] = clamp(Math.round(mean + (rnd() * 2 - 1) * spread), 0, 7);
     return { name, num: 12 + i, role: BENCH_ROLES[i], sk, used: false, lk: 60 + t * 11 + i * 5 };
   }));
-  g.subsLeft = [g.cfg.maxSubs || 5, g.cfg.maxSubs || 5]; g.subQueue = [];
+  g.subsLeft = [3, 3]; g.subQueue = [];
 }
 // richiesta di cambio: si fa subito a palla ferma, altrimenti alla prossima interruzione
-// v90: scambio di posizione tra due giocatori in campo (anche un giocatore in porta, se serve)
-export function swapPlayers(g, team, aId, bId) {
-  const a = g.players[aId], b = g.players[bId];
-  if (!a || !b || a === b || a.team !== team || b.team !== team || a.off || b.off) return false;
-  for (const k of ['slot', 'role', 'hx', 'hd']) { const t = a[k]; a[k] = b[k]; b[k] = t; }
-  for (const p of [a, b]) { delete p.gs; if (p.role === 'GK' && p.pos !== 'GK') p.gs = 1; } // chi non e' portiere tra i pali para poco
-  setTactic(g, team, g.teams[team].tactic);
-  if (g.controlled === aId || g.controlled === bId) g.controlled = g.controlled;
-  return true;
-}
 export function requestSub(g, team, outId, benchIdx) {
   const p = g.players[outId], b = g.bench[team][benchIdx];
   if (!p || p.team !== team || p.off || !b || b.used || g.subsLeft[team] <= 0) return false;
@@ -1052,18 +1029,10 @@ function updateSubSeq(g, dt, input) {
     L.five = p.five = S.t > 0.15 && S.t < 1.0; L.fx = 0; L.fz = 1; p.fx = 0; p.fz = -1;
     if (S.t > 1.45 || skip) {
       L.five = p.five = false; L.stage = null; L.tx = L.bx; L.tz = L.bz;
-      p.x = SUB_LINE.x + 0.4; p.z = SUB_LINE.zIn + 0.6;
-      // v90: il gioco riprende solo quando chi entra e' dentro il campo (prima ripartiva con lui ancora sulla linea)
-      if (!skip) { S.phase = 'enter'; S.t = 0; return false; }
+      p.x = SUB_LINE.x + 1.6; p.z = SUB_LINE.zIn + 0.6;
       S.i++; S.phase = 'start'; S.t = 0;
       if (skip) { for (let j = S.i; j < S.list.length; j++) { const o = S.list[j]; o.L.stage = null; const pp = g.players[o.pid]; pp.x = SUB_LINE.x + 1.6; pp.z = (j - S.i) * 1.2; } S.i = S.list.length; }
     }
-  }
-  if (S.phase === 'enter') {
-    const tx = -HW + 3, tz = p.z, dx = tx - p.x, d = Math.abs(dx);
-    p.fx = 1; p.fz = 0;
-    if (d < 0.15 || S.t > 2.5 || skip) { p.x = tx; p.vx = 0; S.i++; S.phase = 'start'; S.t = 0; }
-    else { const v = Math.min(d / dt, 5.5); p.x += Math.sign(dx) * v * dt; p.vx = 5.5; p.anim = (p.anim || 0) + dt * 5.5 * 1.6; }
   }
   return false;
 }
@@ -1076,13 +1045,13 @@ function applySubs(g) {
     // v61: chi esce cammina fino alla sua panchina e si siede; chi entra parte dalla panchina
     const bz = BENCH.z[q.team];
     g.leavers = g.leavers || [];
-    const L = { k: (g.leaverK = (g.leaverK || 0) + 1), team: q.team, role: p.role, num: old.num, name: old.name, lk: old.lk, skin: p.skin, x: p.x, z: p.z, fx: 0, fz: 1, anim: 0, tx: BENCH.x - 0.4, tz: bz + (q.benchIdx - 2) * 1.3, stage: 'wait', bx: BENCH.x - 0.4, bz: bz + (q.benchIdx - 2) * 1.3 };
+    const L = { k: (g.leaverK = (g.leaverK || 0) + 1), team: q.team, role: p.role, num: old.num, lk: old.lk, skin: p.skin, x: p.x, z: p.z, fx: 0, fz: 1, anim: 0, tx: BENCH.x - 0.4, tz: bz + (q.benchIdx - 2) * 1.3, stage: 'wait', bx: BENCH.x - 0.4, bz: bz + (q.benchIdx - 2) * 1.3 };
     g.leavers.push(L);
     // v70: prima di uscire si battono il cinque a bordo campo, davanti al quarto uomo con la lavagnetta
     g.subSeq = g.subSeq || { list: [], i: 0, phase: 'start', t: 0 };
     g.subSeq.list.push({ L, pid: p.id, team: q.team, outNum: old.num, outName: old.name, inNum: b.num, inName: b.name });
     p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id; { const sk0 = p.skin; p.skin = b.skin; b.skin = sk0; }
-    p.injured = !!b.injured; p.hurt = 0; p.en = 1; p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
+    p.injured = !!b.injured; p.hurt = 0; p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
     b.used = true; b.name = old.name; b.num = old.num; b.sk = old.sk; b.lk = old.lk; b.out = true;
     g.subsLeft[q.team]--;
     p.enterTo = { x: p.x, z: p.z };
@@ -1110,10 +1079,7 @@ function cpuSubs(g) {
 
 // v51: uscita e rientro delle squadre (fine tempo, fine partita): camminano verso il tunnel a bordo campo
 const TUNNEL = { x: -(PITCH.W / 2 + 4), z: 0 };
-// v90: sottopassaggio vero a lato degli spalti: si entra in fila dall'imbocco e si sparisce sotto la tribuna
-export const TUNNEL_IN = { x: -(PITCH.W / 2 + 5.5), deep: -(PITCH.W / 2 + 16) };
-const tunnelWay = p => p.x > TUNNEL_IN.x + 0.4 ? { x: TUNNEL_IN.x, z: ((p.id % 3) - 1) * 0.7 } : { x: TUNNEL_IN.deep, z: ((p.id % 3) - 1) * 0.7 };
-export const WALK_OFF = 5.0, WALK_ON = 3.6; // v90: piu' tempo per arrivare al sottopassaggio
+export const WALK_OFF = 3.5, WALK_ON = 3.2;
 function walkTeams(g, dt, dest) {
   let still = false;
   for (const p of g.players) {
@@ -1257,12 +1223,12 @@ export function step(g, input, dtReal) {
   if (g.mode === 'fulltime') {
     // v57: a fine partita prima si festeggia (o si piange), poi si esce
     if (g.modeT < FT_CELEB) { if (!g.ftMood) setMoods(g, g.winner != null ? g.winner : (g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1)), null); for (const p of g.players) if (!p.off) moodMove(g, p, dt, null); }
-    else { for (const p of g.players) if (p.mood === 'kneel') p.mood = 'sad'; if (g.modeT < FT_CELEB + WALK_OFF + 2) walkTeams(g, dt, tunnelWay); } // v70: escono continuando a festeggiare o a testa bassa
+    else { for (const p of g.players) if (p.mood === 'kneel') p.mood = 'sad'; if (g.modeT < FT_CELEB + WALK_OFF + 2) walkTeams(g, dt, p => TUNNEL); } // v70: escono continuando a festeggiare o a testa bassa
     g.prevFire = inp.fire; return;
   }
   if (g.mode === 'halftime') {
     // v51: come in SWOS: al fischio le squadre escono verso il tunnel, poi rientrano a campi invertiti
-    if (g.modeT < WALK_OFF) walkTeams(g, dt, tunnelWay);
+    if (g.modeT < WALK_OFF) walkTeams(g, dt, p => TUNNEL);
     else if (!g.reentry) {
       g.half++; g.clock = 0;
       for (const t of g.teams) t.attack = -t.attack;
@@ -1270,10 +1236,9 @@ export function step(g, input, dtReal) {
       if (!g.restart.placed) placeRestart(g);
       g.restart.fade = false; g.restart.placed = true;
       g.reentry = {};
-      for (const p of g.players) { g.reentry[p.id] = { x: p.x, z: p.z }; if (!p.off) { p.x = TUNNEL_IN.x - 4 - (p.id % 11) * 0.9; p.z = ((p.id % 3) - 1) * 0.7; } } // v90: escono dal sottopassaggio in fila
+      for (const p of g.players) { g.reentry[p.id] = { x: p.x, z: p.z }; if (!p.off) { p.x = TUNNEL.x + (rnd() - 0.5) * 2; p.z = TUNNEL.z + (rnd() - 0.5) * 3; } }
       g.mode = 'halftime'; g.modeT = WALK_OFF; g.ball.x = 0; g.ball.z = 0;
       g.events.push({ type: 'secondhalf' });
-      for (const q of g.players) q.en = Math.min(1, (q.en ?? 1) + 0.2); // v90: nell'intervallo si recupera un po'
     } else if (g.modeT < WALK_OFF + WALK_ON && walkTeams(g, dt, p => g.reentry[p.id])) { /* rientrano */ }
     else {
       for (const p of g.players) if (g.reentry[p.id] && !p.off) { p.x = g.reentry[p.id].x; p.z = g.reentry[p.id].z; p.vx = p.vz = 0; }
@@ -1568,11 +1533,6 @@ export const FADE = { start: 0.85, black: 1.15, hold: 1.3, end: 1.6, ready: 1.6 
 // finche' la scena non e' pronta nessuno batte; prima della dissolvenza i giocatori rallentano e si fermano
 function approachTaker(g, p, dt) {
   const r = g.restart;
-  if (r && r.walk) { // v90: il portiere cammina fino al pallone (al massimo 4 s, poi si piazza)
-    const d = Math.hypot(r.tx - p.x, r.tz - p.z);
-    if (d < 0.35 || g.modeT > 4) { r.walk = false; r.readyT = g.modeT; p.x = r.tx; p.z = r.tz; p.fx = r.fx; p.fz = r.fz; p.vx = p.vz = p.dvx = p.dvz = 0; return false; }
-    goTo(g, p, r.tx, r.tz, 0.8); return true;
-  }
   if (!r || !r.fade || g.modeT >= r.readyT) return false;
   p.dvx *= 0.85; p.dvz *= 0.85;
   return true;
@@ -1904,7 +1864,7 @@ function aiRestartKick(g, p) {
 const gkSkill = k => {
   if (k.gs == null) {
     if (k.price == null) k.gs = Math.round(clamp((sk(k, 'tac') + sk(k, 'ctl')) / 2, 0, 1) * 7);
-    else k.gs = clamp(Math.floor((k.price + 3) / 7) + 1 + (rnd() < 0.5 ? 1 : 0), 0, 7); // v90: il +1 in SWOS vale solo in modalita' allenatore
+    else k.gs = clamp(Math.floor((k.price + 3) / 7) + 1 + (rnd() < 0.5 ? 1 : 0) + (k.team === 1 ? 1 : 0), 0, 7);
   }
   return k.gs / 7;
 };
@@ -1914,9 +1874,6 @@ const gkSkill = k => {
 function gkDuel(g, k) {
   const b = g.ball, kk = g.kick;
   if (!kk || kk.kind !== 'shot' || kk.team === k.team || kk.duel || kk.touched) return false;
-  // v90: in SWOS il duello scatta solo se chi tira ha il tiro premuto: il computer lo preme per un solo istante
-  // quando calcia, quindi ai tiri del computer il portiere fa sempre la parata normale
-  if (kk.team !== 0) return false;
   if (dist2(k, b) > 1.5 || b.y > 17 * SW_Z) return false;
   kk.duel = true;
   const shooter = g.players[kk.by], twin = shooter && g.players.find(q => q.team === k.team && q.num === shooter.num);
@@ -2169,16 +2126,11 @@ function movePlayers(g, dt) {
   const c = g.cfg;
   for (const p of g.players) {
     if (p.off) continue;
-    // v90: stanchezza: si consuma correndo (di piu' allo scatto), in una partita intera chi corre sempre arriva al rosso
-    if (c.fatigue && g.mode === 'play' && p.role !== 'GK') {
-      const v = Math.hypot(p.vx, p.vz), k = 240 / (2 * c.halfSeconds);
-      p.en = Math.max(0, (p.en ?? 1) - dt * k * (0.0012 + 0.0032 * Math.min(1, v / 8)));
-    }
     p.cool -= dt; p.slideCool -= dt;
     if (p.state === 'slide') {
       p.st -= dt;
       const moving = p.st > (p.slideDown ?? (c.slideTime - c.slideMove));
-      if (moving) { const sp = Math.hypot(p.vx, p.vz), ns = Math.max(0, sp - c.slideDecel * (c.pitchType === 'SPAZIO' ? 0.78 : 1) * dt); /* v90: nello spazio la scivolata va un po' piu' lunga */ if (sp > 0) { p.vx *= ns / sp; p.vz *= ns / sp; } }
+      if (moving) { const sp = Math.hypot(p.vx, p.vz), ns = Math.max(0, sp - c.slideDecel * dt); if (sp > 0) { p.vx *= ns / sp; p.vz *= ns / sp; } }
       else { const f = Math.exp(-14 * dt); p.vx *= f; p.vz *= f; }
       if (p.st <= 0) { p.state = 'run'; }
     } else if (p.state === 'down') {
@@ -2192,8 +2144,7 @@ function movePlayers(g, dt) {
       if (p.st <= 0) { p.state = 'down'; p.st = 0.25; }
     } else if (p.state === 'dhead') {
       p.st -= dt; p.hT = (p.hT || 0) + dt; const fr = dt * 50;
-      const lg = c.pitchType === 'SPAZIO'; // v90: nello spazio il tuffo di testa vola piu' a lungo
-      if (p.hT < (lg ? 0.36 : 0.26)) p.hU = Math.max(0, (p.hU || 0) - (lg ? 52 : 72) * fr); else p.hU = (p.hU || 0) * Math.pow(lg ? 0.65 : 0.5, fr);
+      if (p.hT < 0.26) p.hU = Math.max(0, (p.hU || 0) - 72 * fr); else p.hU = (p.hU || 0) * Math.pow(0.5, fr);
       const v = p.hU * SW_V * (c.playerSpeed / 8.2), mv = p.hmv || { x: p.fx, z: p.fz };
       p.vx = mv.x * v; p.vz = mv.z * v;
       if (p.st <= 0) { p.state = 'down'; p.st = 0.15; }

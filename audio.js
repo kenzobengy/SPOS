@@ -1,6 +1,4 @@
-// v62: effetti sonori e pubblico generati dal browser (Web Audio)
-// v90: pubblico vero: registrazioni di Freesound (licenze CC0 e CC BY, autori nei crediti della guida):
-// gol (paulw2k, blaukreuz), "uuuh" del quasi gol (quistard), cori su punizioni e angoli e fischi/applausi (paulw2k), brusio (blaukreuz)
+// v62: effetti sonori e pubblico generati dal browser (Web Audio), niente file e niente suoni copiati
 let ctx = null, master, sfx, crowd, rev, revGain, noiseBuf, applBuf;
 const st = { on: true, sfxVol: 0.8, crowdVol: 0.7, big: false, night: false, excite: 0, bed: null, bedGain: null, nextChant: 20, wet: false };
 
@@ -35,34 +33,8 @@ export function audioInit(AC) {
   crowd = ctx.createGain(); crowd.connect(master);
   rev = ctx.createConvolver(); rev.buffer = makeImpulse(2.6, 3); revGain = ctx.createGain(); rev.connect(revGain); revGain.connect(master);
   noiseBuf = makeNoise(3); applBuf = makeApplause(4);
-  applyVol(); startBed(); loadClips();
+  applyVol(); startBed();
   return ctx;
-}
-// v90: registrazioni del pubblico (si caricano in sottofondo; finche' non ci sono resta il suono sintetico)
-const CLIPS = { gol: 'sfx/gol.mp3', gol2: 'sfx/gol2.mp3', uuh: 'sfx/uuh.mp3', cori: 'sfx/cori.mp3', fischi: 'sfx/fischi.mp3', brusio: 'sfx/brusio.mp3' };
-const clip = {};
-let baseUrl = new URL('./', import.meta.url).href; // i file stanno accanto ad audio.js
-export function setAudioBase(u) { baseUrl = u; }
-function loadClips() {
-  for (const [k, f] of Object.entries(CLIPS)) fetch(baseUrl + f).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && ctx.decodeAudioData(b)).then(buf => { if (buf) { clip[k] = buf; if (k === 'brusio') startRealBed(); } }).catch(() => {});
-}
-function playClip(k, vol = 1, rate = 1, fadeIn = 0.05) {
-  if (!ctx || !clip[k]) return null;
-  const s = ctx.createBufferSource(); s.buffer = clip[k]; s.playbackRate.value = rate;
-  const g = ctx.createGain(), t = now(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + fadeIn);
-  s.connect(g); g.connect(crowd); const w = wetTo(0.25); g.connect(w); s.start(t);
-  return { s, g };
-}
-function startRealBed() { // brusio vero in loop, sotto quello sintetico (che si abbassa)
-  if (st.realBed || !clip.brusio) return;
-  const s = ctx.createBufferSource(); s.buffer = clip.brusio; s.loop = true; s.loopStart = 1; s.loopEnd = 20;
-  const g = ctx.createGain(); g.gain.value = 0.35; s.connect(g); g.connect(crowd); s.start(now(), 1);
-  st.realBed = s; st.realBedGain = g;
-}
-let lastChantClip = -99;
-export function crowdChant() { // cori e battimani su punizioni e angoli vicino all'area
-  if (!ctx || now() - lastChantClip < 25) return; lastChantClip = now();
-  const c = playClip('cori', 0.55, 1, 0.8); if (c) { const t = now(); c.g.gain.setTargetAtTime(0.0001, t + 9, 1.2); c.s.stop(t + 14); }
 }
 export function audioSet(o) { Object.assign(st, o); applyVol(); }
 function applyVol() {
@@ -111,20 +83,10 @@ export function sSlide(wet) {
   if (wet) noise(sfx, t + 0.02, 0.45, 'bandpass', 3200, 0.7, 0.2, 0.02);
 }
 export function sTackle() { if (!ctx) return; const t = now(); tone(sfx, t, 120, 60, 0.12, 0.35); noise(sfx, t, 0.06, 'lowpass', 900, 0.8, 0.25); }
-export function sPost() { // v90: palo/traversa: colpo secco e sordo su tubo d'alluminio ("tonk"), breve, non piu' campana
-  if (!ctx) return; const t = now(), d = wetTo(0.4);
-  tone(sfx, t, 180, 120, 0.14, 0.5, 'triangle'); noise(sfx, t, 0.05, 'lowpass', 1200, 0.8, 0.45, 0.002);
-  for (const [f, a, dur] of [[410, 0.16, 0.35], [935, 0.08, 0.25], [1620, 0.04, 0.18]]) { tone(sfx, t, f, f * 0.985, dur, a); tone(d, t, f, f, dur * 0.5, a * 0.4); }
-}
-// v90: campo Spazio: risucchio del buco nero e "wooosh" del buco bianco
-export function sBlackHole() { if (!ctx) return; const t = now(); const n = noise(sfx, t, 1.6, 'lowpass', 1800, 2, 0.5, 0.1); n.f.frequency.setValueAtTime(2400, t); n.f.frequency.exponentialRampToValueAtTime(80, t + 1.6); tone(sfx, t, 220, 30, 1.6, 0.35, 'sawtooth', 0.05); }
-export function sWhiteHole() { if (!ctx) return; const t = now(); const n = noise(sfx, t, 1.0, 'bandpass', 300, 1.2, 0.45, 0.05); n.f.frequency.setValueAtTime(200, t); n.f.frequency.exponentialRampToValueAtTime(4000, t + 0.9); tone(sfx, t, 90, 900, 0.8, 0.25, 'sine', 0.02); }
-// v90: musichetta (stile anni '90, sintetica): intro alla partita e fine partita
-export function sJingle(kind = 'start') {
-  if (!ctx) return; const t0 = now() + 0.05, b = 0.16;
-  const mel = kind === 'win' ? [[523, 1], [659, 1], [784, 1], [1047, 3], [988, 1], [1047, 4]] : kind === 'lose' ? [[523, 2], [494, 2], [466, 2], [440, 5]] : [[392, 1], [523, 1], [659, 1], [784, 2], [659, 1], [784, 4]];
-  let t = t0;
-  for (const [f, n] of mel) { tone(sfx, t, f, f, b * n * 0.95, 0.12, 'square', 0.01); tone(sfx, t, f / 2, f / 2, b * n * 0.95, 0.07, 'triangle', 0.01); t += b * n; }
+export function sPost() {
+  if (!ctx) return; const t = now(), d = wetTo(0.5);
+  for (const [f, a, dur] of [[523, 0.22, 1.4], [1312, 0.14, 1.0], [2147, 0.1, 0.8], [3601, 0.06, 0.5], [787, 0.12, 1.2]]) { tone(sfx, t, f, f * 0.995, dur, a); tone(d, t, f, f, dur * 0.6, a * 0.5); }
+  noise(sfx, t, 0.03, 'highpass', 3000, 0.7, 0.3);
 }
 export function sNet() { if (!ctx) return; const t = now(); noise(sfx, t, 0.5, 'bandpass', 2800, 0.6, 0.2, 0.03); noise(sfx, t, 0.3, 'lowpass', 400, 0.7, 0.15, 0.02); }
 export function sSave(caught) {
@@ -165,8 +127,7 @@ export function crowdTick(dt, excite, paused) {
   if (!isFinite(excite)) excite = 0; if (!isFinite(st.excite)) st.excite = 0; if (!isFinite(dt)) return; // v76: mai valori non validi (bloccherebbero l'audio)
   st.excite += ((paused ? 0 : excite) - st.excite) * Math.min(1, dt * 1.5);
   const t = ctx.currentTime, base = paused ? 0.03 : 0.055;
-  st.bedGain.gain.setTargetAtTime((base + st.excite * 0.09 + Math.sin(t * 0.37) * 0.008) * (st.realBed ? 0.45 : 1), t, 0.25);
-  if (st.realBedGain) st.realBedGain.gain.setTargetAtTime(paused ? 0.15 : 0.3 + st.excite * 0.35, t, 0.4);
+  st.bedGain.gain.setTargetAtTime(base + st.excite * 0.09 + Math.sin(t * 0.37) * 0.008, t, 0.25);
   st.bedLp.frequency.setTargetAtTime(800 + st.excite * 900, t, 0.3);
   // v69: niente urla singole: solo brusio // v65: urletti ogni tanto, di piu' quando l'azione scalda
   if (!paused) { st.nextChant -= dt; if (st.nextChant <= 0) { chant(); st.nextChant = 30 + Math.random() * 35; } }
@@ -208,16 +169,15 @@ function yell(t, peak = 0.12, hi = false) {
 }
 export function crowdGoal() { // v69: solo brusio: boato di rumore che si gonfia e applausi lunghi, niente voci sintetiche
   if (!ctx) return; const t = now();
-  if (clip.gol || clip.gol2) { playClip(clip.gol2 && Math.random() < 0.5 ? 'gol2' : (clip.gol ? 'gol' : 'gol2'), 1.0, 1, 0.08); st.excite = 1.2; return; } // v90: boato vero
   noise(crowd, t, 6.5, 'bandpass', 700, 0.35, 1.1, 0.25);
   noise(crowd, t + 0.1, 5.5, 'lowpass', 1600, 0.5, 0.6, 0.35);
   noise(crowd, t + 0.2, 4.5, 'highpass', 2000, 0.5, 0.2, 0.4);
   applause(t + 1.8, 9, 0.6);
   st.excite = 1.2;
 }
-export function crowdOoh() { if (!ctx) return; const t = now(); if (clip.uuh) { const c = playClip('uuh', 0.8, 0.95 + Math.random() * 0.1, 0.1); c.g.gain.setTargetAtTime(0.0001, t + 3.2, 0.6); c.s.stop(t + 6); return; } noise(crowd, t, 1.6, 'bandpass', 520, 0.6, 0.35, 0.25); }
-export function crowdBoo() { if (!ctx) return; const t = now(); if (clip.fischi) { const c = playClip('fischi', 0.6, 1, 0.15); c.g.gain.setTargetAtTime(0.0001, t + 3, 0.6); c.s.stop(t + 6); return; } noise(crowd, t, 1.8, 'lowpass', 380, 0.7, 0.3, 0.3); }
-export function crowdCheer() { if (!ctx) return; if (clip.fischi) { const t = now(), c = playClip('fischi', 0.55, 1, 0.2); c.g.gain.setTargetAtTime(0.0001, t + 6, 1); c.s.stop(t + 11); return; } applause(now(), 3, 0.22); }
+export function crowdOoh() { if (!ctx) return; const t = now(); noise(crowd, t, 1.6, 'bandpass', 520, 0.6, 0.35, 0.25); }
+export function crowdBoo() { if (!ctx) return; const t = now(); noise(crowd, t, 1.8, 'lowpass', 380, 0.7, 0.3, 0.3); }
+export function crowdCheer() { if (!ctx) return; applause(now(), 3, 0.22); }
 function chant() { // battimani a tempo "clap clap, clap-clap-clap" e un coro di due note
   const t = now(), beat = 0.42, pat = [0, 1, 2, 2.5, 3];
   for (let rep = 0; rep < 4; rep++) for (const b of pat) { const t0 = t + (rep * 4 + b) * beat; noise(crowd, t0, 0.09, 'bandpass', 1500, 0.7, 0.16, 0.004); noise(wetTo(0.6), t0, 0.08, 'bandpass', 1200, 0.6, 0.08, 0.004); }
