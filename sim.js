@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v98';
+export const VERSION = 'v99';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -67,8 +67,16 @@ export const DEFAULTS = {
 // abilita' da 0 a 7 come in SWOS: media e oscillazione per livello
 const LEVELS = { FORTI: [6, 1], MEDI: [4, 1], SCARSI: [2, 1],
   FACILE: [2, 1], NORMALE: [3, 1], DIFFICILE: [4, 1], CAMPIONE: [6, 1] };   // v51: i 4 livelli del computer
-const AI_SKILL = { FACILE: 0.35, NORMALE: 0.5, DIFFICILE: 0.7, CAMPIONE: 1.0 };
-export const DIFFICULTIES = ['FACILE', 'NORMALE', 'DIFFICILE', 'CAMPIONE'];
+const AI_SKILL = { 'MOLTO FACILE': 0.2, FACILE: 0.35, NORMALE: 0.5, DIFFICILE: 0.7, CAMPIONE: 0.9 };
+export const DIFFICULTIES = ['MOLTO FACILE', 'FACILE', 'NORMALE', 'DIFFICILE', 'CAMPIONE'];
+// v99: 5 livelli: NORMALE e' il computer di sempre; gli altri cambiano solo il 'cervello' del computer (non le statistiche dei giocatori)
+const DL_OF = { 'MOLTO FACILE': -2, FACILE: -1, NORMALE: 0, DIFFICILE: 1, CAMPIONE: 2 };
+let DL = 0; // livello della partita in corso (-2..+2)
+const dlOf = p => (p && p.team === 1 ? DL : 0);
+const AI_ERR = [1.9, 1.4, 1, 0.7, 0.45], AI_ERR0 = [0.05, 0.025, 0, 0, 0]; // precisione di passaggi e tiri
+const AI_RUN = [0.9, 0.95, 1, 1.03, 1.06];   // grinta: quanto spinge nelle corse
+const AI_THINK = [1.5, 1.25, 1, 0.85, 0.7];  // tempo per decidere con la palla al piede
+const aiErr = (p, e) => { const d = dlOf(p) + 2; return e * AI_ERR[d] + AI_ERR0[d]; };
 // v51: i 7 campi di SWOS (FROZEN, MUDDY, WET, SOFT, NORMAL, DRY, HARD): fr = attrito in piu' a terra,
 // bh / bv = velocita' persa a ogni rimbalzo (in 256esimi) in orizzontale e in verticale
 export const PITCHES = {
@@ -176,11 +184,13 @@ function towardGoal(g, team, x, z, dir, maxDist) {
 export function createGame(cfgOverrides = {}) {
   const cfg = { ...DEFAULTS, ...cfgOverrides };
   if (AI_SKILL[cfg.difficulty] != null) cfg.aiSkill = AI_SKILL[cfg.difficulty];
+  DL = DL_OF[cfg.difficulty] ?? 0;
+  const refLevel = cfg.referee === 'CASUALE' || !REF[cfg.referee] ? (cfg.referee === 'CASUALE' ? ['INGLESE', 'NORMALE', 'SEVERO'][Math.floor(rnd() * 3)] : 'NORMALE') : cfg.referee;
   // v51: campo di SWOS: attrito a terra e rimbalzi (orizzontale e verticale) dalle tabelle originali
   { const P = PITCHES[cfg.pitch === 'CASUALE' ? PITCH_KEYS[Math.floor(rnd() * 7)] : cfg.pitch] || PITCHES.NORMALE;
     cfg.pitchType = Object.keys(PITCHES).find(k => PITCHES[k] === P);
     cfg.ballRollFric = (16 + P.fr) * 9.1 / 16; /* v86: frenata misurata in SWOS */ cfg.bounceH = (256 - P.bh) / 256; cfg.bounce = (256 - P.bv) / 256; }
-  const g = {
+  const g = { refLevel,
     cfg,
     half: 1, clock: 0, score: [0, 0],
     teams: [
@@ -690,14 +700,19 @@ function setPenalty(g, team, forced) {
 }
 
 // ---------- falli, cartellini, arbitro ----------
+// v99: severita' dell'arbitro. NORMALE e' quello di sempre; ALL'INGLESE lascia correre e tira fuori meno cartellini; SEVERO fischia tutto
+export const REFEREES = ['INGLESE', 'NORMALE', 'SEVERO', 'CASUALE'];
+const REF = { INGLESE: { ign: 0.35, ignB: 0.12, card: 0.5, red: 0.5, reach: 3.8 }, NORMALE: { ign: 0, ignB: 0, card: 1, red: 1, reach: 3.8 }, SEVERO: { ign: 0, ignB: 0, card: 1.6, red: 1.7, reach: 4.6 } };
+const refOf = g => REF[g.refLevel] || REF.NORMALE;
 function foul(g, off, vic, behind) {
   const b = g.ball;
   // gravita': da dietro e' piu' pericoloso; un buon contrasto commette falli meno duri
   const tac = sk(off, 'tac');
   let card = null;
   const r = rnd();
-  if (behind && r < 0.07) card = 'red';
-  else if (r < (behind ? 0.4 : 0.1) + (1 - tac) * 0.08) card = 'yellow';
+  const R = refOf(g);
+  if (behind && r < 0.07 * R.red) card = 'red';
+  else if (r < ((behind ? 0.4 : 0.1) + (1 - tac) * 0.08) * R.card) card = 'yellow';
   if (card === 'yellow' && off.yellow >= 1) card = 'red2';
 
   g.stats[off.team].fouls++;
@@ -801,7 +816,7 @@ function doKick(g, p, kind, power, dirIn, human, target) {
       }
     } else speed = 1792 * SW_V; // SWOS: passaggio senza compagno in quella direzione
     // precisione del passaggio (solo il computer sbaglia, come in SWOS)
-    if (!human) { const ps = sk(p, 'pas'); dir = rotate(dir, gauss() * (1 - ps) * 0.12); }
+    if (!human) { const ps = sk(p, 'pas'); dir = rotate(dir, gauss() * aiErr(p, (1 - ps) * 0.12)); }
     // rimessa laterale: colpetto = passaggio con le mani; tenuto = lancio lungo come un calcio (SWOS)
     if (kind === 'throw') { if (human && power > 0) { speed = 2208 * SW_V; vy = 1.25 * SW_DZ; } else { speed = Math.min(speed, 1792 * SW_V); vy = 0.6 * SW_DZ; } }
   } else if (kind === 'punt') {
@@ -811,7 +826,7 @@ function doKick(g, p, kind, power, dirIn, human, target) {
   } else if (kind === 'cross') {
     // cross del computer: power = velocita' gia' calcolata per arrivare sul punto voluto
     speed = power; vy = c.crossVy;
-    dir = rotate(dir, gauss() * (1 - sk(p, 'pas')) * 0.08);
+    dir = rotate(dir, gauss() * aiErr(p, (1 - sk(p, 'pas')) * 0.08));
   } else {
     // v44: tiro di SWOS: forza fissa (2208) + abilita' (in area conta la "finalizzazione"); NON dipende da quanto tieni premuto
     // v86: come SWOS due abilita' separate: in area conta la finalizzazione, altrove la potenza di tiro ("velocity")
@@ -821,7 +836,7 @@ function doKick(g, p, kind, power, dirIn, human, target) {
     const close = Math.abs(b.x) < 12.8 && Math.abs(og - b.z) < 12.3;
     speed = (2208 + (toGoal ? (close ? SW_FIN_INC[SW_SKILL(fi)] : SW_KICK_INC[SW_SKILL(pw)]) : 0)) * SW_V;
     vy = 1.25 * SW_DZ;
-    if (!human) { speed *= 0.92 + power * 0.12; vy *= 0.55 + power * 0.5; dir = rotate(dir, gauss() * (1 - ss) * 0.09); }
+    if (!human) { speed *= 0.92 + power * 0.12; vy *= 0.55 + power * 0.5; dir = rotate(dir, gauss() * aiErr(p, (1 - ss) * 0.09)); }
   }
   markOffside(g, p);
   // statistiche
@@ -1324,7 +1339,8 @@ export function step(g, input, dtReal) {
   }
   if (g.mode === 'card') updateReferee(g, dt);
 
-  if ((g.mode === 'play' || g.mode === 'restart') && !g.so) {
+  // v99: come in SWOS il tempo scorre solo con la palla in gioco: si ferma a ogni palla ferma (gol, rimesse, angoli, punizioni, rigori) e riparte quando si batte
+  if (g.mode === 'play' && !g.so) {
     g.clock += dt;
     // v30: recupero: allo scadere si annunciano i minuti in base al tempo perso nel tempo appena giocato
     if (g.cfg.stoppage && g.clock >= halfSec(g) && g.extra == null) {
@@ -1669,7 +1685,7 @@ function chaserOf(g, team) {
 function goTo(g, p, x, z, speedFrac = 1) {
   const dx = x - p.x, dz = z - p.z, d = len(dx, dz);
   if (d < 0.6) { p.dvx = p.dvz = 0; return; }
-  const sp = Math.min(speedOf(g, p) * speedFrac, d * 3);
+  const sp = Math.min(speedOf(g, p) * speedFrac * (p.team === 1 && p.id !== g.controlled ? AI_RUN[DL + 2] : 1), d * 3);
   p.dvx = dx / d * sp; p.dvz = dz / d * sp;
   p.fx = dx / d; p.fz = dz / d;
 }
@@ -1792,7 +1808,7 @@ function aiWithBall(g, p) {
   p.progT = (p.progT || 0) + 1 / 60;
   // v20: la decisione non aspetta la fine del tocco (col dribbling stretto il tocco e' continuo)
   if (p.aiT <= 0 && dist2(p, b) < 1.4 && b.y < 1.0) {
-    p.aiT = 0.25 + rnd() * 0.2;
+    p.aiT = (0.25 + rnd() * 0.2) * AI_THINK[dlOf(p) + 2];
     const opp = nearestOpponent(g, p);
     const stuck = p.progT > 1.5;
     const oppAhead = opp.o && ((opp.o.z - p.z) * a > -0.5) && opp.d < 4;
@@ -1946,7 +1962,7 @@ const gkSkill = k => {
     if (k.price == null) k.gs = Math.round(clamp((sk(k, 'tac') + sk(k, 'ctl')) / 2, 0, 1) * 7);
     else k.gs = clamp(Math.floor((k.price + 3) / 7) + 1 + (rnd() < 0.5 ? 1 : 0), 0, 7); // v90: il +1 in SWOS vale solo in modalita' allenatore
   }
-  return k.gs / 7;
+  return clamp(k.gs + dlOf(k), 0, 7) / 7; // v99: il portiere del computer un po' meglio o peggio secondo il livello
 };
 // v88: il duello di SWOS (§15.3) tra chi tira e il portiere quando la palla gli arriva addosso (entro ~1,5 m, sotto 3,8 m):
 // idx = finalizzazione - abilita' del portiere + 7; il portiere e' battuto su (idx+1) casi su 16: si tuffa ma la palla passa.
@@ -2274,8 +2290,9 @@ function movePlayers(g, dt) {
           const oCtl = o.team === 0 ? g.controlled === o.id : (g.dribbler === o.id || dist2(o, g.ball) < 1.5);
           if (!oCtl) continue;
           o.state = 'down'; o.st = 1.0; g.events.push({ type: 'tackled' });
-          if (!s.slideWonBall && dist2(o, g.ball) <= 3.8) {
+          if (!s.slideWonBall && dist2(o, g.ball) <= refOf(g).reach) {
             const behind = (s.fx * o.fx + s.fz * o.fz) > 0.5 && len(o.vx, o.vz) > 1;
+            if (rnd() < (behind ? refOf(g).ignB : refOf(g).ign)) { g.events.push({ type: 'playon' }); continue; } /* v99: all'inglese: si lascia correre */
             foul(g, s, o, behind);
             return;
           }

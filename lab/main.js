@@ -24,21 +24,21 @@ const SETTINGS_KEY = window.SPOS_LAB ? 'swosremake-settings' : 'spos-settings'; 
 let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.DEFAULTS.curve, zoom: 1.0, halfSeconds: S.DEFAULTS.halfSeconds, platform: null,
   vScale: S.DEFAULTS.vScale,   // movimento "alla CRT"
   format: '16:9',              // '16:9' oppure '4:3'
-  frame: 'tv',                 // cornice del 4:3: 'black' | 'blur' | 'tv'
+  frame: 'black',              // v99: di serie nera. Cornice del 4:3: 'black' | 'blur' | 'tv'
   scanlines: false,            // linee del vecchio televisore (solo effetto)
   offside: false,              // fuorigioco (in SWOS non c'era)
   radarSize: 'normal',         // radar sopra il campo: 'small' | 'normal' | 'large'
-  bicycle: false,              // rovesciata (opzione)
+  bicycle: true,               // rovesciata (opzione, v99 di serie si')
   headerAftertouch: false,     // effetto dopo il colpo di testa (opzione)
   ballSpeed: 1.0,              // cursore Velocita' palla
   pixel: 'off',                // v29: filtro pixel (off, light, amiga)
   sprites: '3d',               // v31: omini 3D oppure sprite stile SWOS (debug)
   backpass: true,              // v30: regola del retropassaggio
-  gkHoldLimit: false,          // v30: il portiere tiene la palla in mano al massimo 6 s
+  gkHoldLimit: true,           // v99: di serie si' (v30: il portiere tiene la palla in mano al massimo 6 s
   stoppage: true,              // v30: recupero
   stoppageShow: true,          // v30: recupero annunciato
   injuries: true,              // v34: infortuni
-  fatigue: false, maxSubs: 5, poolPhysics: false, // v90
+  fatigue: true, maxSubs: 5, poolPhysics: true, // v90 (v99: di serie stanchezza si' e pozzanghere che rallentano)
   tapDesk: 0.23,               // v26: soglia misurata su SWOS (colpetti fino a ~250 ms, tiri da ~300 ms)
   tapTouch: 0.25,              // v26: col dito un filo di piu'
   debugVideo: false,           // v42: video della scheda insieme al registro
@@ -50,7 +50,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   tactic: '442',               // v51: tattica della tua squadra
   pkGuide: true,               // v51: rigori contro: scegli tu il lato del tuffo
   camera: 'swos',              // v51: inquadratura: swos, behind (v90), tvnear, tvfar
-  camFreeze: true, camTrans: 'drone', spBehindTop: false, freezeGk: false, freezeSet: false, // v90: sottomenu' Telecamere
+  camFreeze: true, camTrans: 'drone', spBehindTop: true, freezeGk: true, freezeSet: true, goalReplay: 'full', referee: 'NORMALE', compRef: 'NORMALE', compPitch: 'STAGIONE', // v90: sottomenu' Telecamere
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
 // dalla v19: velocita' di partenza 0,90
@@ -102,8 +102,8 @@ const hexCss = c => '#' + c.toString(16).padStart(6, '0');
 const lumC = c => 0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255);
 function radarCol(t) { const k = TEAM_COLORS[t], c = k.stripes != null && lumC(k.shirt) < 60 ? k.stripes : k.shirt; return lumC(c) < 50 ? '#9a9a9a' : hexCss(c); }
 function newGame() {
-  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: settings.headerAftertouch, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries, fatigue: !!settings.fatigue, maxSubs: settings.maxSubs || 5,
-    difficulty: settings.difficulty, pitch: MO ? MO.pitch : settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide,
+  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: false, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries, fatigue: !!settings.fatigue, maxSubs: settings.maxSubs || 5,
+    difficulty: settings.difficulty, referee: MO ? (MO.referee || settings.compRef) : settings.referee, pitch: MO ? MO.pitch : settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide,
     teamsData: [match.td0 || teamByKey(match.t0), match.td1 || teamByKey(match.t1)], cup: !!match.cup, humanTactic: settings.tacticChosen, poolPhysics: !!settings.poolPhysics });
   setKits();
   applyTap();
@@ -1923,7 +1923,7 @@ document.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click',
   if (game && ['backpass', 'gkHoldLimit', 'stoppage', 'stoppageShow', 'injuries', 'pkGuide'].includes(k)) game.cfg[k] = v;
   if (k === 'camera' && game) updateCamera(0, true);
   if (k === 'stadium' || k === 'tod') applyStadium();
-  if (k === 'audioOn') audioApply();
+  if (k === 'audioOn') { audioApply(); if (musWant) menuMusic(true); }
   if (k === 'poolPhysics' && game) game.cfg.poolPhysics = v;
   if (k === 'halfSeconds' && game) game.cfg.halfSeconds = v;
   if (game && k === 'debugRec') { if (v && !rec) recStart(); if (!v) { rec = null; $('recdl').style.display = 'none'; } }
@@ -1994,7 +1994,7 @@ window.addEventListener('keydown', e => {
   if (!started) return;
   if (e.code === 'KeyN' && !e.repeat && LAB) { e.preventDefault(); openNote(); return; }
   if (e.code === 'KeyB' && !e.repeat) { openBench(); return; }
-  if (e.code === 'KeyM' && !e.repeat) { settings.audioOn = settings.audioOn === false; saveSettings(); audioApply(); message(settings.audioOn ? 'AUDIO ACCESO' : 'AUDIO SPENTO', 1); return; }
+  if (e.code === 'KeyM' && !e.repeat) { settings.audioOn = settings.audioOn === false; saveSettings(); audioApply(); if (musWant) menuMusic(true); message(settings.audioOn ? 'AUDIO ACCESO' : 'AUDIO SPENTO', 1); return; }
   if (e.code === 'KeyR' && !e.repeat) startReplay(lastClip(), 'manual');
   if (e.code === 'KeyC' && !e.repeat) cycleCamera(); // v51: cambio inquadratura
   if (e.code === 'Space' && !e.repeat) { if (saveHighlight(lastClip())) message('AZIONE SALVATA NEGLI HIGHLIGHTS', 1.4); }
@@ -2163,7 +2163,7 @@ function placeMessage() {
 let menuName = 'platform';        // menu aperto; null durante la partita
 let optionsReturn = 'menu';
 const focusIdx = {};
-const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'replay', 'replayask', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview'];
+const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'replay', 'replayask', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
 const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'frecce + Alt / Option'], touch: ['Touch', 'joystick a schermo'] };
 
 function navItems() {
@@ -2192,9 +2192,26 @@ function renderFocus() {
   items[i].classList.add('focus');
   items[i].scrollIntoView({ block: 'nearest' });
 }
+// v99: ambiente dei menu separato dalla partita (sfondo proprio) e musica solo li'
+const MENU_ENV = ['platform', 'menu', 'teamsel', 'lineup', 'leagueview', 'cupview', 'compopts', 'pitchsel', 'present'];
+const matchLive = () => !!(started && game && game.mode !== 'fulltime');
+const menuMus = (() => { try { const a = new Audio((window.SPOS_AUDIO_BASE || '') + 'sfx/menu.mp3'); a.loop = true; a.preload = 'auto'; return a; } catch (e) { return null; } })();
+let musWant = false, musFade = null;
+function menuMusic(on) {
+  musWant = on; if (!menuMus) return;
+  clearInterval(musFade); musFade = null;
+  const target = settings.audioOn === false ? 0 : 0.32 * (settings.sfxVol ?? 0.8) / 0.8;
+  if (on) { if (menuMus.paused) { menuMus.volume = 0; menuMus.play().catch(() => {}); } musFade = setInterval(() => { menuMus.volume = Math.min(target, menuMus.volume + 0.03); if (menuMus.volume >= target) { clearInterval(musFade); musFade = null; } }, 60); }
+  else if (!menuMus.paused) musFade = setInterval(() => { menuMus.volume = Math.max(0, menuMus.volume - 0.03); if (menuMus.volume <= 0) { menuMus.pause(); clearInterval(musFade); musFade = null; } }, 60);
+}
+// il browser fa partire l'audio solo dopo un tocco o un tasto
+['keydown', 'pointerdown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { if (musWant && menuMus && menuMus.paused) menuMusic(true); }, { passive: true }));
 function showMenu(name) {
   for (const o of OVERLAYS) $(o).classList.toggle('show', o === name);
   menuName = name;
+  const env = !!name && (MENU_ENV.includes(name) || (name === 'options' && !matchLive()));
+  document.body.classList.toggle('menuenv', env);
+  if (env !== musWant && !(name === 'present' && !musWant)) menuMusic(env);
   if (name === 'platform') renderPlatform();
   if (name === 'menu') renderMenu();
   if (name === 'options') { renderOptions(); if (typeof openOptSub === 'function') { optSub = null; $('optlist').classList.remove('hidden'); document.querySelectorAll('#options .sub').forEach(d => d.classList.add('hidden')); $('optclose').textContent = 'Chiudi'; $('optback').classList.add('hidden'); $('optfoot').classList.remove('hidden'); $('opttitle').textContent = 'OPZIONI'; } }
@@ -2493,19 +2510,58 @@ $('lugo').addEventListener('click', () => {
     L.squadOrder = LU.squad.map(p => p.name); L.tactic = LU.tactic; LG.save(L);
     match = { t0: L.me, t1: LU.opp, cup: false, league: true, td0: { ...T, tactic: LU.tactic, players: LU.squad.slice(0, 16).map(p => ({ ...p })) }, td1: { ...O, players: LG.cpuEleven(L, O).map(p => ({ ...p, sk: { ...p.sk } })) } };
     const home = LG.myFixture(L).h, ST = STADI[home] || ['', 'small'];
-    cup = null; MO = { pitch: 'CASUALE', stadium: ST[1], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
-    freshMatch(); applyLeagueToGame(); if (started) { resumeGame(); whistle('short', 0.3); } else startGame(); message(`STADIO ${ST[0].toUpperCase()} · ${tName(L.me)} - ${tName(LU.opp)}`, 3); return;
+    cup = null; MO = { ...compConditions(leagueMonth(L)), stadium: ST[1], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
+    freshMatch(); applyLeagueToGame(); showPresentation(() => { if (started) { resumeGame(); whistle('short', 0.3); } else startGame(); message(`STADIO ${ST[0].toUpperCase()} · ${tName(L.me)} - ${tName(LU.opp)}`, 3); }, { stadium: ST[0] }); return;
   }
-  if (LU.friendly) { const T = teamByKey(LU.me); match = { t0: LU.me, t1: LU.opp, cup: false, td0: { ...T, tactic: LU.tactic, players: LU.squad.map(p => ({ ...p })) } }; friendlySquad[LU.me] = LU; openPitchSel(() => { freshMatch(); startGame(); }); return; }
+  if (LU.friendly) { const T = teamByKey(LU.me); match = { t0: LU.me, t1: LU.opp, cup: false, td0: { ...T, tactic: LU.tactic, players: LU.squad.map(p => ({ ...p })) } }; friendlySquad[LU.me] = LU; openPitchSel(() => { freshMatch(); showPresentation(() => startGame()); }); return; }
   const { mine, opp } = cup.next, me = cup.me;
   const T = teamByKey(me);
   match = { t0: me, t1: opp, cup: true, td0: { ...T, tactic: LU.tactic, players: LU.squad.map(p => ({ ...p, injured: !!LU.inj[p.name] })) } }; cup.playing = mine; cup.injNow = new Set();
   // condizioni a sorpresa (niente lava: solo amichevoli)
   const ST = cup.final === mine ? ['Olimpico', 'big'] : (STADI[mine.a] || ['', 'small']); // v95: semifinali nello stadio di chi e' in casa, finale all'Olimpico
-  MO = { pitch: 'CASUALE', stadium: ST[1], stadiumName: ST[0], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
-  freshMatch(); if (started) { resumeGame(); message(`${cup.final === mine ? 'FINALE' : 'SEMIFINALE'} · STADIO ${(MO.stadiumName || '').toUpperCase()}`, 2.6); whistle('short', 0.3); } else startGame();
+  MO = { ...compConditions(new Date().getMonth()), stadium: ST[1], stadiumName: ST[0], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
+  freshMatch(); showPresentation(() => { if (started) { resumeGame(); message(`${cup.final === mine ? 'FINALE' : 'SEMIFINALE'} · STADIO ${(MO.stadiumName || '').toUpperCase()}`, 2.6); whistle('short', 0.3); } else startGame(); });
 });
 $('cupquit').addEventListener('click', () => { cup = null; MO = null; showMenu('menu'); });
+// v99: presentazione delle formazioni stile SWOS prima di ogni partita; fuoco per entrare in campo
+let presentGo = null;
+const ROLE_PR = { GK: 'P', DF: 'D', MF: 'C', FW: 'A' };
+const PITCH_IT = { GHIACCIATO: 'ghiacciato · neve', FANGOSO: 'fangoso · pioggia forte', BAGNATO: 'bagnato · pioggia', MORBIDO: 'morbido', NORMALE: 'normale', SECCO: 'secco', DURO: 'duro', LAVA: 'vulcano', SPAZIO: 'spazio' };
+const REF_IT = { INGLESE: "all'inglese", NORMALE: 'normale', SEVERO: 'severo' };
+const hexc = c => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);
+function showPresentation(go, info = {}) {
+  presentGo = go; const g = game;
+  const nm = t => (teamByKey(t === 0 ? match.t0 : match.t1) || { name: g.teams[t].name }).name;
+  const kitSw = t => { const k = TEAM_COLORS[t] || {}; const a = hexc(k.shirt || 0xffffff), b = k.stripes != null ? hexc(k.stripes) : a; return `<span class="kitsw" style="background:${b === a ? a : `repeating-linear-gradient(90deg,${a} 0 5px,${b} 5px 10px)`}"></span>`; };
+  const tn = t => { const k = TEAM_COLORS[t] || {}; return `<span class="tn" style="color:${hexc(k.shirt || 0xffffff)};outline:2px solid ${hexc(k.stripes ?? k.shorts ?? 0)}">${nm(t)}</span>`; };
+  const cond = (t, name) => { if (!league || !match.league) return ''; const key = t === 0 ? match.t0 : match.t1, s = league.ps[key] && league.ps[key][name]; if (!s) return ''; const c = Math.round(s.c * 100), col = c > 60 ? '#6fe36f' : c > 35 ? '#ffd23a' : '#ff5040'; return ` <span style="color:${col}">${c}%</span>${s.inj > 0 ? ' <span style="color:#ff5040">✚</span>' : ''}`; };
+  const col = t => {
+    const pl = g.players.filter(p => p.team === t && !p.off).sort((a, b) => (a.role === 'GK' ? -1 : b.role === 'GK' ? 1 : (a.slot ?? 0) - (b.slot ?? 0)));
+    const row = (p, bn) => `<div class="prrow${bn ? ' bn' : ''}"><span class="n">${p.num}</span><span class="r">${ROLE_PR[p.role] || ''}</span><span class="nm">${p.name}${cond(t, p.name)}</span></div>`;
+    const tac = g.teams[t].tactic || '';
+    return `<div class="prteam"><div class="hd">${kitSw(t)}${nm(t)} <small style="color:#9fd08a">${tac}</small></div>${pl.map(p => row(p)).join('')}<div class="prsep">PANCHINA</div>${(g.bench[t] || []).map(p => row(p, true)).join('')}</div>`;
+  };
+  const stad = info.stadium || (MO && MO.stadiumName) || ((STADI[match.t0] || [])[0]) || '';
+  const pt = g.cfg.pitchType || 'NORMALE', when = MO && MO.month != null && match.league ? ' · ' + MONTHS[MO.month] : '';
+  $('prhead').innerHTML = `<div class="vs">${tn(0)}<span>-</span>${tn(1)}</div><div class="info">${stad ? 'STADIO ' + stad.toUpperCase() + ' · ' : ''}CAMPO ${(PITCH_IT[pt] || pt).toUpperCase()}${when}<br>ARBITRO ${(REF_IT[g.refLevel] || 'normale').toUpperCase()}</div>`;
+  $('prcols').innerHTML = col(0) + col(1);
+  showMenu('present'); focusIdx.present = 0; renderFocus();
+}
+$('prgo').addEventListener('click', () => { const f = presentGo; presentGo = null; if (typeof menuMusic === 'function') menuMusic(false); f && f(); });
+// v99: opzioni di campionato e coppa: arbitro e campo (anche casuale pesato sulla stagione)
+let compBack = 'menu';
+function openCompOpts(back) { compBack = back; document.querySelectorAll('#compopts [data-opt="compPitch"]').forEach(b => b.style.background = PITCH_COL[b.dataset.val] || ''); renderOptions(); showMenu('compopts'); focusIdx.compopts = 0; renderFocus(); }
+$('compok').addEventListener('click', () => { saveSettings(); if (compBack === 'leagueview') showLeague(); else showCup(); });
+$('lgopts').addEventListener('click', () => openCompOpts('leagueview'));
+$('cupopts').addEventListener('click', () => openCompOpts('cupview'));
+// mese 0..11 (gennaio = 0). Pesi: ghiacciato, fangoso, bagnato, morbido, normale, secco, duro
+const SEASON_W = { summer: [0, 0, 10, 10, 30, 30, 20], mid: [0, 15, 25, 25, 25, 10, 0], winter: [25, 25, 20, 10, 10, 5, 5] };
+const SEASON_P = ['GHIACCIATO', 'FANGOSO', 'BAGNATO', 'MORBIDO', 'NORMALE', 'SECCO', 'DURO'];
+const seasonOf = m => [11, 0, 1].includes(m) ? 'winter' : [9, 10, 2, 3].includes(m) ? 'mid' : 'summer';
+function seasonPitch(month) { const w = SEASON_W[seasonOf(month)]; let r = Math.random() * 100; for (let i = 0; i < 7; i++) { r -= w[i]; if (r < 0) return SEASON_P[i]; } return 'NORMALE'; }
+const MONTHS = ['GENNAIO', 'FEBBRAIO', 'MARZO', 'APRILE', 'MAGGIO', 'GIUGNO', 'LUGLIO', 'AGOSTO', 'SETTEMBRE', 'OTTOBRE', 'NOVEMBRE', 'DICEMBRE'];
+const leagueMonth = L => (7 + Math.min(9, Math.floor(L.round / Math.max(1, L.rounds.length) * 10))) % 12; // giornate da agosto a maggio
+function compConditions(month) { const p = settings.compPitch && settings.compPitch !== 'STAGIONE' ? settings.compPitch : seasonPitch(month); return { pitch: p, referee: settings.compRef || 'NORMALE', month }; }
 $('stcup').addEventListener('click', () => {
   const m = cup && cup.playing; if (!m || !game) return;
   const g0 = game.score[0], g1 = game.score[1], meA = m.a === cup.me;
@@ -2521,7 +2577,7 @@ $('optclose').addEventListener('click', () => { if (optSub) { openOptSub(null); 
 
 // pausa
 function openPause() { if (!started || menuName) return; focusIdx.pause = 0; showMenu('pause'); }
-function resumeGame() { for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; if (game) game.prevFire = true; keys.clear(); }
+function resumeGame() { for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; document.body.classList.remove('menuenv'); if (musWant) menuMusic(false); if (game) game.prevFire = true; keys.clear(); }
 $('pausebtn').addEventListener('click', openPause);
 // v72: cambio inquadratura anche col dito (icona della telecamera in alto)
 // v90: volo tipo drone tra un'inquadratura e l'altra (0,7 s), con fermo immagine opzionale
@@ -2632,6 +2688,7 @@ function menuAction(act) {
     else if (menuName === 'bench') $('bnclose').click();
     else if (menuName === 'leagueview') $('lgquit').click();
     else if (menuName === 'pitchsel') $('pitchback').click();
+    else if (menuName === 'compopts') $('compok').click();
   }
 }
 
@@ -2871,7 +2928,7 @@ function handleEvents() {
     else if (e.type === 'card' && e.card !== 'yellow') A.crowdBoo();
     else if (e.type === 'out' && game.time - lastShotT < 2 && Math.abs(game.ball.z) > S.PITCH.L / 2 - 1 && Math.abs(game.ball.x) < 14) A.crowdOoh();
     else if (e.type === 'fulltime' || e.type === 'halftime') { A.crowdCheer(); }
-    if (e.type === 'goal') { const p = game.players[e.by]; message(p && p.team !== e.team ? `AUTOGOAL!  ${p.name}` : `GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); pendingGoalReplay = 4.2; } // v57: prima l'esultanza, poi il replay
+    if (e.type === 'goal') { const p = game.players[e.by]; message(p && p.team !== e.team ? `AUTOGOAL!  ${p.name}` : `GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); if (settings.goalReplay !== 'off') { pendingGoalReplay = 4.2; goalMark = { abs: recTotal, by: e.by }; } } // v57: prima l'esultanza, poi il replay
     else if (e.type === 'bicycle') message('ROVESCIATA!', 1.2);
     else if (e.type === 'halftime' && e.extra) { message(e.half === game.cfg.periods ? 'PAREGGIO · SI VA AI SUPPLEMENTARI' : 'FINE 1° TEMPO SUPPLEMENTARE', 3); whistle('short'); whistle('long', 0.5); }
     else if (e.type === 'shootout') { resize(); message(`CALCI DI RIGORE · INIZIA ${game.teams[e.first].name}`, 3); whistleEnd(); }
@@ -3006,7 +3063,7 @@ function whistleEnd() { whistle('short', 0); whistle('short', 0.5); whistle('lon
 // ---------- registrazione per replay e highlights ----------
 // ultimi 10 secondi a 30 fotogrammi al secondo: posizioni e pose di tutti, pallone, arbitro
 const REC_FPS = 30, REC_MAX = 40 * REC_FPS, CLIP_SECONDS = 7; // v90: si puo' tornare indietro fino a 40 secondi
-let recBuf = [], recTick = 0;
+let recBuf = [], recTick = 0, recTotal = 0, goalMark = null; // v99: recTotal conta tutti i fotogrammi registrati (per ritrovare il momento del gol)
 function recordFrame() {
   if (++recTick % 2) return;
   const g = game;
@@ -3016,6 +3073,7 @@ function recordFrame() {
     ref: g.ref ? { ...g.ref } : null, gkHold: g.gkHold ? { id: g.gkHold.id } : null,
     attack: g.teams.map(t => t.attack), controlled: g.controlled, minute: S.matchMinute(g),
   });
+  recTotal++;
   if (recBuf.length > REC_MAX) recBuf.shift();
 }
 const lastClip = (secs = CLIP_SECONDS) => recBuf.slice(-Math.round(secs * REC_FPS));
@@ -3033,6 +3091,28 @@ function saveHighlight(frames) {
   highlights.push(frames); if (highlights.length > 12) highlights.shift();
   return true;
 }
+// v99: replay del gol dinamico: piu' inquadrature dello stesso gol, rallentatore sul tiro, lampo tra una e l'altra
+function startGoalReplay() {
+  const m = goalMark; if (!m) return;
+  const gi = recBuf.length - (recTotal - m.abs), s0 = Math.max(0, gi - 6 * REC_FPS), e0 = Math.min(recBuf.length, gi + Math.round(1.3 * REC_FPS));
+  const frames = recBuf.slice(s0, e0); if (frames.length < 20) return;
+  const g = Math.max(1, gi - s0), sp = f => Math.hypot(f.ball.vx || 0, f.ball.vz || 0);
+  let shot = Math.max(0, g - 20); for (let k = g - 1; k > 2; k--) if (sp(frames[k + 1]) - sp(frames[k]) > 7) { shot = k; break; } // il tiro: la palla accelera di colpo
+  const n = frames.length - 1, C = (v, a = 0) => Math.max(a, Math.min(n, v));
+  const SH = {
+    side: { cam: 'side', from: 0, to: n },
+    goal: { cam: 'goallow', from: C(shot - 45), to: C(g + 30), slowFrom: C(shot - 8), slowTo: C(g + 8) },
+    orbit: { cam: 'orbit', from: C(shot - 25), to: C(shot + 22), slowFrom: C(shot - 25) },
+    top: { cam: 'swos', from: 0, to: n },
+  };
+  const mode = settings.goalReplay || 'full';
+  const seq = mode === 'short' ? [SH.goal, SH.orbit] : [SH.side, SH.goal, SH.orbit, SH.top];
+  saveHighlight(frames); // i gol finiscono da soli negli highlights
+  startReplay(frames, 'goal');
+  Object.assign(replay, { seq, si: 0, loop: mode === 'loop', hero: m.by, saved: true, asked: true, cam: seq[0].cam, pos: seq[0].from, t0: 0 });
+  document.body.classList.add('goalrp'); $('rpback').textContent = mode === 'loop' ? 'Fuoco per tornare in campo' : 'Salta (fuoco)';
+}
+function rpFlash() { const f = $('rpflash'); f.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on'))); }
 function startReplay(frames, kind, clips) {
   if (!frames || frames.length < 10) { message('NIENTE DA RIVEDERE', 1.2); return; }
   replay = { frames, pos: 0, start: 0, slow: false, cam: kind === 'manual' ? 'swos' : 'tv', kind, saved: false, clips: clips || null, clipIdx: 0 };
@@ -3072,7 +3152,7 @@ function replayEnd(natural) {
 }
 function closeReplay() {
   const kind = replay && replay.kind;
-  replay = null; document.body.classList.remove('replaying');
+  replay = null; document.body.classList.remove('replaying'); document.body.classList.remove('goalrp');
   if (kind === 'highlights') { openStats(true); return; }
   resumeGame();
 }
@@ -3081,6 +3161,15 @@ $('askno').addEventListener('click', () => closeReplay());
 
 function advanceReplay(dt) {
   if (!replay || menuName === 'replayask') return;
+  if (replay.seq) { // v99: sequenza di inquadrature del gol
+    const sh = replay.seq[replay.si]; replay.t0 += dt;
+    replay.pos += dt * REC_FPS * (sh.slowFrom != null && replay.pos >= sh.slowFrom && (sh.slowTo == null || replay.pos < sh.slowTo) ? 0.35 : 1);
+    if (replay.pos >= sh.to) {
+      if (replay.si < replay.seq.length - 1 || replay.loop) { replay.si = (replay.si + 1) % replay.seq.length; const nx = replay.seq[replay.si]; replay.cam = nx.cam; replay.pos = nx.from; replay.t0 = 0; rc.init = false; rpFlash(); }
+      else { closeReplay(); return; }
+    }
+    return;
+  }
   if (!replay.held && !replay.scrub) replay.pos += dt * REC_FPS * (replay.slow ? 0.35 : 1);
   if (replay.pos >= replay.frames.length - 1) { replay.pos = replay.frames.length - 1; if (!replay.held) replayEnd(true); }
   { const tl = $('rptime'); if (tl && !replay.scrub) { tl.max = replay.frames.length - 1; tl.value = replay.pos; } // v90: linea del tempo
@@ -3104,7 +3193,14 @@ function updateReplayCam(v, dt) {
   const b = v.ball, w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   pcam.aspect = w / h; pcam.updateProjectionMatrix();
   const P = new THREE.Vector3(), T = new THREE.Vector3(b.x, Math.max(0.5, b.y * 0.6), b.z);
-  if (replay.cam === 'tv') {
+  if (replay.cam === 'side') { // v99: telecamera a bordo campo che segue la palla
+    P.set(HW + 16, 7.5, b.z * 0.92); T.set(b.x * 0.7, 0.8, b.z); pcam.fov = 34;
+  } else if (replay.cam === 'goallow') { // v99: dietro la porta, bassa, dalla parte del gol
+    const gz = Math.sign(b.z || 1) * HL; P.set(b.x * 0.1, 2.2, gz + Math.sign(gz) * 7.5); T.set(b.x * 0.6, 1.0, b.z); pcam.fov = 46;
+  } else if (replay.cam === 'orbit') { // v99: gira intorno a chi ha segnato
+    const h = v.players[replay.hero] || v.players[0], a = 0.6 + replay.t0 * 0.55, r = 6.5;
+    P.set(h.x + Math.cos(a) * r, 2.6, h.z + Math.sin(a) * r); T.set(h.x, 1.1, h.z); pcam.fov = 40;
+  } else if (replay.cam === 'tv') {
     P.set(HW + 30, 16, b.z * 0.85); T.set(b.x * 0.5, 0.5, b.z); pcam.fov = 30;
   } else if (replay.cam === 'goal') {
     const gz = Math.sign(b.z || 1) * HL; P.set(b.x * 0.15, 6.5, gz + Math.sign(gz) * 9); pcam.fov = 48;
@@ -3113,7 +3209,7 @@ function updateReplayCam(v, dt) {
     P.set(b.x - d.x * 11, 5.5, b.z - d.y * 11); pcam.fov = 50;
   }
   pcam.updateProjectionMatrix();
-  const k = rc.init ? 1 - Math.exp(-4 * dt) : 1; rc.init = true;
+  const k = !rc.init || replay.cam === 'orbit' ? 1 : 1 - Math.exp(-(replay.seq ? 8 : 4) * dt); rc.init = true;
   rc.pos.lerp(P, k); rc.look.lerp(T, k);
   pcam.position.copy(rc.pos); pcam.lookAt(rc.look);
 }
@@ -3190,7 +3286,7 @@ function renderBench() {
   const ov = $('bench'); ov.classList.toggle('pickmode', bn.stage === 'pick'); ov.classList.toggle('outmode', bn.stage === 'out'); ov.classList.toggle('coachmode', bn.stage === 'coach');
   { const pk = $('bnpick'); pk.innerHTML = '';
     const chips = []; // v92: nell'ordine in cui si vedono dalla telecamera: allenatore a sinistra, poi le riserve da destra a sinistra
-    g.bench[0].forEach((p, i) => { const b = document.createElement('button'); b.className = 'nav bnchip' + (p.used ? ' used' : ''); b.dataset.i = i; b.textContent = `${p.num} ${p.name}` + (g.cfg.fatigue && !p.used ? ` ${Math.round((p.en ?? 1) * 100)}%` : '');
+    g.bench[0].forEach((p, i) => { const b = document.createElement('button'); b.className = 'nav bnchip' + (p.used ? ' used' : ''); b.dataset.i = i; b.textContent = `${p.num} ${p.name}`;
       b.addEventListener('click', () => { if (p.used) { message('GIA\' ENTRATO', 1); return; } bn.in = i; bn.out = null; bn.stage = 'out'; focusIdx.bench = 0; renderBench(); }); chips.push(b); });
     const c = document.createElement('button'); c.className = 'nav bnchip coach'; c.dataset.coach = '1'; c.textContent = 'ALLENATORE';
     c.addEventListener('click', () => { bn.in = null; bn.out = null; bn.stage = 'coach'; focusIdx.bench = 0; renderBench(); });
@@ -3389,7 +3485,7 @@ function frameBody(now) {
       handleEvents();
       { const b = game.ball; if (prevBallVy < -2 && b.vy >= 0 && b.y < 0.4) A.sBounce(-prevBallVy, game.cfg.pitchType); prevBallVy = b.vy; } // v62: rimbalzo
       recordFrame();
-      if (pendingGoalReplay > 0) { pendingGoalReplay -= STEP * game.cfg.gameSpeed; if (pendingGoalReplay <= 0) { pendingGoalReplay = -1; startReplay(lastClip(6.5), 'goal'); } }
+      if (pendingGoalReplay > 0) { pendingGoalReplay -= STEP * game.cfg.gameSpeed; if (pendingGoalReplay <= 0) { pendingGoalReplay = -1; startGoalReplay(); } }
       acc -= STEP;
     }
   }
