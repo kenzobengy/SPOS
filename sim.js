@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v87';
+export const VERSION = 'v88';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -1683,6 +1683,14 @@ function aiTryHeader(g, p) {
   // v86: tuffo di SWOS: parte se tra un attimo la palla sara' tra 1,8 e 3,4 m e a portata di tuffo
   const t = 0.1, bx = b.x + b.vx * t, bz = b.z + b.vz * t * c.vScale, by = b.y + (b.vy || 0) * t - 0.5 * c.gravity * t * t;
   if (by < 1.8 || by > 3.4 || b.y < 1.2) return;
+  // v88: come in SWOS il computer si tuffa di testa su cross, lanci e rimesse (palla che scende o vola piatta all'altezza
+  // della testa, 2-2,7 m), non su un tiro che si sta ancora alzando appena calciato: prima ribatteva di testa
+  // meta' dei tuoi tiri (nei tuoi registri SWOS succede circa 1 volta su 8, portiere compreso)
+  if (p.team === 1) {
+    const justShot = g.kick && g.kick.team !== p.team && g.kick.t < 0.45 && (g.kick.kind === 'shot' || g.kick.kind === 'punt');
+    if (justShot || (b.vy || 0) > 2.5 || b.y < 2.0 || b.y > 2.8) return;
+    if (rnd() > 0.35 + 0.4 * c.aiSkill) return;
+  }
   const d = Math.hypot(bx - p.x, (bz - p.z) / c.vScale);
   if (d > 2.6) return;
   const a = g.teams[p.team].attack, og = oppGoalZ(g, p.team), z0 = ownGoalZ(g, p.team);
