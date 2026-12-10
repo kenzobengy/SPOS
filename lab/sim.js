@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v99';
+export const VERSION = 'v100';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -930,7 +930,7 @@ function headerHit(g, p) {
   g.lastShot = null;
   if (towardGoal(g, p.team, b.x, b.z, out, 25)) { g.stats[p.team].shots++; g.lastShot = { team: p.team }; }
   g.lastTouch = { team: p.team, id: p.id };
-  g.lastKickBy = { team: p.team, id: p.id, kind: 'header' };
+  g.lastKickBy = { team: p.team, id: p.id, kind: 'header' }; g.events.push({ type: 'headerBy', id: p.id }); /* v100: per la crescita dei ragazzi */
   const hu = g.cfg.headerAftertouch && p.id === g.controlled && p.team === 0;
   g.kick = { t: hu ? 0 : 99, human: hu, team: p.team, dir: out, perp: { x: -out.z, z: out.x }, kind: 'header', attack: g.teams[p.team].attack, touched: false, ss: 0.5 };
   g.events.push({ type: 'header', dive: p.state === 'dhead' });
@@ -2414,7 +2414,7 @@ function ballTouches(g) {
     else { bs = human ? ps * 1.25 : ps; p.vx *= 0.5; p.vz *= 0.5; }
     bs = Math.max(bs, 3);
     b.vx = dir.x * bs * g.cfg.ballSpeed; b.vz = dir.z * bs * g.cfg.ballSpeed; b.spin = 0; if (b.vy > 0) b.vy = 0;
-    p.cool = 0.4; p.slideWonBall = true;
+    p.cool = 0.4; p.slideWonBall = true; g.events.push({ type: 'tackleWon', id: p.id }); /* v100 */
     // v85: niente stop sbagliati a caso: in SWOS chi tocca il pallone lo controlla sempre
   } else if (sp > 1.5) {
     // palla al piede come in SWOS: resta a 30-50 cm, la spinta e' appena superiore alla corsa

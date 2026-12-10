@@ -1,6 +1,7 @@
 // v93: modalita' campionato (Serie A 1996/97, come la Master League di PES):
 // calendario all'italiana, classifica, marcatori, condizione fisica che si trascina tra le giornate,
 // forma (frecce), infortuni e squalifiche. Il salvataggio e' nel browser (localStorage).
+import { makeYouth } from './youth.js';
 const KEY = 'spos_league_v1';
 const rnd = Math.random;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -26,7 +27,15 @@ export function newLeague(TEAMS, myKey, short) {
     const T = TEAMS.find(t => t.key === k);
     L.ps[k] = {}; for (const p of T.players) L.ps[k][p.name] = { c: 1, f: Math.round((rnd() - 0.5) * 2), inj: 0, sus: 0, yel: 0, g: 0, ap: 0 };
   }
-  save(L); return L;
+  ensureYouth(L, TEAMS); save(L); return L;
+}
+// v100: Primavera: 5 ragazzi per squadra, salvati nel campionato (crescono partita dopo partita)
+export function ensureYouth(L, TEAMS) {
+  L.youth = L.youth || {};
+  for (const k in L.table) { const T = TEAMS.find(t => t.key === k); if (!T) continue;
+    if (!L.youth[k]) L.youth[k] = makeYouth(T);
+    for (const p of L.youth[k]) if (!L.ps[k][p.name]) L.ps[k][p.name] = { c: 1, f: 0, inj: 0, sus: 0, yel: 0, g: 0, ap: 0 }; }
+  return L;
 }
 export function load() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 export function save(L) { try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) {} }
@@ -43,7 +52,8 @@ export const available = (L, k, name) => { const s = L.ps[k] && L.ps[k][name]; r
 // il computer sceglie gli 11: per ruolo, i migliori considerando condizione e forma (fa turnover da solo)
 export function cpuEleven(L, T) {
   const score = p => { const s = L.ps[T.key][p.name] || { c: 1, f: 0 }; return (p.price || 10) * (0.55 + 0.45 * s.c) * (1 + s.f * 0.05); };
-  const ok = T.players.filter(p => available(L, T.key, p.name));
+  const pool = T.players.concat((L.youth && L.youth[T.key]) || []); // v100: se mancano giocatori si chiama la Primavera
+  const ok = pool.filter(p => available(L, T.key, p.name));
   const gk = ok.filter(p => p.role === 'GK').sort((a, b) => score(b) - score(a))[0] || T.players[0];
   const field = T.players.slice(1, 11).map(p => {
     if (available(L, T.key, p.name) && (L.ps[T.key][p.name].c > 0.55)) return p;
@@ -51,7 +61,7 @@ export function cpuEleven(L, T) {
     return alt || p;
   });
   const used = new Set([gk, ...field]);
-  const bench = T.players.filter(p => !used.has(p) && available(L, T.key, p.name)).slice(0, 5);
+  const bench = T.players.filter(p => !used.has(p) && available(L, T.key, p.name)).concat(((L.youth && L.youth[T.key]) || []).filter(p => !used.has(p) && available(L, T.key, p.name))).slice(0, 5);
   return [gk, ...field, ...bench];
 }
 function teamStrength(L, T) {

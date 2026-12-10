@@ -65,6 +65,9 @@
   .lupw { text-align: center; } #lupitch { width: 100%; max-width: 230px; image-rendering: auto; border-radius: 4px; } #luhint { font-size: 11px; opacity: .8; margin-top: 4px; }
   .lrow .oop { color: #ff5050; font-weight: bold; margin-left: 4px; }
   #lugrid .cap { font-size: 11px; color: #ffe94a; letter-spacing: 1px; margin: 2px 0; }
+  #luyouth { max-height: 132px; overflow-y: auto; margin-top: 4px; border-top: 1px dashed #3d6a35; } /* v100: Primavera: casella che scorre */
+  #luyouth .lrow { background: #12301a; border-color: #2a5a3a; }
+  .lrow .yt { color: #ffd84a; font-size: 10px; margin-left: 4px; } .lrow .up { color: #6fe36f; font-size: 10px; margin-left: 4px; }
   .lrow { display: flex; align-items: center; gap: 6px; width: 100%; margin: 2px 0; padding: 3px 6px; border: 2px solid #2d5a26; border-radius: 5px; background: #183a15; color: #fff; font-size: 12.5px; text-align: left; }
   .lrow .n { width: 22px; text-align: right; color: #ffe94a; font-weight: bold; } .lrow .rl { width: 28px; font-size: 10.5px; opacity: .8; } .lrow .nm { flex: 1; font-weight: bold; } .lrow .sk { font-size: 10.5px; opacity: .85; font-family: monospace; }
   .lrow.pick { border-color: #ffe94a; background: #3a5a12; } .lrow.inj .nm { color: #ff6060; } .lrow .ij { color: #ff4040; font-weight: bold; }
@@ -378,8 +381,7 @@
     </div>
     <div class="sub hidden" data-sub="partita">
       <div class="sect">Partita (vale dalla prossima partita)</div>
-    <div class="optrow nav choice"><div class="t">Difficoltà del computer</div>
-      <div class="optbtns wrapbtns"><button data-opt="difficulty" data-val="MOLTO FACILE">Molto facile</button><button data-opt="difficulty" data-val="FACILE">Facile</button><button data-opt="difficulty" data-val="NORMALE">Normale</button><button data-opt="difficulty" data-val="DIFFICILE">Difficile</button><button data-opt="difficulty" data-val="CAMPIONE">Campione</button></div></div>
+    
     <div class="optrow nav choice"><div class="t">Campo (i 7 di SWOS: cambiano scorrimento e rimbalzi della palla)</div>
       <div class="optbtns wrapbtns"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button></div></div>
     <div class="optrow nav choice"><div class="t">Tattica della tua squadra (si cambia anche in partita, dalla panchina)</div>
@@ -508,7 +510,7 @@
   <div class="panel lineup">
     <h2 id="lutitle">FORMAZIONE</h2>
     <div id="lutacs"></div>
-    <div id="lugrid"><div><div id="lustart"></div><div id="lubench"></div></div><div class="lupw"><canvas id="lupitch" width="220" height="300"></canvas><div id="luhint">Tocca un giocatore, poi quello con cui scambiarlo · <span class="ij">!</span> = fuori ruolo</div></div></div>
+    <div id="lugrid"><div><div id="lustart"></div><div id="lubench"></div><div id="luyouth"></div></div><div class="lupw"><canvas id="lupitch" width="220" height="300"></canvas><div id="luhint">Tocca un giocatore, poi quello con cui scambiarlo · <span class="ij">!</span> = fuori ruolo</div></div></div>
     <div class="btns"><button id="lugo" class="nav">GIOCA</button><button id="luback" class="nav ghost">Indietro</button></div>
   </div>
 </div>
@@ -516,7 +518,7 @@
   <div class="panel lgv">
     <h2 id="lgtitle">SERIE A 1996/97</h2>
     <div class="lgcols"><div id="lgtable"></div><div><div id="lgnext" class="lgnext"></div><div id="lglast"></div><div id="lgscorers"></div></div></div>
-    <div class="btns"><button id="lggo" class="nav">GIOCA</button><button id="lgopts" class="nav ghost">Opzioni</button><button id="lgsave" class="nav ghost">Salva con nome</button><button id="lgload" class="nav ghost">Carica</button><button id="lgquit" class="nav ghost">Esci</button><button id="lgnew" class="nav ghost">Nuovo campionato</button></div>
+    <div class="btns"><button id="lggo" class="nav">GIOCA</button><button id="lgopts" class="nav ghost">Opzioni</button><button id="lgsave" class="nav ghost">Salva con nome</button><button id="lgload" class="nav ghost">Carica</button><button id="lgexp" class="nav ghost">Esporta file</button><button id="lgimp" class="nav ghost">Importa file</button><input id="lgfile" type="file" accept=".json,application/json" style="display:none"><button id="lgquit" class="nav ghost">Esci</button><button id="lgnew" class="nav ghost">Nuovo campionato</button></div>
   </div>
 </div>
 <div id="present" class="overlay">
@@ -529,6 +531,7 @@
 <div id="compopts" class="overlay">
   <div class="panel prematch">
     <h2>OPZIONI CAMPIONATO E COPPA</h2>
+    <div class="optrow nav choice"><div class="t">Livello del computer</div><div class="optbtns wrapbtns"><button data-opt="compDiff" data-val="MOLTO FACILE">Molto facile</button><button data-opt="compDiff" data-val="FACILE">Facile</button><button data-opt="compDiff" data-val="NORMALE">Normale</button><button data-opt="compDiff" data-val="DIFFICILE">Difficile</button><button data-opt="compDiff" data-val="CAMPIONE">Campione</button></div></div>
     <div class="optrow nav choice"><div class="t">Arbitro</div><div class="optbtns wrapbtns"><button data-opt="compRef" data-val="INGLESE">All'inglese</button><button data-opt="compRef" data-val="NORMALE">Normale</button><button data-opt="compRef" data-val="SEVERO">Severo</button><button data-opt="compRef" data-val="CASUALE">Casuale</button></div></div>
     <div class="optrow nav choice"><div class="t">Campo</div><div class="optbtns wrapbtns pitchrow"><button data-opt="compPitch" data-val="STAGIONE">Casuale (stagione)</button><button data-opt="compPitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="compPitch" data-val="FANGOSO">Fangoso</button><button data-opt="compPitch" data-val="BAGNATO">Bagnato</button><button data-opt="compPitch" data-val="MORBIDO">Morbido</button><button data-opt="compPitch" data-val="NORMALE">Normale</button><button data-opt="compPitch" data-val="SECCO">Secco</button><button data-opt="compPitch" data-val="DURO">Duro</button></div></div>
     <div class="help">Arbitro all'inglese: lascia correre e tira fuori meno cartellini · Severo: fischia tutto. Casuale: a ogni partita un arbitro diverso. Campo casuale (stagione): dipende dal mese della giornata (agosto-maggio): d'inverno piu' spesso ghiaccio, fango e pioggia, d'estate campi asciutti, ma ogni tanto la sorpresa. In coppa conta il mese di oggi.</div>
