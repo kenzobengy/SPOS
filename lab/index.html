@@ -184,6 +184,7 @@
   #bench.outmode #bntac, #bench.outmode #bnoff, #bench.outmode .bncols > div:last-child { display: none; }
   #bench.coachmode #bnoff, #bench.coachmode .bncols > div:last-child, #bench.coachmode #bngo { display: none; }
   .bnpick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; } .bnpick button { padding: 8px 10px; border: 2px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; font-weight: bold; } .bnpick button.used { opacity: .45; } .bnpick button.coach { border-color: #ffd23a; }
+  #bench:not(.coachmode) .bnpw { display: none; } .bnpw canvas { border-radius: 6px; }
   .rptl { display: flex; align-items: center; gap: 6px; min-width: 220px; flex: 1; } .rptl input { flex: 1; } .rptl span { color: #fff; font: bold 12px monospace; min-width: 52px; }
   .rprow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .rprow > button, .rprow .choice button { padding: 7px 10px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 13px; }
@@ -482,7 +483,7 @@
     <h2 id="bnhead">PANCHINA <small id="bnsubs"></small></h2>
     <div id="bnpick" class="bnpick"></div>
     <div class="optrow nav choice" id="bntac"><div class="t">Tattica</div><div class="optbtns wrapbtns" id="bntacbtns"></div></div>
-    <div class="bncols"><div><div class="sect">In campo · esce</div><div id="bnon"></div></div><div><div class="sect">In panchina · entra</div><div id="bnoff"></div></div></div>
+    <div class="bncols"><div><div class="sect">In campo · esce</div><div id="bnon"></div></div><div id="bnpw" class="bnpw"><canvas id="bnpitch" width="200" height="270"></canvas></div><div><div class="sect">In panchina · entra</div><div id="bnoff"></div></div></div>
     <div class="help" id="bnhelp" data-x="">Scegli chi esce e chi entra: il cambio si fa alla prossima palla ferma (il portiere solo col portiere). Due giocatori in campo uno dopo l'altro: si scambiano di posizione. Esc o Torna per uscire. A palla ferma la panchina si apre anche con due colpetti rapidi a destra o a sinistra.</div>
     <div class="btns"><button id="bngo" class="nav">Fai il cambio</button><button id="bnclose" class="nav">Torna (Esc)</button></div>
   </div>

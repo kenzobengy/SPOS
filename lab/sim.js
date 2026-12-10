@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v91';
+export const VERSION = 'v92';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -246,7 +246,7 @@ const ownGoalZ = (g, team) => -g.teams[team].attack * HL;
 const oppGoalZ = (g, team) => g.teams[team].attack * HL;
 // v45: velocita' vera di SWOS: 928..1250 secondo l'abilita' (12..16,2 m/s); il cursore "velocita' giocatori" la scala (8,2 = 100%)
 const speedOf = (g, p) => (928 + 46 * SW_SKILL(sk(p, 'spd'))) * SW_V * (g.cfg.playerSpeed / 8.2) * (p.injured ? 0.88 : 1)
-  * (g.cfg.fatigue ? 0.86 + 0.14 * (p.en ?? 1) : 1)
+  * (g.cfg.fatigue ? ((p.en ?? 1) > 0.6 ? 1 : (p.en ?? 1) > 0.35 ? 0.94 : 0.88) : 1) /* v92: (d) dal giallo un po' piu' lenti, dal rosso di piu' */
   * (g.cfg.poolPhysics && g.pools && poolAt(g, p.x, p.z) ? 0.78 : 1) // v90: nelle pozzanghere (e nella lava) si arranca un attimo
   * (g.dribbler === p.id ? 0.875 : 1); // SWOS: con la palla al piede si va il 12,5% piu' piano
 
@@ -775,6 +775,7 @@ function doKick(g, p, kind, power, dirIn, human, target) {
   const b = g.ball, c = g.cfg;
   let dir = norm(dirIn.x, dirIn.z);
   if (dir.x === 0 && dir.z === 0) dir = { x: p.fx, z: p.fz };
+  if (c.fatigue && (p.en ?? 1) < 0.35 && kind !== 'throw') dir = rotate(dir, (rnd() - 0.5) * (0.35 - (p.en ?? 1)) * 0.6); // v92: (d) dal rosso tiri e passaggi meno precisi
   let speed, vy = 0;
   if (kind === 'pass' || kind === 'throw') {
     const t = target || findPassTarget(g, p, dir);
@@ -1096,7 +1097,7 @@ function applySubs(g) {
 function cpuSubs(g) {
   if (g.subsLeft[1] <= 0) return;
   const want = [];
-  for (const p of active(g)) if (p.team === 1 && (p.injured || p.hurt > 0)) want.push(p);
+  for (const p of active(g)) if (p.team === 1 && (p.injured || p.hurt > 0 || (g.cfg.fatigue && (p.en ?? 1) < 0.3))) want.push(p); // v92: (e) il computer cambia anche chi e' sfinito
   if (!want.length && g.half >= 2 && g.clock > g.cfg.halfSeconds * 0.4 && !g.cpuSubDone) {
     g.cpuSubDone = true;
     const c = active(g).filter(p => p.team === 1 && p.role !== 'GK').sort((a, b) => (a.sk.spd + a.sk.sho) - (b.sk.spd + b.sk.sho))[0];
@@ -1276,11 +1277,11 @@ export function step(g, input, dtReal) {
       for (const p of g.players) { g.reentry[p.id] = { x: p.x, z: p.z }; if (!p.off) { p.x = TUNNEL_IN.x - 4 - (p.id % 11) * 0.9; p.z = ((p.id % 3) - 1) * 0.7; } } // v90: escono dal sottopassaggio in fila
       g.mode = 'halftime'; g.modeT = 0; g.htBack = true; g.ball.x = 0; g.ball.z = 0;
       g.events.push({ type: 'secondhalf' });
-      for (const q of g.players) q.en = Math.min(1, (q.en ?? 1) + 0.2); // v90: nell'intervallo si recupera un po'
-    } else if (g.modeT < 12 && walkTeams(g, dt, p => g.reentry[p.id])) { /* rientrano di corsa dal sottopassaggio */ }
+      for (const q of g.players) q.en = Math.min(1, (q.en ?? 1) + 0.25); // v90: nell'intervallo si recupera un po'
+    } else if (g.modeT < 12 && walkTeams(g, dt, p => p.x < -HW + 1.5 && !p.inField ? { x: -HW + 2.5, z: ((p.id % 3) - 1) * 0.7 } : (p.inField = true, g.reentry[p.id]))) { /* v92: escono al centro, passano la linea laterale e solo dopo si distribuiscono (niente piu' sopra le panchine) */ }
     else {
       for (const p of g.players) if (g.reentry[p.id] && !p.off) { p.x = g.reentry[p.id].x; p.z = g.reentry[p.id].z; p.vx = p.vz = 0; }
-      g.reentry = null; g.mode = 'restart'; g.modeT = 0;
+      g.reentry = null; g.mode = 'restart'; g.modeT = 0; for (const p of g.players) p.inField = false;
       if (g.restart) g.restart.readyT = 0;
     }
     g.prevFire = inp.fire; return;
@@ -2178,8 +2179,10 @@ function movePlayers(g, dt) {
     if (p.off) continue;
     // v90: stanchezza: si consuma correndo (di piu' allo scatto), in una partita intera chi corre sempre arriva al rosso
     if (c.fatigue && g.mode === 'play' && p.role !== 'GK') {
-      const v = Math.hypot(p.vx, p.vz), k = 240 / (2 * c.halfSeconds);
-      p.en = Math.max(0, (p.en ?? 1) - dt * k * (0.0012 + 0.0032 * Math.min(1, v / 8)));
+      // v92: (a) resistenza dalle abilita' di SWOS (velocita' + contrasto); (b) scatti e scivolate stancano molto, da fermi si recupera un po'
+      const v = Math.hypot(p.vx, p.vz), k = 240 / (2 * c.halfSeconds), res = clamp((sk(p, 'spd') + sk(p, 'tac')) / 2, 0, 1), mul = 1.25 - 0.5 * res;
+      const r = Math.min(1, v / 8.5), use = 0.0006 + 0.0048 * r * r + (p.state === 'slide' ? 0.012 : 0);
+      p.en = clamp((p.en ?? 1) - dt * k * (use * mul - (v < 1.5 ? 0.0009 : 0)), 0, 1);
     }
     p.cool -= dt; p.slideCool -= dt;
     if (p.state === 'slide') {
