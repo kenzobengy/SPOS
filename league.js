@@ -75,7 +75,7 @@ function simulate(L, TEAMS, m) {
   return { h: m.h, a: m.a, gh, ga };
 }
 function addGoal(L, k, name) { const s = L.ps[k][name]; if (s) s.g++; const id = k + '|' + name; L.scorers[id] = (L.scorers[id] || 0) + 1; }
-function played(L, k, name, endCond) { const s = L.ps[k][name]; if (!s) return; s.ap++; s.c = clamp(Math.min(s.c, endCond), 0, 1); s._pl = true; }
+function played(L, k, name, endCond, sub, cIn) { const s = L.ps[k][name]; if (!s) return; s.ap++; s.c = clamp(Math.min(s.c, endCond), 0, 1); s._pl = true; s._sub = !!sub; s._cIn = cIn; }
 function yellow(L, k, name) { const s = L.ps[k][name]; if (!s) return; s.yel++; if (s.yel >= 4) { s.yel = 0; s.sus = Math.max(s.sus, 1); } }
 function record(L, r) {
   const H = L.table[r.h], A = L.table[r.a];
@@ -91,7 +91,7 @@ export function finishRound(L, TEAMS, mine) {
     if (m.h === L.me || m.a === L.me) {
       const r = { h: m.h, a: m.a, gh: m.h === L.me ? mine.gf : mine.ga, ga: m.h === L.me ? mine.ga : mine.gf };
       for (const g of mine.goals) addGoal(L, g.team, g.name);
-      for (const p of mine.players) { played(L, p.team, p.name, p.en); const s = L.ps[p.team][p.name]; if (!s) continue;
+      for (const p of mine.players) { played(L, p.team, p.name, p.en, p.sub, p.cIn); const s = L.ps[p.team][p.name]; if (!s) continue;
         if (p.inj) s.inj = Math.max(s.inj, p.inj); if (p.red) s.sus = Math.max(s.sus, p.red); for (let i = 0; i < (p.yel || 0); i++) yellow(L, p.team, p.name); }
       record(L, r); res.push(r);
     } else { const r = simulate(L, TEAMS, m); record(L, r); res.push(r); }
@@ -102,10 +102,13 @@ export function finishRound(L, TEAMS, mine) {
     // v94: chi non ha giocato torna al 100%; chi ha giocato recupera fino al 95% una parte di quello che ha perso
     // (piu' era stanco, piu' fa fatica), chi ha velocita' e contrasto alti recupera un po' di piu',
     // e dalla terza partita di fila si perde un altro 3% a partita finche' non si riposa
-    if (s._pl) {
+    // v96: recupero fino al 98%; chi e' entrato dalla panchina recupera quasi tutto: se era fresco torna al 100%,
+    // se era gia' stanco quando e' entrato recupera la sua condizione d'ingresso piu' un buon 25%
+    if (s._pl && s._sub) { s.c = clamp((s._cIn ?? 1) + 0.25, 0, 1); }
+    else if (s._pl) {
       s.streak = (s.streak || 0) + 1;
       const T = TEAMS.find(t => t.key === k), pl = T && T.players.find(q => q.name === n), res = pl ? ((pl.sk.spd || 0) + (pl.sk.tac || 0)) / 14 : 0.5;
-      s.c = clamp(0.95 - (0.95 - s.c) * 0.35 * (1.15 - 0.3 * res) - (s.streak >= 3 ? 0.03 * (s.streak - 2) : 0), 0.3, 0.95);
+      s.c = clamp(0.98 - (0.98 - s.c) * 0.3 * (1.15 - 0.3 * res) - (s.streak >= 3 ? 0.03 * (s.streak - 2) : 0), 0.3, 0.98);
     } else { s.c = 1; s.streak = 0; }
     s.f = clamp(s.f + (rnd() < 0.35 ? (rnd() < 0.5 ? -1 : 1) : 0) + (s._pl && rnd() < 0.15 ? 1 : 0), -2, 2);
   }

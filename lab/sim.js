@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v95';
+export const VERSION = 'v96';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -964,7 +964,7 @@ function computeAerial(g) {
 export const CELEB_T = 6.0, FT_CELEB = 5.0;
 // winner = squadra che festeggia (-1 = pareggio), hero = chi ha segnato (corre verso la bandierina)
 function setMoods(g, winner, hero) {
-  g.ftMood = g.mode === 'fulltime'; g.ftMeet = null;
+  g.ftMood = g.mode === 'fulltime'; g.ftMeet = null; g.ftRing = null;
   g.hero = hero ? hero.id : null;
   const losers = active(g).filter(p => p.team !== winner && winner >= 0);
   const kneel = new Set(losers.filter(p => p.role !== 'GK').sort(() => rnd() - 0.5).slice(0, 2).map(p => p.id));
@@ -986,8 +986,11 @@ function moodMove(g, p, dt, heroPos) {
     else if (g.mode === 'fulltime') {
       // v90: fischio finale: chi vince corre ad abbracciarsi in gruppo e fa il girotondo saltando, non resta fermo
       if (!g.ftMeet) { const w = active(g).filter(q => q.mood === 'cheer'); g.ftMeet = { x: w.reduce((a, q) => a + q.x, 0) / (w.length || 1) * 0.5, z: w.reduce((a, q) => a + q.z, 0) / (w.length || 1) * 0.5 }; }
-      const a = p.id * 2.4 + g.modeT * 0.9, r = p.role === 'GK' ? 3.2 : 2.2;
-      tx = g.ftMeet.x + Math.cos(a) * r; tz = g.ftMeet.z + Math.sin(a) * r; sp = g.modeT < 2.5 ? 0.85 : 0.45;
+      // v96: il cerchio aspetta il portiere: si gira solo quando sono arrivati tutti (portiere compreso), e il portiere corre di piu'
+      const w = active(g).filter(q => q.mood === 'cheer'), all = w.every(q => Math.hypot(q.x - g.ftMeet.x, q.z - g.ftMeet.z) < 4);
+      if (all && g.ftRing == null) g.ftRing = g.modeT; const rt = g.ftRing == null ? 0 : g.modeT - g.ftRing;
+      const a = p.id * 2.4 + rt * 0.9, r = 2.4;
+      tx = g.ftMeet.x + Math.cos(a) * r; tz = g.ftMeet.z + Math.sin(a) * r; sp = p.role === 'GK' ? 1 : (g.ftRing == null ? 0.85 : 0.45);
     }
   } else if (p.mood === 'sad') { if (g.modeT > 2) { const t = tacticalPos(g, p); tx = t.x; tz = t.z; sp = 0.25; } } // v60: subito fermi a testa bassa, poi tornano piano
   const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
@@ -1107,7 +1110,7 @@ function applySubs(g) {
     g.subSeq.list.push({ L, grave: wasGrave, pid: p.id, team: q.team, outNum: old.num, outName: old.name, inNum: b.num, inName: b.name });
     (g.outList = g.outList || []).push({ team: q.team, name: old.name, en: p.en ?? 1, inj: p.grave ? 3 : 0 }); // v93: per il campionato (condizione di chi esce)
     p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id; { const sk0 = p.skin; p.skin = b.skin; b.skin = sk0; }
-    p.injured = !!b.injured; p.hurt = 0; p.en = 1; p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
+    p.injured = !!b.injured; p.hurt = 0; p.en = b.en ?? 1; p.subIn = true; p.cIn = b.en ?? 1; // v96: chi entra parte dalla sua condizione (campionato) p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
     b.used = true; b.name = old.name; b.num = old.num; b.sk = old.sk; b.lk = old.lk; b.out = true;
     g.subsLeft[q.team]--;
     p.enterTo = { x: p.x, z: p.z };
@@ -1149,7 +1152,7 @@ function walkTeams(g, dt, dest) {
     p.state = 'run'; p.hurt = 0;
     if (d < 0.3) { p.vx = p.vz = 0; continue; }
     still = true;
-    const sp = Math.min(g.reentry ? 8 : 6.5, d / dt);   /* v95: un pelo piu' veloci */   // v94: corsetta naturale (prima piu' veloce della corsa normale)
+    const sp = Math.min(g.reentry ? 9 : 7.5, d / dt);   /* v95: un pelo piu' veloci */   // v94: corsetta naturale (prima piu' veloce della corsa normale)
     p.vx = dx / d * sp; p.vz = dz / d * sp; p.x += p.vx * dt; p.z += p.vz * dt; p.fx = dx / d; p.fz = dz / d;
     p.anim = (p.anim || 0) + sp * dt * 1.6;
   }
@@ -1284,7 +1287,7 @@ export function step(g, input, dtReal) {
   if ((g.mode === 'fulltime' || g.mode === 'halftime') && g.gkHold) { g.gkHold = null; } // v95: al fischio il portiere non 'tiene' piu' la palla (correva come se tenesse un bambino)
   if (g.mode === 'fulltime') {
     // v57: a fine partita prima si festeggia (o si piange), poi si esce
-    if (g.modeT < FT_CELEB) { if (!g.ftMood) setMoods(g, g.winner != null ? g.winner : (g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1)), null);
+    if (g.modeT < (g.ftRing != null ? Math.max(FT_CELEB, g.ftRing + 3.5) : (g.winner != null || g.score[0] !== g.score[1] ? 12 : FT_CELEB))) { if (!g.ftMood) setMoods(g, g.winner != null ? g.winner : (g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1)), null);
       // v94: niente piu' secondi da fermi: chi vince esulta, chi perde (o col pareggio tutti) va subito verso il tunnel camminando
       for (const p of g.players) if (!p.off) { if (p.mood === 'cheer') { moodMove(g, p, dt, null); p.vx = p.dvx || 0; p.vz = p.dvz || 0; p.x += p.vx * dt; p.z += p.vz * dt; const v = Math.hypot(p.vx, p.vz); if (v > 0.3) { p.fx = p.vx / v; p.fz = p.vz / v; } p.anim = (p.anim || 0) + v * dt * 1.6; } else if (p.mood !== 'kneel' || g.modeT > 1.5) { if (p.mood === 'kneel') p.mood = 'sad'; walkTeams(g, dt, q => q === p ? tunnelWay(q) : null); } } }
     else { for (const p of g.players) if (p.mood === 'kneel') p.mood = 'sad'; if (!g.ftIn && g.modeT < 30) { if (!walkTeams(g, dt, tunnelWay) || active(g).every(p => p.x < TUNNEL_IN.deep + 1.5)) { g.ftIn = true; g.events.push({ type: 'allIn', final: true }); } } } // v70 (v94: finche' sono tutti dentro): escono continuando a festeggiare o a testa bassa
@@ -2202,6 +2205,14 @@ function gkClaim(g, k) {
 }
 
 // ---------- fisica giocatori ----------
+// v96: la rete non e' piu' 'fantasma': nessuno attraversa i lati o il fondo della porta (dentro la porta si puo' entrare dal davanti)
+function goalNets(p) {
+  const gw = PITCH.goalW / 2, D = 2.0, r = 0.3, sx = Math.sign(p.x) || 1, sz = Math.sign(p.z) || 1;
+  let ax = Math.abs(p.x), az = Math.abs(p.z);
+  if (az > HL && az < HL + D + r && ax > gw - r && ax < gw + r) { ax = (p.px ?? ax) < gw ? gw - r : gw + r; p.x = sx * ax; }     // reti laterali
+  if (ax < gw + r && az > HL + D - r && az < HL + D + r) { az = (p.pz ?? az) < HL + D ? HL + D - r : HL + D + r; p.z = sz * az; } // rete di fondo
+  p.px = ax; p.pz = az;
+}
 function movePlayers(g, dt) {
   const c = g.cfg;
   for (const p of g.players) {
@@ -2247,6 +2258,7 @@ function movePlayers(g, dt) {
       if (al <= m) { p.vx = p.dvx; p.vz = p.dvz; } else { p.vx += ax / al * m; p.vz += az / al * m; }
     }
     p.x += p.vx * dt; p.z += p.vz * dt * c.vScale;
+    goalNets(p);
     p.x = clamp(p.x, -HW - 3, HW + 3); p.z = clamp(p.z, -HL - 3, HL + 3);
     p.anim += len(p.vx, p.vz) * dt * 1.6;
   }

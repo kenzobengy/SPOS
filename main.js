@@ -87,7 +87,9 @@ const kitSep = (a, b) => colDist(kitAvg(a), kitAvg(b)); // colore medio della ma
 const kitClash = (a, b) => kitSep(a, b) < 95;
 function setKits() {
   const A0 = teamByKey(match.t0), B0 = teamByKey(match.t1);
-  let kb = B0.home; if (kitClash(A0.home, B0.home)) kb = kitSep(A0.home, B0.away) > kitSep(A0.home, B0.home) ? B0.away : B0.home;
+  // v96: si prova prima maglia, seconda maglia e infine una maglia bianca di riserva: si usa la prima ben distinguibile
+  const WHITE = { type: 0, shirt: 0xf4f4f4, stripes: 0xf4f4f4, shorts: B0.home.shorts === 0xf4f4f4 ? 0x1b1b1b : B0.home.shorts, socks: 0xf4f4f4, cols: [1, 1] };
+  const cands = [B0.home, B0.away, WHITE]; let kb = cands.find(k => kitSep(A0.home, k) >= 120) || cands.reduce((a, k) => kitSep(A0.home, k) > kitSep(A0.home, a) ? k : a, B0.home);
   const K = k => ({ shirt: k.shirt, shorts: k.shorts, socks: k.socks, stripes: k.type === 2 ? k.stripes : null });
   // v81: sul campo di lava niente maglie rosse o rosa (si confonderebbero con lava e linee): maglia bianca di riserva
   const warm = c => { const r = (c >> 16) & 255, g2 = (c >> 8) & 255, b = c & 255; return r > 150 && r > g2 * 1.5 && r > b * 1.2; };
@@ -612,14 +614,14 @@ const BOARD = 3; // cartelloni a 3 m dalle linee
 // v90: cartelloni inclinati all'indietro come in SWOS: quelli laterali si vedono anche dall'alto (scritte in verticale sullo schermo)
 const BT_END = 0.35, BT_SIDE = 1.0;
 boardRow(W, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(t, 0.5 * Math.cos(BT_END), -HL - BOARD); m.rotation.x = -BT_END; });
-boardRow(W, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(t, 0.5 * Math.cos(BT_END), HL + BOARD); m.rotation.y = Math.PI; m.rotation.x = -BT_END; });
+boardRow(W, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(t, 0.5 * Math.cos(1.15), HL + BOARD); m.rotation.y = Math.PI; m.rotation.x = -1.15; }); // v96: quelli in basso piu' inclinati: dall'alto si vedono
 boardRow(L, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(-HW - BOARD, 0.5 * Math.cos(BT_SIDE), t); m.rotation.y = Math.PI / 2; m.rotation.x = -BT_SIDE; }, 4.6);
 { // v92: angoli curvi: un cartellone a quarto di cerchio unisce quello laterale con quello di fondo
   const SEG = 6, R = BOARD, chord = 2 * R * Math.sin(Math.PI / 4 / SEG) + 0.02;
   let k = 0;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < SEG; i++) {
     const u = (i + 0.5) / SEG, th = Math.atan2(sz * u, sx * (1 - u)) , a = Math.atan2(sz * Math.sin(u * Math.PI / 2), sx * Math.cos(u * Math.PI / 2));
-    void th; const tilt = BT_SIDE + (BT_END - BT_SIDE) * u;
+    void th; const tilt = BT_SIDE + ((sz > 0 ? 1.15 : BT_END) - BT_SIDE) * u;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(chord, 1), adMats[(k++) % adMats.length]);
     m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a)); m.rotation.x = -tilt;
     m.position.set(sx * HW + Math.cos(a) * R, 0.5 * Math.cos(tilt), sz * HL + Math.sin(a) * R); scene.add(m); boardMeshes.push(m);
@@ -953,7 +955,7 @@ function setSky(top, mid, low) {
 function stadiumCull(rc, force) {
   smallLights.visible = !bigStad && !rc.isOrthographicCamera; // v64: dall'alto le torri faro (alte 40 m) finivano sopra il campo come quadrati chiari
   if (!bigStad || !bigStad.visible) return;
-  const hide = !!force || (rc.isPerspectiveCamera && rc.position.x > HW + 20), top = !!force || !!rc.isOrthographicCamera, key = hide + '/' + top; // v92: in volo niente tetto
+  const hide = rc.isPerspectiveCamera && rc.position.x > HW + 20, top = !!force || !!rc.isOrthographicCamera, key = hide + '/' + top; // v96: tribune vicine nascoste solo se la telecamera e' oltre (come per la laterale)
   if (bigStad.userData.key === key) return; bigStad.userData.key = key;
   bigStad.traverse(o => { if (o.userData.near) o.visible = !hide; if (o.userData.top) o.visible = !top; }); // dall'alto niente tetto
   for (const g of bigLamps) g.visible = !top && curTod() !== 'day';
@@ -1018,8 +1020,8 @@ Object.assign(GEO, {
   jacket: lathe([[0.0, -0.36], [0.2, -0.36], [0.205, -0.2], [0.215, -0.05], [0.25, 0.14], [0.245, 0.2], [0.2, 0.25], [0.09, 0.275], [0.0, 0.28]]),
   lapel: new THREE.BoxGeometry(0.05, 0.2, 0.015),
   sleeveU: new THREE.CylinderGeometry(0.075, 0.07, 0.3, 12), sleeveF: new THREE.CylinderGeometry(0.068, 0.06, 0.26, 12),
-  shortLeg: new THREE.CylinderGeometry(0.135, 0.15, 0.24, 14), // v94: gamba dei pantaloncini, si muove con la coscia (niente piu' 'gonna')
-  waist: lathe([[0.0, -0.05], [0.2, -0.05], [0.19, 0.04], [0.175, 0.12], [0.0, 0.12]]), // v95: stretta come la maglia (niente 'pancia')
+  shortLeg: new THREE.CylinderGeometry(0.15, 0.152, 0.32, 14), /* v96: piu' alta: copre la coscia anche quando la gamba va indietro */ // v94: gamba dei pantaloncini, si muove con la coscia (niente piu' 'gonna')
+  waist: lathe([[0.0, -0.11], [0.2, -0.11], [0.19, 0.04], [0.175, 0.12], [0.0, 0.12]]), // v95: stretta come la maglia (niente 'pancia')
   shortsL: lathe([[0.0, -0.13], [0.275, -0.13], [0.265, -0.1], [0.235, 0.0], [0.205, 0.12], [0.19, 0.17], [0.0, 0.17]]), // v92: chiusi sopra (niente fascia trasparente) // v90b: punti dal basso in alto (prima le facce guardavano dentro: 'sedere di fuori')
   hand: new THREE.SphereGeometry(0.058, 10, 8),
   vcollar: new THREE.TorusGeometry(0.095, 0.022, 6, 14, Math.PI),
@@ -1075,7 +1077,7 @@ function makePlayerMesh(p, forceColors) {
     const hip = new THREE.Group(); hip.position.set(sx, 0.9, 0); body.add(hip);
     if (!coach) mesh(GEO.thigh, legTop, hip, 0, -0.19);
     else mesh(GEO.trouser, c.shorts, hip, 0, -0.41); // v95: allenatore: pantalone dritto, un pezzo solo, niente ginocchio
-    if (!coach) mesh(GEO.shortLeg, c.shorts, hip, 0, -0.1);
+    if (!coach) mesh(GEO.shortLeg, c.shorts, hip, 0, -0.07);
     const knee = new THREE.Group(); knee.position.y = -0.4; hip.add(knee);
     if (!coach) mesh(GEO.shin, legLow, knee, 0, -0.18);
     if (!coach) mesh(GEO.band, c.shorts === c.socks ? 0xffffff : c.shorts, knee, 0, -0.02);  // fascia in cima ai calzettoni
@@ -1362,6 +1364,19 @@ function setBubble(txt) {
   c.beginPath(); c.moveTo(90, 92); c.lineTo(70, 124); c.lineTo(115, 97); c.fill(); c.stroke();
   c.fillStyle = '#111'; c.font = 'bold 40px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, 128, 56); bubble.tex.needsUpdate = true;
 }
+// v96: sopra la testa del panchinaro scelto: la sua condizione in %, colorata come la fascia di stanchezza
+const enTag = (() => {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true })); spr.scale.set(1.9, 0.71, 1); spr.renderOrder = 4001; spr.visible = false; scene.add(spr);
+  return { spr, cv, tex, txt: '' };
+})();
+function showEnTag(en, x, y, z) {
+  const v = Math.round(en * 100), col = v > 60 ? '#6fe36f' : v > 35 ? '#ffd23a' : '#ff5040', txt = v + '%';
+  if (enTag.txt !== txt) { enTag.txt = txt; const c = enTag.cv.getContext('2d'); c.clearRect(0, 0, 256, 96);
+    c.fillStyle = 'rgba(0,0,0,.72)'; c.beginPath(); c.roundRect(28, 8, 200, 80, 20); c.fill(); c.strokeStyle = col; c.lineWidth = 6; c.stroke();
+    c.fillStyle = col; c.font = 'bold 56px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, 128, 50); enTag.tex.needsUpdate = true; }
+  enTag.spr.position.set(x, y, z); enTag.spr.visible = true;
+}
 function benchFocus() { // cosa e' selezionato nella schermata della panchina
   if (menuName !== 'bench') return null;
   const f = document.querySelector('#bench .nav.focus');
@@ -1372,7 +1387,7 @@ function benchFocus() { // cosa e' selezionato nella schermata della panchina
   return null;
 }
 function drawBench(g) {
-  const BF = benchFocus(); benchArrow.visible = false; bubble.spr.visible = false;
+  const BF = benchFocus(); benchArrow.visible = false; bubble.spr.visible = false; enTag.spr.visible = false;
   const sw = settings.sprites === 'swos';
   for (let t = 0; t < 2; t++) {
     const z0 = S.BENCH.z[t];
@@ -1384,10 +1399,11 @@ function drawBench(g) {
         const tt = performance.now() / 1000; m.root.position.set(S.BENCH.x + 0.6, Math.abs(Math.sin(tt * 7)) * 0.08, z0 + (i - 2) * 1.3); m.root.rotation.set(0, Math.PI / 2, 0);
         pose(m, { state: 'run', speed: 3.2, anim: tt * 9, raised: Math.sin(tt * 2) > 0.6 });
         benchArrow.visible = !sw; benchArrow.position.set(m.root.position.x, 3.3 + Math.sin(tt * 4) * 0.12, m.root.position.z); benchArrow.rotation.y = tt * 2;
+        if (g.cfg.fatigue) showEnTag(g.bench[0][i].en ?? 1, m.root.position.x, 4.3, m.root.position.z);
       } else {
         m.root.position.set(S.BENCH.x - 0.4, 0, z0 + (i - 2) * 1.3); m.root.rotation.set(0, Math.PI / 2, 0);
         pose(m, { state: 'run', speed: 0, anim: 0, sit: true });
-        if (t === 0 && BF && BF.kind === 'player' && BF.i === i) { benchArrow.visible = !sw; benchArrow.position.set(m.root.position.x, 2.6 + Math.sin(performance.now() / 250) * 0.12, m.root.position.z); }
+        if (t === 0 && BF && BF.kind === 'player' && BF.i === i) { benchArrow.visible = !sw; benchArrow.position.set(m.root.position.x, 2.6 + Math.sin(performance.now() / 250) * 0.12, m.root.position.z); if (g.cfg.fatigue && !g.bench[0][i].used) showEnTag(g.bench[0][i].en ?? 1, m.root.position.x, 3.6, m.root.position.z); }
       }
     });
     const c = benchCoach[t];
@@ -1395,8 +1411,8 @@ function drawBench(g) {
       const talk = t === 0 && BF && BF.kind === 'coach';
       if (talk) { // si alza, si avvicina alla linea e da' indicazioni: braccio teso e nuvoletta con la tattica
         const tt = performance.now() / 1000; c.root.position.x += 0.9; pose(c, { state: 'run', speed: 0, anim: 0 });
-        c.shoulders[1].rotation.set(-0.9, 0, -0.75); c.elbows[1].rotation.x = -0.9; // v92: indica il campo col braccio piegato
-        c.shoulders[0].rotation.set(0.2, 0, 0.75); c.elbows[0].rotation.x = -1.6; // mano sul fianco
+        c.shoulders[1].rotation.set(-0.15, 0, -0.42); c.elbows[1].rotation.x = -0.25; // v96: braccia giu': una un po' larga, l'altra lungo il busto
+        c.shoulders[0].rotation.set(0.05, 0, 0.08); c.elbows[0].rotation.x = -0.1;
         benchArrow.visible = !sw; benchArrow.position.set(c.root.position.x, 3.4 + Math.sin(tt * 4) * 0.12, c.root.position.z);
         setBubble((TAC_NAMES[g.teams[0].tactic] || g.teams[0].tactic) + '!'); bubble.spr.visible = !sw; bubble.spr.position.set(c.root.position.x, 4.4, c.root.position.z + 1.2);
       } else pose(c, { state: 'run', speed: 0, anim: 0, coach: true }); }
@@ -2358,6 +2374,7 @@ function applyLeagueToGame() {
     p.en = Math.max(0.2, s.c);
     if (s.f) for (const key in p.sk) if (p.role !== 'GK') p.sk[key] = Math.max(0, Math.min(7, p.sk[key] + (s.f > 0 ? 1 : -1) * (Math.abs(s.f) >= 2 ? 1 : (Math.random() < 0.5 ? 1 : 0))));
   }
+  for (let t = 0; t < 2; t++) for (const b of game.bench[t] || []) { const s = league.ps[t === 0 ? league.me : match.t1] && league.ps[t === 0 ? league.me : match.t1][b.name]; if (s) b.en = Math.max(0.2, s.c); }
   lgPlaying = { goals: [], cards: {}, inj: {} };
 }
 function leagueEvent(e) {
@@ -2370,7 +2387,7 @@ function leagueEvent(e) {
 $('stleague').addEventListener('click', () => {
   if (!league || !game || !lgPlaying) return;
   const players = [];
-  for (const p of game.players) { const c = lgPlaying.cards[p.name] || {}; players.push({ team: p.team === 0 ? league.me : match.t1, name: p.name, en: p.en ?? 1, inj: lgPlaying.inj[p.name] || 0, red: c.r || 0, yel: c.r ? 0 : (c.y || 0) }); }
+  for (const p of game.players) { const c = lgPlaying.cards[p.name] || {}; players.push({ team: p.team === 0 ? league.me : match.t1, name: p.name, en: p.en ?? 1, sub: !!p.subIn, cIn: p.cIn, inj: lgPlaying.inj[p.name] || 0, red: c.r || 0, yel: c.r ? 0 : (c.y || 0) }); }
   for (const L0 of game.outList || []) players.push({ team: L0.team === 0 ? league.me : match.t1, name: L0.name, en: L0.en ?? 0.6, inj: lgPlaying.inj[L0.name] || L0.inj || 0, red: (lgPlaying.cards[L0.name] || {}).r || 0, yel: (lgPlaying.cards[L0.name] || {}).y || 0 });
   LG.finishRound(league, TEAMS, { gf: game.score[0], ga: game.score[1], goals: lgPlaying.goals, players });
   lgPlaying = null; match.league = false; started = false; showLeague();
@@ -3171,7 +3188,7 @@ function renderBench() {
   const ov = $('bench'); ov.classList.toggle('pickmode', bn.stage === 'pick'); ov.classList.toggle('outmode', bn.stage === 'out'); ov.classList.toggle('coachmode', bn.stage === 'coach');
   { const pk = $('bnpick'); pk.innerHTML = '';
     const chips = []; // v92: nell'ordine in cui si vedono dalla telecamera: allenatore a sinistra, poi le riserve da destra a sinistra
-    g.bench[0].forEach((p, i) => { const b = document.createElement('button'); b.className = 'nav bnchip' + (p.used ? ' used' : ''); b.dataset.i = i; b.textContent = `${p.num} ${p.name}`;
+    g.bench[0].forEach((p, i) => { const b = document.createElement('button'); b.className = 'nav bnchip' + (p.used ? ' used' : ''); b.dataset.i = i; b.textContent = `${p.num} ${p.name}` + (g.cfg.fatigue && !p.used ? ` ${Math.round((p.en ?? 1) * 100)}%` : '');
       b.addEventListener('click', () => { if (p.used) { message('GIA\' ENTRATO', 1); return; } bn.in = i; bn.out = null; bn.stage = 'out'; focusIdx.bench = 0; renderBench(); }); chips.push(b); });
     const c = document.createElement('button'); c.className = 'nav bnchip coach'; c.dataset.coach = '1'; c.textContent = 'ALLENATORE';
     c.addEventListener('click', () => { bn.in = null; bn.out = null; bn.stage = 'coach'; focusIdx.bench = 0; renderBench(); });
@@ -3402,7 +3419,7 @@ function frameBody(now) {
     }
     updateCamera(dt, fadeLevel() > 0.95, tgt); stadiumCull(camera);
     const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine
-    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); if (rcam !== camera) stadiumCull(rcam, true); renderer.render(scene, rcam); // v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
+    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); if (rcam !== camera) stadiumCull(rcam, rcam.position.y > 44); // v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra (prima spariva e ricompariva: lo 'sfarfallio') renderer.render(scene, rcam); // v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
   } // a schermo nero la telecamera salta sul pallone
   if (game && !replay) { // v90: suoni legati al cambio di situazione
     if (game.mode !== audPrevMode) {
