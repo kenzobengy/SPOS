@@ -332,10 +332,17 @@ function poolTexture(kind, seed) {
     for (let i = 0; i < 8; i++) { c.fillStyle = 'rgba(40,10,4,.6)'; c.beginPath(); c.arc(r() * N, r() * N, 3 + r() * 6, 0, Math.PI * 2); c.fill(); }
     c.restore();
   } else {
+    // v90: pozzanghere piu' vere: bordo irregolare, alone d'erba bagnata sfumato, acqua semitrasparente che riflette il cielo
     const mud = kind === 'mud';
-    shape(); c.fillStyle = mud ? 'rgba(70,48,24,.9)' : 'rgba(40,58,62,.85)'; c.fill();
-    shape(); c.save(); c.clip(); const g = c.createLinearGradient(0, 0, N, N); g.addColorStop(0, mud ? 'rgba(150,120,80,.35)' : 'rgba(190,215,230,.45)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.25)'); c.fillStyle = g; c.fillRect(0, 0, N, N); c.restore();
-    c.lineWidth = 3; c.strokeStyle = mud ? 'rgba(50,34,16,.8)' : 'rgba(30,45,30,.6)'; shape(); c.stroke();
+    for (let i = 0; i < pts.length; i++) { const k = 0.82 + r() * 0.3; pts[i][0] = N / 2 + (pts[i][0] - N / 2) * k * 0.92; pts[i][1] = N / 2 + (pts[i][1] - N / 2) * k * 0.92; }
+    c.save(); c.filter = 'blur(5px)'; c.translate(N / 2, N / 2); c.scale(1.12, 1.12); c.translate(-N / 2, -N / 2); shape(); c.fillStyle = mud ? 'rgba(40,26,10,.45)' : 'rgba(10,30,10,.35)'; c.fill(); c.restore();
+    c.save(); c.filter = 'blur(1.2px)'; shape(); c.fillStyle = mud ? 'rgba(78,54,28,.92)' : 'rgba(70,92,104,.62)'; c.fill(); c.restore();
+    shape(); c.save(); c.clip();
+    const g = c.createLinearGradient(0, 0, N * 0.3, N); g.addColorStop(0, mud ? 'rgba(170,140,100,.35)' : 'rgba(215,232,245,.55)'); g.addColorStop(0.55, 'rgba(160,190,210,.12)'); g.addColorStop(1, 'rgba(0,0,0,.2)'); c.fillStyle = g; c.fillRect(0, 0, N, N);
+    if (!mud) for (let i = 0; i < 3; i++) { c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.5 + r() * 2; const y = N * (0.25 + r() * 0.5); c.beginPath(); c.moveTo(N * 0.2, y); c.quadraticCurveTo(N * 0.5, y - 6, N * 0.8, y + 3); c.stroke(); } // riflessi
+    if (mud) for (let i = 0; i < 14; i++) { c.fillStyle = `rgba(${40 + r() * 40},${28 + r() * 20},12,.5)`; c.beginPath(); c.arc(r() * N, r() * N, 2 + r() * 5, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+    c.lineWidth = 1.2; c.strokeStyle = mud ? 'rgba(40,26,12,.6)' : 'rgba(230,240,245,.28)'; shape(); c.stroke();
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -504,7 +511,7 @@ for (const s of [-1, 1]) {
 // porte (v20): pali e traversa con spessore, rete fitta con profondita' (inclinata verso il fondo), ombra a terra
 const postMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 const netLineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 });
-const netMeshes = [];
+const netMeshes = [], goalShadows = [];
 const goalShadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false });
 function netGrid(pts, a, b, c, d, nu, nv) { // quadrilatero a-b-c-d (a-b in alto, d-c in basso) a maglie
   const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
@@ -533,7 +540,7 @@ for (const s of [-1, 1]) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   { const nm = new THREE.LineSegments(geo, netLineMat); scene.add(nm); netMeshes.push(nm); }
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(gw * 2 + 0.6, DB + 0.6), goalShadowMat);
-  sh.rotation.x = -Math.PI / 2; sh.position.set(0.35, 0.012, gz + s * (DB / 2 + 0.35)); scene.add(sh);
+  sh.rotation.x = -Math.PI / 2; sh.position.set(0.35, 0.012, gz + s * (DB / 2 + 0.35)); scene.add(sh); goalShadows.push({ m: sh, gz, s, DB });
 }
 
 const SPACE = createSpace(scene, HW, HL, S.PITCH.goalH); // v90: campo nello spazio
@@ -580,9 +587,10 @@ function sposBoardTexture() {
   const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; return tx;
 }
 const sposMat = new THREE.MeshBasicMaterial({ map: sposBoardTexture() });
-function boardRow(len, place) {
+function boardRow(len, place, gap) {
   const n = Math.ceil(len / 9);
   for (let k = 0; k < n; k++) {
+    if (gap && Math.abs(-len / 2 + 9 * k + 4.5) < gap) continue; // v90: varco per il sottopassaggio
     const spos = k % 5 === 2; // uno ogni 5: il cartellone di SPOS
     const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 1), spos ? sposMat : adMats[k % adMats.length]);
     place(m, -len / 2 + 9 * k + 4.5); scene.add(m);
@@ -593,7 +601,16 @@ const BOARD = 3; // cartelloni a 3 m dalle linee
 const BT_END = 0.35, BT_SIDE = 1.0;
 boardRow(W + 2 * BOARD, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(t, 0.5 * Math.cos(BT_END), -HL - BOARD); m.rotation.x = -BT_END; });
 boardRow(W + 2 * BOARD, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(t, 0.5 * Math.cos(BT_END), HL + BOARD); m.rotation.y = Math.PI; m.rotation.x = -BT_END; });
-boardRow(L + 2 * BOARD, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(-HW - BOARD, 0.5 * Math.cos(BT_SIDE), t); m.rotation.y = Math.PI / 2; m.rotation.x = -BT_SIDE; });
+boardRow(L + 2 * BOARD, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(-HW - BOARD, 0.5 * Math.cos(BT_SIDE), t); m.rotation.y = Math.PI / 2; m.rotation.x = -BT_SIDE; }, 4.6);
+{ // v90: sottopassaggio a lato degli spalti: tunnel telescopico che porta sotto la tribuna
+  const gr = new THREE.Group(), len = 9, x0 = -HW - 5;
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, len, 20, 1, true, 0, Math.PI), new THREE.MeshLambertMaterial({ color: 0xdcdcdc, side: THREE.DoubleSide }));
+  tube.rotation.z = Math.PI / 2; tube.position.set(x0 - len / 2, 0, 0); gr.add(tube);
+  for (let i = 0; i <= 4; i++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(1.72, 0.07, 6, 24, Math.PI), new THREE.MeshLambertMaterial({ color: 0x2a62d8 })); ring.rotation.y = Math.PI / 2; ring.position.set(x0 - i * len / 4, 0, 0); gr.add(ring); }
+  const dark = new THREE.Mesh(new THREE.CircleGeometry(1.65, 20, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0x050505 })); dark.rotation.y = Math.PI / 2; dark.position.set(x0 - len + 0.1, 0, 0); gr.add(dark);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(len, 3.2), new THREE.MeshLambertMaterial({ color: 0x3a3a3a })); floor.rotation.x = -Math.PI / 2; floor.position.set(x0 - len / 2, 0.01, 0); gr.add(floor);
+  scene.add(gr);
+}
 boardRow(L + 2 * BOARD, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(HW + BOARD, 0.5 * Math.cos(BT_SIDE), t); m.rotation.y = -Math.PI / 2; m.rotation.x = -BT_SIDE; });
 // spalti: piani inclinati con il pubblico disegnato a puntini
 // v90: tifosi rifatti: corpo con le braccia, faccia, capelli, sciarpe e bandiere; due fotogrammi (seduti / in piedi
@@ -937,6 +954,12 @@ function applyTod() {
   sun.color.setHex(T.sun[0]); sun.intensity = T.sun[1] * (WX.kind === 'heavy' ? 0.55 : WX.kind ? 0.72 : 1); sun.position.set(T.sun[2], T.sun[3], T.sun[4]); sun.castShadow = T.sun[1] > 0;
   sun.shadow.camera.far = 400; sun.shadow.camera.updateProjectionMatrix();
   setSky(...T.sky); scene.background = new THREE.Color(T.sky[1]);
+  { // v90: ombra delle porte dalla posizione del sole (pranzo corta, tramonto lunga, sera debole sotto i fari)
+    const [sx, sy, sz] = [T.sun[2], T.sun[3], T.sun[4]], hz = Math.hypot(sx, sz) || 1, len = THREE.MathUtils.clamp(S.PITCH.goalH * hz / sy, 0.4, 7);
+    const ox = -sx / hz * len, oz = -sz / hz * len;
+    for (const G of goalShadows) { G.m.position.set(ox * 0.5, 0.012, G.gz + G.s * (G.DB / 2) + oz * 0.5); G.m.scale.set(1 + Math.abs(ox) * 0.08, 1 + Math.abs(oz) / (G.DB + 0.6), 1);
+      G.m.material.opacity = tod === 'night' ? 0.12 : tod === 'sunset' ? 0.26 : 0.22; }
+  }
   for (const m of crowdMats) m.color.setHex(T.crowd);
   if (panoMat) panoMat.color.setHex(T.pano);
   for (const m of lampMats) m.color.setHex(T.lamp);
@@ -1483,7 +1506,7 @@ function setupGround(kind) {
   for (const r of GR.rings) scene.remove(r.m); GR.rings = [];
   if (GR.snowMesh) { scene.remove(GR.snowMesh); GR.snowTex.dispose(); GR.snowMesh = null; }
   if (kind === 'rain' || kind === 'heavy') {
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 140; i++) {
       const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xdfeaf2, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
       m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); GR.rings.push({ m, t: 1, life: 1, size: 0.3 });
     }
@@ -1506,8 +1529,8 @@ function ripple(x, z, size, life) {
 function updateGround(dt, cx, cz) {
   if (!dt || !game) return;
   if (GR.rings.length) {
-    const rate = WX.kind === 'heavy' ? 55 : 28;
-    let n = rate * dt; while (n > 0) { if (Math.random() < n) ripple(cx + (Math.random() - 0.5) * 60, cz + (Math.random() - 0.5) * 70, 0.25 + Math.random() * 0.25, 0.6 + Math.random() * 0.4); n -= 1; }
+    const rate = WX.kind === 'heavy' ? 80 : 42;
+    let n = rate * dt; while (n > 0) { if (Math.random() < n) ripple((Math.random() - 0.5) * (W + 4), cz + (Math.random() - 0.5) * 80, /* v90: su tutta la larghezza del campo */ 0.25 + Math.random() * 0.25, 0.6 + Math.random() * 0.4); n -= 1; }
     for (const p of game.players) { const v = Math.hypot(p.vx || 0, p.vz || 0); if (!p.off && v > 4 && Math.random() < dt * 3) ripple(p.x, p.z, 0.45, 0.5); } // schizzi sotto chi corre
     const b = game.ball; if (GR.lastB != null && GR.lastB < -2 && b.vy >= 0 && b.y < 0.4) ripple(b.x, b.z, 0.9, 0.7); GR.lastB = b.vy; // rimbalzo della palla
     for (const r of GR.rings) { if (r.t >= r.life) continue; r.t += dt; const k = Math.min(1, r.t / r.life);
@@ -1572,7 +1595,7 @@ function updateWeather(dt, cx, cz) {
   drawWeatherOverlay(dt); updateGround(dt, cx, cz); updateLava(dt, cx, cz); updatePools(dt); updatePrints(dt);
   if (!WX.obj) return;
   WX.obj.visible = camera !== orthoCam;
-  if (WX.kind !== 'snow') WX.obj.position.set(cx, 0, cz); // la neve resta ferma sul campo: non scivola piu' insieme all'azione
+  if (WX.kind !== 'snow') WX.obj.position.set(0, 0, cz); // v90: pioggia su tutta la larghezza, non solo attorno alla palla // la neve resta ferma sul campo: non scivola piu' insieme all'azione
   const P = WX.pos, n = WX.n, tm = performance.now() / 1000;
   if (WX.kind === 'snow') {
     for (let i = 0; i < n; i++) { const k = i * 3; P[k + 1] -= dt * (1.2 + (i % 5) * 0.15); P[k] += Math.sin(tm * 0.8 + i) * dt * 0.4; if (P[k + 1] < 0) { P[k + 1] += 32; P[k] = (Math.random() - 0.5) * 120; P[k + 2] = (Math.random() - 0.5) * 150; } }
@@ -2528,7 +2551,7 @@ function drawFrame(g = game) {
   updatePuffs(g);
   g.players.forEach((p, i) => {
     const m = meshes[i];
-    const show = !(p.off && Math.abs(p.x) > HW + 4);
+    const show = !(p.off && Math.abs(p.x) > HW + 4) && !(p.x < -(HW + 9.5)); // v90: dentro il sottopassaggio non si vedono
     m.root.visible = show; m.blob.visible = show && settings.sprites === 'swos'; // v54: con gli omini 3D l'ombra la fa il sole
     const att = g.teams[p.team].attack;
     // v54: il corpo in tuffo e' centrato dove il gioco "sente" il portiere: mani un po' avanti, gambe dietro
@@ -2763,7 +2786,7 @@ function whistleEnd() { whistle('short', 0); whistle('short', 0.5); whistle('lon
 
 // ---------- registrazione per replay e highlights ----------
 // ultimi 10 secondi a 30 fotogrammi al secondo: posizioni e pose di tutti, pallone, arbitro
-const REC_FPS = 30, REC_MAX = 10 * REC_FPS, CLIP_SECONDS = 7;
+const REC_FPS = 30, REC_MAX = 40 * REC_FPS, CLIP_SECONDS = 7; // v90: si puo' tornare indietro fino a 40 secondi
 let recBuf = [], recTick = 0;
 function recordFrame() {
   if (++recTick % 2) return;
@@ -2793,7 +2816,7 @@ function saveHighlight(frames) {
 }
 function startReplay(frames, kind, clips) {
   if (!frames || frames.length < 10) { message('NIENTE DA RIVEDERE', 1.2); return; }
-  replay = { frames, pos: 0, slow: false, cam: kind === 'manual' ? 'swos' : 'tv', kind, saved: false, clips: clips || null, clipIdx: 0 };
+  replay = { frames, pos: 0, start: 0, slow: false, cam: kind === 'manual' ? 'swos' : 'tv', kind, saved: false, clips: clips || null, clipIdx: 0 };
   rc.init = false;
   document.body.classList.add('replaying');
   $('rptitle').textContent = kind === 'highlights' ? `HIGHLIGHTS ${1}/${clips.length}` : kind === 'goal' ? 'REPLAY DEL GOL' : 'REPLAY';
@@ -2811,13 +2834,17 @@ function renderReplayBar() {
 }
 document.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => { replay.cam = b.dataset.cam; rc.init = false; renderReplayBar(); }));
 document.querySelectorAll('[data-slow]').forEach(b => b.addEventListener('click', () => { replay.slow = b.dataset.slow === 'true'; renderReplayBar(); }));
-$('rpagain').addEventListener('click', () => { replay.pos = 0; rc.init = false; });
-$('rpsave').addEventListener('click', () => { if (!replay.saved && saveHighlight(replay.frames)) { replay.saved = true; renderReplayBar(); message('AZIONE SALVATA NEGLI HIGHLIGHTS', 1.4); } });
+{ const tl = $('rptime'); // v90: trascinando la linea del tempo si torna indietro fino a 40 s
+  let st0 = null; tl.addEventListener('input', () => { if (!replay) return; replay.scrub = true; replay.pos = +tl.value; replay.held = false; rc.init = false; clearTimeout(st0); st0 = setTimeout(() => { if (replay) replay.scrub = false; }, 350); });
+  tl.addEventListener('change', () => { if (replay) replay.scrub = false; }); tl.addEventListener('pointerup', () => { if (replay) replay.scrub = false; }); }
+$('rpagain').addEventListener('click', () => { replay.pos = replay.start || 0; replay.held = false; rc.init = false; });
+$('rpsave').addEventListener('click', () => { if (!replay.saved && saveHighlight(replay.frames.slice(Math.floor(replay.start || 0)))) { replay.saved = true; renderReplayBar(); message('AZIONE SALVATA NEGLI HIGHLIGHTS', 1.4); } });
 $('rpback').addEventListener('click', () => replayEnd(false));
 function replayEnd(natural) {
   if (!replay) return;
+  if (replay.kind === 'highlights' && natural) { replay.held = true; return; } // v90: a fine azione si resta fermi: Rivedi o Prossima azione
   if (replay.kind === 'highlights' && replay.clipIdx < replay.clips.length - 1) {
-    replay.clipIdx++; replay.frames = replay.clips[replay.clipIdx]; replay.pos = 0; rc.init = false;
+    replay.clipIdx++; replay.frames = replay.clips[replay.clipIdx]; replay.pos = 0; replay.held = false; rc.init = false;
     $('rptitle').textContent = `HIGHLIGHTS ${replay.clipIdx + 1}/${replay.clips.length}`; renderReplayBar(); return;
   }
   if (replay.kind === 'goal' && !replay.saved && !replay.asked) { replay.asked = true; focusIdx.replayask = 0; showMenu('replayask'); return; }
@@ -2834,8 +2861,10 @@ $('askno').addEventListener('click', () => closeReplay());
 
 function advanceReplay(dt) {
   if (!replay || menuName === 'replayask') return;
-  replay.pos += dt * REC_FPS * (replay.slow ? 0.35 : 1);
-  if (replay.pos >= replay.frames.length - 1) { replay.pos = replay.frames.length - 1; replayEnd(true); }
+  if (!replay.held && !replay.scrub) replay.pos += dt * REC_FPS * (replay.slow ? 0.35 : 1);
+  if (replay.pos >= replay.frames.length - 1) { replay.pos = replay.frames.length - 1; if (!replay.held) replayEnd(true); }
+  { const tl = $('rptime'); if (tl && !replay.scrub) { tl.max = replay.frames.length - 1; tl.value = replay.pos; } // v90: linea del tempo
+    const sec = (replay.frames.length - 1 - replay.pos) / REC_FPS; $('rptimev').textContent = `-${sec.toFixed(1)} s`; }
 }
 // fotogramma del replay nella stessa forma della partita (interpolato tra due registrazioni)
 function replayView() {
@@ -2952,7 +2981,7 @@ $('bngo').addEventListener('click', () => {
   bn.out = bn.in = null; renderBench();
   if (ok && started) resumeGame(); // v90: "Fai il cambio" chiude subito la schermata
 });
-$('replaypause').addEventListener('click', () => { const c = lastClip(); startReplay(c, 'manual'); });
+$('replaypause').addEventListener('click', () => { const c = lastClip(40); startReplay(c, 'manual'); if (replay) replay.pos = replay.start = Math.max(0, c.length - CLIP_SECONDS * REC_FPS); }); // v90: parte dagli ultimi 7 s, la linea del tempo arriva a 40
 const ballOutOfPlay = () => ['restart', 'goal', 'foul', 'card', 'halftime'].includes(game.mode);
 
 // ---------- ciclo ----------

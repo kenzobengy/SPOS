@@ -1110,7 +1110,10 @@ function cpuSubs(g) {
 
 // v51: uscita e rientro delle squadre (fine tempo, fine partita): camminano verso il tunnel a bordo campo
 const TUNNEL = { x: -(PITCH.W / 2 + 4), z: 0 };
-export const WALK_OFF = 3.5, WALK_ON = 3.2;
+// v90: sottopassaggio vero a lato degli spalti: si entra in fila dall'imbocco e si sparisce sotto la tribuna
+export const TUNNEL_IN = { x: -(PITCH.W / 2 + 5.5), deep: -(PITCH.W / 2 + 16) };
+const tunnelWay = p => p.x > TUNNEL_IN.x + 0.4 ? { x: TUNNEL_IN.x, z: ((p.id % 3) - 1) * 0.7 } : { x: TUNNEL_IN.deep, z: ((p.id % 3) - 1) * 0.7 };
+export const WALK_OFF = 5.0, WALK_ON = 3.6; // v90: piu' tempo per arrivare al sottopassaggio
 function walkTeams(g, dt, dest) {
   let still = false;
   for (const p of g.players) {
@@ -1254,12 +1257,12 @@ export function step(g, input, dtReal) {
   if (g.mode === 'fulltime') {
     // v57: a fine partita prima si festeggia (o si piange), poi si esce
     if (g.modeT < FT_CELEB) { if (!g.ftMood) setMoods(g, g.winner != null ? g.winner : (g.score[0] === g.score[1] ? -1 : (g.score[0] > g.score[1] ? 0 : 1)), null); for (const p of g.players) if (!p.off) moodMove(g, p, dt, null); }
-    else { for (const p of g.players) if (p.mood === 'kneel') p.mood = 'sad'; if (g.modeT < FT_CELEB + WALK_OFF + 2) walkTeams(g, dt, p => TUNNEL); } // v70: escono continuando a festeggiare o a testa bassa
+    else { for (const p of g.players) if (p.mood === 'kneel') p.mood = 'sad'; if (g.modeT < FT_CELEB + WALK_OFF + 2) walkTeams(g, dt, tunnelWay); } // v70: escono continuando a festeggiare o a testa bassa
     g.prevFire = inp.fire; return;
   }
   if (g.mode === 'halftime') {
     // v51: come in SWOS: al fischio le squadre escono verso il tunnel, poi rientrano a campi invertiti
-    if (g.modeT < WALK_OFF) walkTeams(g, dt, p => TUNNEL);
+    if (g.modeT < WALK_OFF) walkTeams(g, dt, tunnelWay);
     else if (!g.reentry) {
       g.half++; g.clock = 0;
       for (const t of g.teams) t.attack = -t.attack;
@@ -1267,7 +1270,7 @@ export function step(g, input, dtReal) {
       if (!g.restart.placed) placeRestart(g);
       g.restart.fade = false; g.restart.placed = true;
       g.reentry = {};
-      for (const p of g.players) { g.reentry[p.id] = { x: p.x, z: p.z }; if (!p.off) { p.x = TUNNEL.x + (rnd() - 0.5) * 2; p.z = TUNNEL.z + (rnd() - 0.5) * 3; } }
+      for (const p of g.players) { g.reentry[p.id] = { x: p.x, z: p.z }; if (!p.off) { p.x = TUNNEL_IN.x - 4 - (p.id % 11) * 0.9; p.z = ((p.id % 3) - 1) * 0.7; } } // v90: escono dal sottopassaggio in fila
       g.mode = 'halftime'; g.modeT = WALK_OFF; g.ball.x = 0; g.ball.z = 0;
       g.events.push({ type: 'secondhalf' });
       for (const q of g.players) q.en = Math.min(1, (q.en ?? 1) + 0.2); // v90: nell'intervallo si recupera un po'
