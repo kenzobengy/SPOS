@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v96';
+export const VERSION = 'v97';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -1110,7 +1110,7 @@ function applySubs(g) {
     g.subSeq.list.push({ L, grave: wasGrave, pid: p.id, team: q.team, outNum: old.num, outName: old.name, inNum: b.num, inName: b.name });
     (g.outList = g.outList || []).push({ team: q.team, name: old.name, en: p.en ?? 1, inj: p.grave ? 3 : 0 }); // v93: per il campionato (condizione di chi esce)
     p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id; { const sk0 = p.skin; p.skin = b.skin; b.skin = sk0; }
-    p.injured = !!b.injured; p.hurt = 0; p.en = b.en ?? 1; p.subIn = true; p.cIn = b.en ?? 1; // v96: chi entra parte dalla sua condizione (campionato) p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
+    p.injured = !!b.injured; p.hurt = 0; p.en = b.en ?? 1; p.subIn = true; p.cIn = b.en ?? 1; /* v96: chi entra parte dalla sua condizione (campionato) */ p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
     b.used = true; b.name = old.name; b.num = old.num; b.sk = old.sk; b.lk = old.lk; b.out = true;
     g.subsLeft[q.team]--;
     p.enterTo = { x: p.x, z: p.z };

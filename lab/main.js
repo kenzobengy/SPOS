@@ -3419,7 +3419,7 @@ function frameBody(now) {
     }
     updateCamera(dt, fadeLevel() > 0.95, tgt); stadiumCull(camera);
     const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine
-    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); if (rcam !== camera) stadiumCull(rcam, rcam.position.y > 44); // v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra (prima spariva e ricompariva: lo 'sfarfallio') renderer.render(scene, rcam); // v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
+    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); if (rcam !== camera) stadiumCull(rcam, rcam.position.y > 44); /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); // v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
   } // a schermo nero la telecamera salta sul pallone
   if (game && !replay) { // v90: suoni legati al cambio di situazione
     if (game.mode !== audPrevMode) {
