@@ -1415,7 +1415,8 @@ function drawBench(g) {
         c.shoulders[0].rotation.set(0.05, 0, 0.08); c.elbows[0].rotation.x = -0.1;
         benchArrow.visible = !sw; benchArrow.position.set(c.root.position.x, 3.4 + Math.sin(tt * 4) * 0.12, c.root.position.z);
         setBubble((TAC_NAMES[g.teams[0].tactic] || g.teams[0].tactic) + '!'); bubble.spr.visible = !sw; bubble.spr.position.set(c.root.position.x, 4.4, c.root.position.z + 1.2);
-      } else pose(c, { state: 'run', speed: 0, anim: 0, coach: true }); }
+      } else { pose(c, { state: 'run', speed: 0, anim: 0, coach: true }); // v97: anche a riposo braccia giu', una un po' larga e l'altra lungo il busto
+        c.shoulders[1].rotation.set(-0.15, 0, -0.42); c.elbows[1].rotation.x = -0.25; c.shoulders[0].rotation.set(0.05, 0, 0.08); c.elbows[0].rotation.x = -0.1; } }
   }
   // chi esce cammina verso la panchina
   const alive = new Set();
@@ -2533,7 +2534,7 @@ let transFade = 0; // v94: dissolvenza al nero tra due inquadrature (in alternat
 function droneRender(dt) { // restituisce la telecamera da usare per disegnare
   if (drone && !drone.fade && settings.camTrans === 'fade') drone.fade = true;
   if (drone && drone.fade) { drone.t += dt; const k = Math.min(1, drone.t / 0.9); transFade = Math.sin(k * Math.PI); if (k >= 1) { drone = null; transFade = 0; }
-    if (drone && drone.t < 0.45 && drone.from) { droneCam.aspect = (renderer.domElement.clientWidth || 1) / (renderer.domElement.clientHeight || 1); droneCam.position.copy(drone.from.p); droneCam.quaternion.copy(drone.from.q); droneCam.fov = drone.from.fov; droneCam.updateProjectionMatrix(); return droneCam; }
+    if (drone && drone.t < 0.45 && drone.from) { droneCam.aspect = (renderer.domElement.clientWidth || 1) / (renderer.domElement.clientHeight || 1); droneCam.position.copy(drone.from.p); droneCam.quaternion.copy(drone.from.q); droneCam.fov = drone.from.fov; droneCam.near = 0.5; droneCam.far = 2500; droneCam.updateProjectionMatrix(); return droneCam; }
     return camera; }
   if (!drone) return camera;
   // v95: volo da gru TV: si interpolano in modo uniforme il punto guardato, la rotazione e il LOGARITMO della distanza
@@ -2546,7 +2547,8 @@ function droneRender(dt) { // restituisce la telecamera da usare per disegnare
   droneCam.aspect = (renderer.domElement.clientWidth || 1) / (renderer.domElement.clientHeight || 1);
   droneCam.quaternion.slerpQuaternions(drone.from.q, to.q, k);
   droneCam.position.copy(Lk).addScaledVector(fwd(droneCam.quaternion), -D);
-  droneCam.fov = Math.exp(Math.log(drone.from.fov) + (Math.log(to.fov) - Math.log(drone.from.fov)) * k); droneCam.updateProjectionMatrix();
+  droneCam.fov = Math.exp(Math.log(drone.from.fov) + (Math.log(to.fov) - Math.log(drone.from.fov)) * k);
+  droneCam.near = Math.min(20, Math.max(0.5, D * 0.06)); droneCam.far = Math.max(600, D * 5); droneCam.updateProjectionMatrix(); // v97: da lontano piano vicino piu' lontano: niente righe e pozzanghere che 'sfarfallano' (precisione della profondita')
   if (k0 >= 1) drone = null;
   return droneCam;
 }
@@ -3417,9 +3419,9 @@ function frameBody(now) {
     if (!replay && (game.mode === 'fulltime' || (game.mode === 'halftime' && !game.htBack))) { // v95: all'uscita la telecamera va verso il centro, dove c'e' il tunnel
       const k = Math.min(1, game.modeT / 3); tgt = { x: -HW * 0.45 * k, y: 0, z: game.ball.z * (1 - k), vx: 0, vz: 0 };
     }
-    updateCamera(dt, fadeLevel() > 0.95, tgt); stadiumCull(camera);
+    updateCamera(dt, fadeLevel() > 0.95, tgt);
     const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine
-    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); if (rcam !== camera) stadiumCull(rcam, rcam.position.y > 44); /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); // v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
+    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); stadiumCull(rcam, rcam !== camera && rcam.position.y > 44); /* v97: una sola volta per fotogramma (prima due: tribune e tetto accesi e spenti di continuo durante la gru) */ /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); // v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
   } // a schermo nero la telecamera salta sul pallone
   if (game && !replay) { // v90: suoni legati al cambio di situazione
     if (game.mode !== audPrevMode) {
