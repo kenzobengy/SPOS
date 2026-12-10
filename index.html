@@ -34,6 +34,9 @@
   /* v76: selezione squadre (stile SWOS: rossa = computer, blu = tu) e tabellone della coppa */
   .panel.teamsel, .panel.cupv { max-width: 720px; }
   #tsgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 8px 0; }
+  /* v101: su schermo largo squadre a gruppi di 3 per riga, schede piu' basse, e AVANTI sempre in vista in fondo */
+  @media (min-width: 900px) { .panel.teamsel { max-width: 980px; } #tsgrid { grid-template-columns: repeat(3, 1fr); gap: 7px; } #tsgrid .tcard { padding: 4px 8px; } #tsgrid .tcard canvas { width: 34px; height: 34px; flex-basis: 34px; } #tsgrid .tcard .tn { font-size: 15px; } }
+  #teamsel .btns { position: sticky; bottom: -8px; background: #10260e; padding: 6px 0 8px; margin-bottom: -8px; z-index: 2; }
   .tcard { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 3px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; text-align: left; font-weight: bold; }
   .tcard canvas { width: 46px; height: 46px; flex: 0 0 46px; }
   .tcard .tn { font-size: 18px; letter-spacing: 2px; } .tcard .ts { font-size: 11px; opacity: .8; font-weight: normal; } .tcard .tr { color: #ffe94a; font-size: 13px; }

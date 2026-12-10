@@ -714,7 +714,12 @@ let GK_COLORS = [{ shirt: 0xe8c21e, shorts: 0x111111, socks: 0xe8c21e }, { shirt
 // v51: maglie dei portieri a caso, diverse tra loro e lontane dai colori delle squadre (rosso, blu) e del prato (verde)
 const GK_PALETTE = [[0xe8c21e, 0x111111], [0xff7f11, 0x111111], [0x8e44ad, 0x111111], [0xff5fa2, 0x2a2a2a], [0x9a9a9a, 0x111111], [0x1a1a1a, 0x1a1a1a], [0x2ad1d1, 0x111111], [0xc9b28a, 0x3a2a1a]];
 function pickGkColors() {
-  const a = Math.floor(Math.random() * GK_PALETTE.length); let b = Math.floor(Math.random() * (GK_PALETTE.length - 1)); if (b >= a) b++;
+  // v101: i portieri non devono somigliare a nessuna delle due squadre in campo (prima: Verona giallo e portiere giallo)
+  const teamCols = [...kitMain(TEAM_COLORS[0] || {}), ...kitMain(TEAM_COLORS[1] || {})].filter(c => c != null);
+  const far = i => Math.min(...teamCols.map(c => colDist(GK_PALETTE[i][0], c)));
+  const idx = GK_PALETTE.map((_, i) => i), good = idx.filter(i => far(i) >= 110).sort(() => Math.random() - 0.5);
+  const ranked = good.length >= 2 ? good : idx.sort((x, y) => far(y) - far(x));
+  const a = ranked[0]; let b = ranked.find(i => i !== a && colDist(GK_PALETTE[i][0], GK_PALETTE[a][0]) >= 110) ?? ranked[1];
   GK_COLORS = [a, b].map(i => ({ shirt: GK_PALETTE[i][0], shorts: GK_PALETTE[i][1], socks: GK_PALETTE[i][0] }));
 }
 const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
@@ -2327,15 +2332,15 @@ function tsTap(k) {
 function tsRender() {
   document.querySelectorAll('.tcard').forEach(b => { const st = tsSel[b.dataset.key]; b.classList.toggle('cpu', st === 'cpu'); b.classList.toggle('me', st === 'me'); b.querySelector('.tag').textContent = st === 'me' ? 'TU' : st === 'cpu' ? 'COMPUTER' : ''; });
   const keys = Object.keys(tsSel), me = keys.filter(k => tsSel[k] === 'me');
-  const ok = tsMode === 'league' ? me.length === 1 : tsMode === 'cup' ? me.length === 1 && keys.length === 4 : keys.length === 2 && me.length === 1;
-  $('tsinfo').textContent = tsMode === 'league' ? (ok ? 'Pronto: AVANTI per scegliere quante giornate' : 'Tocca la tua squadra') : ok ? (tsMode === 'cup' ? 'Semifinali sorteggiate a caso · campo, stadio e orario a sorpresa' : 'Pronto: AVANTI per scegliere campo, stadio e orario')
-    : (tsMode === 'cup' ? 'Un tocco = rossa (computer) · due tocchi = blu (tu). Servono tutte e 4, una blu' : 'Un tocco = rossa (computer) · due tocchi = blu (tu). Servono una blu e una rossa');
+  const ok = tsMode === 'league' ? me.length === 1 : tsMode === 'cup' ? me.length === 1 && keys.length <= 4 : keys.length === 2 && me.length === 1;
+  $('tsinfo').textContent = tsMode === 'league' ? (ok ? 'Pronto: AVANTI per scegliere quante giornate' : 'Tocca la tua squadra') : ok ? (tsMode === 'cup' ? (keys.length < 4 ? `Pronto: AVANTI · le altre ${4 - keys.length} squadre le pesca il gioco (o sceglile tu: un tocco = rossa)` : 'Semifinali sorteggiate a caso · campo, stadio e orario a sorpresa') : 'Pronto: AVANTI per scegliere campo, stadio e orario')
+    : (tsMode === 'cup' ? 'Due tocchi = blu (tu): la tua squadra. Se vuoi scegli anche le avversarie (un tocco = rossa, al massimo 3)' : 'Un tocco = rossa (computer) · due tocchi = blu (tu). Servono una blu e una rossa');
   $('tsgo').classList.toggle('off', !ok);
 }
 $('tsback').addEventListener('click', () => showMenu('menu'));
 $('tsgo').addEventListener('click', () => {
   const keys = Object.keys(tsSel), me = keys.find(k => tsSel[k] === 'me'); if (!me) return;
-  if (tsMode === 'cup') { startCup(me); return; }
+  if (tsMode === 'cup') { startCup(me, keys); return; }
   if (tsMode === 'league') { askLeagueLen(me); return; }
   const cpu = keys.find(k => k !== me); if (!cpu) return;
   match = { t0: me, t1: cpu, cup: false }; cup = null; MO = null;
@@ -2459,8 +2464,10 @@ $('stleague').addEventListener('click', () => {
 });
 // ---------- v76: coppa a 4 squadre: semifinali e finale ----------
 let cup = null;
-function startCup(me) {
-  const ks = TEAMS.map(t => t.key).sort(() => Math.random() - 0.5);
+function startCup(me, sel) { // v101: le semifinali con le 4 squadre scelte (prima si pescava tra tutte le squadre e spesso tu non c'eri)
+  const pool = TEAMS.map(t => t.key).filter(k => !(sel || []).includes(k) && k !== me).sort(() => Math.random() - 0.5);
+  const chosen = [...new Set([me, ...(sel || [])])].slice(0, 4); while (chosen.length < 4) chosen.push(pool.shift()); // v101: le squadre mancanti le pesca il gioco
+  const ks = chosen.sort(() => Math.random() - 0.5);
   const T = teamByKey(me);
   cup = { me, semis: [{ a: ks[0], b: ks[1] }, { a: ks[2], b: ks[3] }], final: null, champ: null, squad: withYouth(T.players.map(p => ({ ...p, sk: { ...p.sk } })), me), tactic: T.tactic, inj: {} };
   showCup();
@@ -3571,7 +3578,7 @@ function frameBody(now) {
     }
     updateCamera(dt, fadeLevel() > 0.95, tgt);
     const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine
-    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); stadiumCull(rcam, rcam !== camera && rcam.position.y > 44); /* v97: una sola volta per fotogramma (prima due: tribune e tetto accesi e spenti di continuo durante la gru) */ /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); // v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
+    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); stadiumCull(rcam, rcam !== camera); /* v101: durante il volo tetto e tribune vicine sempre nascosti (lo sfarfallio era il doppio controllo, gia' tolto) */ /* v97: una sola volta per fotogramma (prima due: tribune e tetto accesi e spenti di continuo durante la gru) */ /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); // v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
   } // a schermo nero la telecamera salta sul pallone
   if (game && !replay) { // v90: suoni legati al cambio di situazione
     if (game.mode !== audPrevMode) {
