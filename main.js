@@ -2358,6 +2358,7 @@ $('restart').addEventListener('click', () => { if (rec && !rec.saved && rec.in.l
 $('optpause').addEventListener('click', () => { optionsReturn = 'pause'; showMenu('options'); });
 
 function startGame() {
+  setTimeout(() => { try { A.sJingle('start'); } catch (e) {} }, 300); // v90: musichetta d'inizio
   initAudio(); resumeGame();
   if (!started) { started = true; message(`${game.teams[0].name} - ${game.teams[1].name} · CAMPO ${game.cfg.pitchType}`, 2.6); whistle('short', 0.3); }
 }
@@ -2611,7 +2612,7 @@ function drawFrame(g = game) {
   marker.rotation.y = performance.now() / 400;
 }
 
-let lastShotT = -9, prevBallVy = 0;
+let lastShotT = -9, prevBallVy = 0, audPrevMode = null;
 function handleEvents() {
   for (const e of game.events) {
     if (e.type === 'injury' && cup && cup.playing && game.players[e.player] && game.players[e.player].team === 0) cup.injNow.add(game.players[e.player].name);
@@ -2623,12 +2624,12 @@ function handleEvents() {
     else if (e.type === 'save') { A.sSave(e.catch); if (game.time - lastShotT < 2.5) A.crowdOoh(); }
     else if (e.type === 'dive') A.sDive();
     else if (e.type === 'post' || e.type === 'bar') { A.sPost(); A.crowdOoh(); }
-    else if (e.type === 'goal') { A.sNet(); A.crowdGoal(); }
-    else if (e.type === 'five') { setTimeout(() => A.sSave(true), 380); A.crowdCheer(); }
+    else if (e.type === 'goal') { A.sNet(); A.crowdGoal(); if (spaceOn()) A.sBlackHole(); }
+    else if (e.type === 'five') { setTimeout(() => A.sSave(true), 380); }
     else if (e.type === 'foul') A.crowdBoo();
     else if (e.type === 'card' && e.card !== 'yellow') A.crowdBoo();
     else if (e.type === 'out' && game.time - lastShotT < 2 && Math.abs(game.ball.z) > S.PITCH.L / 2 - 1 && Math.abs(game.ball.x) < 14) A.crowdOoh();
-    else if (e.type === 'fulltime' || e.type === 'halftime') A.crowdCheer();
+    else if (e.type === 'fulltime' || e.type === 'halftime') { A.crowdCheer(); if (e.type === 'fulltime') { const w = game.winner != null ? game.winner : (game.score[0] > game.score[1] ? 0 : game.score[0] < game.score[1] ? 1 : -1); setTimeout(() => A.sJingle(w === 0 ? 'win' : w === 1 ? 'lose' : 'start'), 2600); } }
     if (e.type === 'goal') { const p = game.players[e.by]; message(p && p.team !== e.team ? `AUTOGOAL!  ${p.name}` : `GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); pendingGoalReplay = 4.2; } // v57: prima l'esultanza, poi il replay
     else if (e.type === 'bicycle') message('ROVESCIATA!', 1.2);
     else if (e.type === 'halftime' && e.extra) { message(e.half === game.cfg.periods ? 'PAREGGIO · SI VA AI SUPPLEMENTARI' : 'FINE 1° TEMPO SUPPLEMENTARE', 3); whistle('short'); whistle('long', 0.5); }
@@ -3136,6 +3137,13 @@ function frameBody(now) {
     const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine
     if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } renderer.render(scene, droneRender(dt)); if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
   } // a schermo nero la telecamera salta sul pallone
+  if (game && !replay) { // v90: suoni legati al cambio di situazione
+    if (game.mode !== audPrevMode) {
+      if (spaceOn() && game.mode === 'restart' && audPrevMode === 'goal') A.sWhiteHole();
+      if (game.mode === 'restart' && game.restart && (game.restart.type === 'corner' || (game.restart.type === 'freekick' && Math.abs(game.ball.z) > S.PITCH.L / 2 - 30))) A.crowdChant();
+      audPrevMode = game.mode;
+    }
+  }
   if (game) { const b = game.ball, ex0 = Math.max(0, Math.min(1, 1 - (S.PITCH.L / 2 - Math.abs(b.z)) / 32)); updateCrowd(menuName || noteOpen ? 0 : dt, game.mode === 'goal' ? 1 : game.mode === 'play' ? ex0 * ex0 * 0.9 : game.mode === 'fulltime' ? 0.7 : 0); }
   if (audio && game) { const b = game.ball, ex = Math.max(0, Math.min(1, 1 - (S.PITCH.L / 2 - Math.abs(b.z)) / 32)); A.crowdTick(dt, game.mode === 'play' ? ex * ex : 0.1, !!menuName || !!replay || !started); }
   document.body.classList.toggle('radarcorner', camBehind()); // v62: nella vista da dietro il radar va nell'angolo
