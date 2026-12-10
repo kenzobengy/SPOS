@@ -43,7 +43,8 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   pitch: 'NORMALE',            // v51: campo di SWOS (o CASUALE)
   tactic: '442',               // v51: tattica della tua squadra
   pkGuide: true,               // v51: rigori contro: scegli tu il lato del tuffo
-  camera: 'swos',              // v51: inquadratura: swos, tvnear, tvfar
+  camera: 'swos',              // v51: inquadratura: swos, behind (v90), tvnear, tvfar
+  camFreeze: true, spBehindTop: false, freezeGk: false, freezeSet: false, // v90: sottomenu' Telecamere
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
 // dalla v19: velocita' di partenza 0,90
@@ -147,7 +148,8 @@ const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
 // v51: telecamera "TV" tipo PES/FIFA: dalla tribuna, il campo in orizzontale (vicina o lontana)
 const tvCam = new THREE.PerspectiveCamera(30, 1, 0.5, 1000);
 let camera = orthoCam;
-const tvMode = () => settings.camera === 'tvnear' || settings.camera === 'tvfar' || !!(game && game.so); // v76: ai rigori finali sempre da dietro, anche dall'alto
+const tvMode = () => settings.camera === 'tvnear' || settings.camera === 'tvfar' || settings.camera === 'behind' || !!(game && game.so);
+const spTopOn = () => settings.camera === 'swos' && !!settings.spBehindTop && !!game && !game.so; // v90: vista da dietro sui calci piazzati anche dall'alto // v76: ai rigori finali sempre da dietro, anche dall'alto
 const hemi = new THREE.HemisphereLight(0xffffff, 0x335533, 1.6); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-34, 58, 30); scene.add(sun);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -1453,11 +1455,12 @@ const cam = { x: 0, z: 0 };
 function updateCamera(dt, snap, ballIn) {
   const b = ballIn || game.ball;
   if (tvMode()) { updateTvCamera(dt, snap, b); return; }
+  if (spTopOn() && !replay && updateTvCamera(dt, snap, b, true)) return;
   camera = orthoCam;
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   // su schermi molto larghi (telefoni) la vista non supera la larghezza del campo + 2.5 m per lato
   // v31: lo zoom vale anche sui telefoni (prima il limite di larghezza lo annullava) e sul cellulare si parte un 20% piu' vicini
-  const touchZoom = settings.platform === 'touch' || (settings.platform == null && matchMedia('(pointer: coarse)').matches) ? 1.2 : 1;
+  const touchZoom = settings.platform === 'touch' || (settings.platform == null && matchMedia('(pointer: coarse)').matches) ? (isPhone() ? 1.45 : 1.2) : 1; // v90: sul cellulare piu' vicini, sul tablet come prima
   const viewH = Math.min(VIEW_H, (W + 5) * h / w) / (settings.zoom * touchZoom), viewW = viewH * w / h;
   const len = viewH / Math.cos(SWOS_TILT); // metri di campo visibili in lunghezza
   camera.left = -viewW / 2; camera.right = viewW / 2; camera.top = viewH / 2; camera.bottom = -viewH / 2;
@@ -1500,6 +1503,9 @@ const tvc = { z: 0, x: 0, off: 0, init: false };
 // v54: punizioni vicino all'area e rigori: telecamera dietro chi batte (FIFA/PES); resta per tutto il tiro
 // (anche durante l'effetto) e torna laterale quando la palla la tocca un altro, esce, entra o dopo 2,5 s
 const spc = { on: false, gz: 0, taker: -1, t: 0 };
+const isPhone = () => Math.min(screen.width || 9999, screen.height || 9999) < 600; // v90
+let camFreezeT = 0; // v90: fermo immagine (secondi) durante i passaggi di telecamera
+let spPrevOn = false;
 function setPieceCam(g) {
   if (g.mode === 'restart' && g.restart && g.restart.placed !== false) {
     const r = g.restart, gz = g.teams[r.team].attack * HL;
@@ -1519,31 +1525,57 @@ function setPieceCam(g) {
   if (spc.t > (spc.gk ? 0.65 : 2.5) || other) { spc.on = false; return false; } // v60: portiere: giusto il tempo dell'effetto, poi laterale
   return true;
 }
-const camBehind = () => spc.on && tvMode() && !replay;
-function updateTvCamera(dt, snap, b) {
+const camBehind = () => spc.on && (tvMode() || spTopOn()) && !replay;
+const behindPlay = () => settings.camera === 'behind' && !camBehind() && !replay && !!game && !game.so;
+function updateTvCamera(dt, snap, b, onlySet) {
+  const spNow = game && !replay && setPieceCam(game);
+  // v90: entrando nella vista da dietro, fermo immagine (opzione) mentre la telecamera ci vola
+  if (spNow && !spPrevOn && !snap) { if (spc.gk ? settings.freezeGk : settings.freezeSet) camFreezeT = 0.7; }
+  spPrevOn = !!spNow;
+  if (onlySet && !spNow) { tvc.bp = null; tvc.lk = null; spc.cp = null; return false; }
   camera = tvCam;
-  if (game && !replay && setPieceCam(game)) {
+  if (spNow) {
     if (game.mode !== 'restart') spc.t += dt;
     const w0 = renderer.domElement.clientWidth || 1, h0 = renderer.domElement.clientHeight || 1;
-    tvCam.aspect = w0 / h0; tvCam.fov = 40; tvCam.updateProjectionMatrix();
+    tvCam.aspect = w0 / h0; tvCam.fov = spc.fov || 40; tvCam.updateProjectionMatrix();
     // v56: sulla linea palla-porta, dietro la palla; piu' la punizione e' lontana, piu' la telecamera sale e arretra
     if (game.mode === 'restart' || !spc.cp || spc.hold) {
-      const bx = b.x, bz = b.z, gx = spc.gk ? bx * 0.5 : 0, gz = spc.gz;
-      const d = Math.hypot(gx - bx, gz - bz) || 1, ux = (gx - bx) / d, uz = (gz - bz) / d;
+      // v90: sempre dritta verso il fondo campo, senza ruotare per centrare la porta (come in SWOS):
+      // la telecamera si sposta un po' verso il centro e allarga l'inquadratura per far vedere porta e tiratore
+      const bx = b.x, bz = b.z, gz = spc.gz;
+      const d = Math.abs(gz - bz) || 1, ux = 0, uz = Math.sign(gz - bz) || 1;
       // portiere: dietro di lui, non troppo lontano (dietro c'e' la porta e la tribuna), sguardo verso il centrocampo
       const back = spc.gk ? 13 : 9 + d * 0.16, up = spc.gk ? 4.2 : 4.2 + d * 0.13, ahead = spc.gk ? 30 : d * 0.45; // v81: portiere: piu' bassa e arretrata, cosi' non e' tagliato   // v57: un po' piu' alta
-      spc.cp = new THREE.Vector3(bx - ux * back, up, bz - uz * back);
-      spc.lk0 = new THREE.Vector3(bx + ux * ahead, 0.8, bz + uz * ahead);
+      const camX = spc.pen ? bx : bx * (spc.gk ? 0.6 : 0.55);
+      spc.cp = new THREE.Vector3(camX, up, bz - uz * back);
+      spc.lk0 = new THREE.Vector3(camX, 0.8, bz + uz * ahead);
+      // larghezza: porta (x = 0, +-6 m) e tiratore devono stare dentro; mai sotto i 40 gradi
+      const asp = (renderer.domElement.clientWidth || 1) / (renderer.domElement.clientHeight || 1);
+      const halfW = Math.max((Math.abs(camX) + 6) / (d + back), (Math.abs(bx - camX) + 3) / back);
+      spc.fov = THREE.MathUtils.clamp(2 * Math.atan(halfW / asp) * 180 / Math.PI * 1.1, 40, 75);
     }
     // durante il tiro la telecamera resta ferma e segue la palla con lo sguardo
-    const look = game.mode === 'restart' ? spc.lk0 : spc.lk0.clone().lerp(new THREE.Vector3(b.x, Math.max(0.5, b.y), b.z), 0.6);
+    const look = game.mode === 'restart' ? spc.lk0 : spc.lk0.clone().lerp(new THREE.Vector3(spc.lk0.x, Math.max(0.5, b.y), b.z), 0.6); // v90: segue la palla solo in profondita' e altezza, senza ruotare
     tvc.bp = tvc.bp && !snap ? tvc.bp.lerp(spc.cp, 1 - Math.exp(-6 * dt)) : spc.cp.clone();
     tvc.lk = tvc.lk && !snap ? tvc.lk.lerp(look, 1 - Math.exp(-8 * dt)) : look.clone();
     tvCam.position.copy(tvc.bp); tvCam.lookAt(tvc.lk);
     tvc.init = false; // al ritorno la vista laterale riparte dalla palla
     return;
   }
-  tvc.bp = null; tvc.lk = null; spc.cp = null;
+  spc.cp = null;
+  if (behindPlay()) { // v90: telecamera di gioco da dietro: sempre dritta verso la porta avversaria, non ruota mai
+    const a = game.teams[0].attack, w1 = renderer.domElement.clientWidth || 1, h1 = renderer.domElement.clientHeight || 1;
+    tvCam.aspect = w1 / h1; tvCam.fov = (isPhone() ? 44 : 50) / (settings.zoom || 1); tvCam.updateProjectionMatrix();
+    const tx = THREE.MathUtils.clamp(b.x + (b.vx || 0) * 0.2, -HW + 6, HW - 6), tz = THREE.MathUtils.clamp(b.z + (b.vz || 0) * 0.25, -HL - 2, HL + 2);
+    const cp = new THREE.Vector3(tx * 0.85, 15.5, tz - a * 21), lk = new THREE.Vector3(tx * 0.85, 0, tz + a * 9);
+    const kk = snap || !tvc.bp ? 1 : 1 - Math.exp(-4 * dt);
+    tvc.bp = tvc.bp ? tvc.bp.lerp(cp, kk) : cp.clone(); tvc.lk = tvc.lk ? tvc.lk.lerp(lk, kk) : lk.clone();
+    tvc.lk.x = tvc.bp.x; // dritta: mai ruotare
+    tvCam.position.copy(tvc.bp); tvCam.lookAt(tvc.lk);
+    tvc.init = false; cam.len = 60; cam.viewW = W; cam.x = tvc.bp.x; cam.z = tvc.lk.z;
+    return true;
+  }
+  tvc.bp = null; tvc.lk = null;
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   const far = settings.camera === 'tvfar';
   // v52: piu' stretta sull'azione, come PES/FIFA; segue la palla anche in larghezza e anticipa dove va il gioco
@@ -1832,7 +1864,7 @@ function readInput() {
   document.body.classList.toggle('nopad', mode === 'gamepad' && !padSeen);
   rawSX = Math.abs(dx) > 0.5 ? Math.sign(dx) : 0; // v61: leva destra/sinistra sullo schermo (per i colpetti che aprono la panchina)
   // v51: con la telecamera TV la leva segue lo schermo: destra = verso destra sullo schermo, su = verso la tribuna di fronte
-  if (camBehind() && tvc.bp && tvc.lk) { // v56: vista da dietro: su = dove guarda la telecamera (verso la porta), destra = destra dello schermo
+  if ((camBehind() || behindPlay()) && tvc.bp && tvc.lk) { // v56: vista da dietro: su = dove guarda la telecamera (verso la porta), destra = destra dello schermo
     let fx = tvc.lk.x - tvc.bp.x, fz = tvc.lk.z - tvc.bp.z; const l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l;
     const sx = dx, sz = dz; dx = -fz * sx + fx * (-sz); dz = fx * sx + fz * (-sz);
   }
@@ -2161,15 +2193,34 @@ function openPause() { if (!started || menuName) return; focusIdx.pause = 0; sho
 function resumeGame() { for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; if (game) game.prevFire = true; keys.clear(); }
 $('pausebtn').addEventListener('click', openPause);
 // v72: cambio inquadratura anche col dito (icona della telecamera in alto)
+// v90: volo tipo drone tra un'inquadratura e l'altra (0,7 s), con fermo immagine opzionale
+const droneCam = new THREE.PerspectiveCamera(40, 1, 0.5, 2500);
+let drone = null;
+function camPose(c = camera) {
+  if (c.isOrthographicCamera) return { p: c.position.clone(), q: c.quaternion.clone(), fov: 2 * Math.atan((c.top - c.bottom) / 2 / 150) * 180 / Math.PI };
+  return { p: c.position.clone(), q: c.quaternion.clone(), fov: c.fov };
+}
+function droneRender(dt) { // restituisce la telecamera da usare per disegnare
+  if (!drone) return camera;
+  drone.t += dt; const k0 = Math.min(1, drone.t / 0.7), k = k0 * k0 * (3 - 2 * k0), to = camPose();
+  droneCam.aspect = (renderer.domElement.clientWidth || 1) / (renderer.domElement.clientHeight || 1);
+  droneCam.position.lerpVectors(drone.from.p, to.p, k); droneCam.position.y += Math.sin(k * Math.PI) * 18; // sale un po' a meta' volo
+  droneCam.quaternion.slerpQuaternions(drone.from.q, to.q, k); droneCam.fov = drone.from.fov + (to.fov - drone.from.fov) * k; droneCam.updateProjectionMatrix();
+  if (k0 >= 1) drone = null;
+  return droneCam;
+}
 function cycleCamera() {
-  const L3 = ['swos', 'tvnear', 'tvfar'], N3 = { swos: "INQUADRATURA SWOS DALL'ALTO", tvnear: 'INQUADRATURA TV VICINA', tvfar: 'INQUADRATURA TV LONTANA' };
-  settings.camera = L3[(L3.indexOf(settings.camera) + 1) % 3]; saveSettings(); renderOptions(); resize(); updateCamera(0, true); message(N3[settings.camera], 1.4);
+  // v90: ordine tradizionale -> da dietro -> laterale stretta -> laterale larga, con volo tipo drone
+  const L3 = ['swos', 'behind', 'tvnear', 'tvfar'], N3 = { swos: "INQUADRATURA SWOS DALL'ALTO", behind: 'INQUADRATURA DA DIETRO', tvnear: 'INQUADRATURA LATERALE STRETTA', tvfar: 'INQUADRATURA LATERALE LARGA' };
+  const from = camPose();
+  settings.camera = L3[(L3.indexOf(settings.camera) + 1) % L3.length]; saveSettings(); renderOptions(); resize(); tvc.bp = null; tvc.lk = null; updateCamera(0, true); message(N3[settings.camera], 1.4);
+  drone = { t: 0, from, freeze: settings.camFreeze !== false };
 }
 $('cambtn').addEventListener('click', e => { e.stopPropagation(); $('cambtn').blur(); if (started && !menuName) cycleCamera(); });
 $('cambtn').addEventListener('pointerdown', e => e.stopPropagation());
 $('resume').addEventListener('click', resumeGame);
 $('restart').addEventListener('click', () => { if (rec && !rec.saved && rec.in.length > 10) recDownload(true); // v37: partita interrotta: salva prima di ricominciare
-  openPitchSel(() => { freshMatch(); resumeGame(); message(`${game.teams[0].name} - ${game.teams[1].name} · CAMPO ${game.cfg.pitchType}`, 2.6); whistle('short', 0.3); }, true); });
+  openPitchSel(() => { freshMatch(); resumeGame(); message(`${game.teams[0].name} - ${game.teams[1].name} · CAMPO ${game.cfg.pitchType}`, 2.6); whistle('short', 0.3); }, !!(match && match.cup)); });
 $('optpause').addEventListener('click', () => { optionsReturn = 'pause'; showMenu('options'); });
 
 function startGame() {
@@ -2904,6 +2955,7 @@ function frameBody(now) {
   else if (noteOpen) { acc = 0; }
   else if (!document.body.classList.contains('portrait')) {
     acc += dt;
+    if ((drone && drone.freeze) || camFreezeT > 0) { camFreezeT = Math.max(0, camFreezeT - dt); acc = 0; } // v90: fermo immagine durante il volo della telecamera
     while (acc >= STEP && !menuName) {
       ipSnap();
       S.step(game, input, STEP);
@@ -2944,7 +2996,7 @@ function frameBody(now) {
     }
     updateCamera(dt, fadeLevel() > 0.95, tgt); stadiumCull(camera);
     const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine
-    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } renderer.render(scene, camera); if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
+    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } renderer.render(scene, droneRender(dt)); if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
   } // a schermo nero la telecamera salta sul pallone
   if (audio && game) { const b = game.ball, ex = Math.max(0, Math.min(1, 1 - (S.PITCH.L / 2 - Math.abs(b.z)) / 32)); A.crowdTick(dt, game.mode === 'play' ? ex * ex : 0.1, !!menuName || !!replay || !started); }
   document.body.classList.toggle('radarcorner', camBehind()); // v62: nella vista da dietro il radar va nell'angolo

@@ -306,7 +306,7 @@
       Frecce: muovi · Tocco breve = passaggio · tenuto premuto = tiro<br>
       Subito dopo il calcio, le frecce danno l'effetto (aftertouch)<br>
       Senza palla: scivolata · palla alta: colpo di testa · P o Esc = pausa<br>
-      C = inquadratura (SWOS / TV vicina / TV lontana) · B = panchina (cambi e tattica)
+      C = inquadratura (dall'alto / da dietro / laterale stretta / laterale larga) · B = panchina (cambi e tattica)
     </div>
     <p id="menukey" class="startkey"></p>
   </div>
@@ -318,6 +318,7 @@
     <div id="optlist">
       <button class="nav optsub" data-open="partita">PARTITA<span>difficoltà, campo, tattica, rigori</span></button>
       <button class="nav optsub" data-open="comandi">COMANDI<span>tastiera, gamepad, touch</span></button>
+      <button class="nav optsub" data-open="telecamere">TELECAMERE<span>inquadratura, vista da dietro, fermo immagine</span></button>
       <button class="nav optsub" data-open="schermo">SCHERMO<span>formato, cornice, radar, TV vecchie, pixel</span></button>
       <button class="nav optsub" data-open="regole">GIOCO<span>rovesciata</span></button>
       <button class="nav optsub" data-open="realismo">REALISMO<span>fuorigioco, retropassaggio, portiere, pozzanghere, infortuni, stanchezza, cambi, recupero</span></button>
@@ -340,10 +341,21 @@
     <div class="optrow nav choice"><div class="t" id="intitle">Con cosa giochi</div>
       <div class="optbtns"><button data-in="own">Tastiera</button><button data-in="pad">Gamepad</button></div></div>
     </div>
+    <div class="sub hidden" data-sub="telecamere">
+      <div class="sect">Telecamere</div>
+    <div class="optrow nav choice"><div class="t">Inquadratura (C in partita per cambiarla)</div>
+      <div class="optbtns wrapbtns"><button data-opt="camera" data-val="swos">SWOS dall'alto</button><button data-opt="camera" data-val="behind">Da dietro</button><button data-opt="camera" data-val="tvnear">Laterale stretta</button><button data-opt="camera" data-val="tvfar">Laterale larga</button></div></div>
+    <div class="optrow nav choice"><div class="t">Fermo immagine durante il cambio di inquadratura</div>
+      <div class="optbtns"><button data-opt="camFreeze" data-val="true">Sì</button><button data-opt="camFreeze" data-val="false">No, il gioco continua</button></div></div>
+    <div class="optrow nav choice"><div class="t">Punizioni vicino all'area, rimesse dal fondo e rigori con la vista da dietro anche nella visuale dall'alto</div>
+      <div class="optbtns"><button data-opt="spBehindTop" data-val="false">No, come SWOS</button><button data-opt="spBehindTop" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice"><div class="t">Fermo immagine passando alla vista da dietro su rimessa dal fondo e portiere con la palla</div>
+      <div class="optbtns"><button data-opt="freezeGk" data-val="false">No</button><button data-opt="freezeGk" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice"><div class="t">Fermo immagine passando alla vista da dietro su punizioni e rigori</div>
+      <div class="optbtns"><button data-opt="freezeSet" data-val="false">No</button><button data-opt="freezeSet" data-val="true">Sì</button></div></div>
+    </div>
     <div class="sub hidden" data-sub="schermo">
       <div class="sect">Schermo</div>
-    <div class="optrow nav choice"><div class="t">Inquadratura (C in partita per cambiarla)</div>
-      <div class="optbtns"><button data-opt="camera" data-val="swos">SWOS dall'alto</button><button data-opt="camera" data-val="tvnear">TV vicina</button><button data-opt="camera" data-val="tvfar">TV lontana</button></div></div>
     <div class="optrow nav choice"><div class="t">Formato</div>
       <div class="optbtns"><button data-opt="format" data-val="16:9">16:9 con radar</button><button data-opt="format" data-val="4:3">4:3 originale</button></div></div>
     <div class="optrow nav choice" id="framerow"><div class="t">Cornice del 4:3</div>
