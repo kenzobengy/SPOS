@@ -1225,7 +1225,9 @@ function updateSprite(o, x, z, fx, fz, state, anim, speed, extra) {
   const frame = speed > 1 ? Math.floor(((anim || 0) * 2.2) / (Math.PI / 2)) & 3 : -1;
   const key = `${state}|${extra.hurt}|${dir8(fx, fz)}|${frame}|${extra.throwin ? 1 : 0}|${extra.raised ? 1 : 0}|${extra.holding ? 1 : 0}|${extra.card || ''}|${extra.diveSide}|${Math.sign(fx)}${Math.sign(fz)}`;
   if (key !== o.key) { o.key = key; drawSprite(o.ctx, o.colors, fx, fz, state, anim, speed, extra); o.tex.needsUpdate = true; }
-  const sc = playerScale * (settings.playerScale || 1) * 1.8 / 19 * SW; // un pixel della figura = altezza del giocatore / 19
+  // v86: misurato su OpenSWOS: lo sprite di SWOS e' alto 1/30 della larghezza dell'area (circa 1,35 m in campo):
+  // i nostri sprite 2D erano 1,5 volte piu' grandi e coprivano troppo campo
+  const sc = playerScale * (settings.playerScale || 1) * 1.8 / 19 * SW * 0.67;
   o.spr.scale.set(sc, sc, 1); o.spr.position.set(x, 0, z); o.spr.visible = true;
   o.spr.renderOrder = 1000 + z * 10; // v34: disegnati dal fondo verso chi guarda, palla compresa
 }
@@ -2009,7 +2011,7 @@ $('tsgo').addEventListener('click', () => {
   const cpu = keys.find(k => k !== me); if (!cpu) return;
   match = { t0: me, t1: cpu, cup: false }; cup = null; MO = null;
   const T = teamByKey(me), prev = friendlySquad[me];
-  LU = { friendly: true, me, opp: cpu, squad: prev ? prev.squad : T.players.map(p => ({ ...p, sk: { ...p.sk } })), tactic: prev ? prev.tactic : T.tactic, inj: {} };
+  LU = { friendly: true, me, opp: cpu, squad: prev ? prev.squad : T.players.map(p => ({ ...p, sk: { ...p.sk } })), tactic: T.tactic, inj: {} }; // v86: si parte sempre dalla tattica della squadra (Inter 4-4-2), come SWOS
   openLineup();
 });
 // ---------- v76: coppa a 4 squadre: semifinali e finale ----------
@@ -2061,7 +2063,7 @@ $('cupgo').addEventListener('click', () => {
   cup.next = { mine, opp }; LU = cup; openLineup();
 });
 // ---------- v76: formazione prima della partita di coppa (modulo, titolari, infortunati) ----------
-const TAC_KEYS = Object.keys(S.TACTICS);
+const TAC_KEYS = ['442', '541', '451', '532', '352', '433', '424', '343', 'Sweep', '523', 'Attack', 'Defend'].filter(k => S.TACTICS[k]); // v86: l'ordine di SWOS
 let luPick = -1;
 const SLOT_ROLE = i => i === 0 ? 'POR' : '';
 let LU = null;   // v77: formazione per la coppa e per l'amichevole
@@ -2078,7 +2080,7 @@ function luRender() { // v81: tutti i moduli a vista e il campetto con i giocato
   $('lutacs').innerHTML = TAC_KEYS.map(k => `<button class="nav tacb${k === LU.tactic ? ' sel' : ''}" data-k="${k}">${S.TACTICS[k].name}</button>`).join('');
   document.querySelectorAll('.tacb').forEach(b => b.addEventListener('click', () => { LU.tactic = b.dataset.k; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); }));
   const row = (p, i) => { const inj = !!LU.inj[p.name], s = p.sk, sr = slotRole(i), oop = sr && sr !== p.role;
-    return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${ROLE_IT[sr || p.role]}</span><span class="nm">${p.name}${oop ? `<span class="oop" title="fuori ruolo: e' un ${ROLE_IT[p.role]}">! ${ROLE_IT[p.role]}</span>` : ''}${inj ? ' <span class="ij">✚</span>' : ''}</span><span class="sk">${p.role === 'GK' ? '' : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span></button>`; };
+    return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${sr && sr !== p.role ? ROLE_IT[sr] : roleTxt(p)}</span><span class="nm">${p.name}${oop ? `<span class="oop" title="fuori ruolo: e' un ${roleTxt(p)}">! ${roleTxt(p)}</span>` : ''}${inj ? ' <span class="ij">✚</span>' : ''}</span><span class="sk">${p.role === 'GK' ? '' : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span></button>`; };
   $('lustart').innerHTML = '<div class="cap">TITOLARI</div>' + LU.squad.slice(0, 11).map((p, i) => row(p, i)).join('');
   $('lubench').innerHTML = '<div class="cap">PANCHINA</div>' + LU.squad.slice(11).map((p, i) => row(p, i + 11)).join('');
   document.querySelectorAll('.lrow').forEach(b => b.addEventListener('click', () => luTap(+b.dataset.i)));
@@ -2675,6 +2677,9 @@ $('statspause').addEventListener('click', () => openStats(false));
 const bn = { out: null, in: null };
 const TAC_NAMES = { '442': '4-4-2', '541': '5-4-1', '451': '4-5-1', '532': '5-3-2', '352': '3-5-2', '433': '4-3-3', '424': '4-2-4', '343': '3-4-3', Sweep: 'Libero', '523': '5-2-3', Attack: 'Attacco', Defend: 'Difesa' };
 const ROLE_IT = { GK: 'POR', DF: 'DIF', MF: 'CEN', FW: 'ATT' };
+// v86: ruoli veri di SWOS (portiere, terzini, centrali, ali, centrocampisti, attaccanti)
+const POS_IT = { GK: 'POR', RB: 'TD', LB: 'TS', D: 'DC', RW: 'AD', LW: 'AS', M: 'CEN', A: 'ATT' };
+const roleTxt = p => POS_IT[p.pos] || ROLE_IT[p.role];
 // v61: aprendo la panchina la telecamera vola sulla tua panchina (inquadratura TV), il pannello resta a destra
 const bcam = { p: null, l: null };
 function benchCamera(dt) {
@@ -2692,20 +2697,20 @@ function renderBench() {
   const g = game, t = g.teams[0];
   $('bnsubs').textContent = `· cambi rimasti ${g.subsLeft[0] - g.subQueue.filter(q => q.team === 0).length}`;
   const tb = $('bntacbtns'); tb.innerHTML = '';
-  for (const k in TAC_NAMES) { const b = document.createElement('button'); b.textContent = TAC_NAMES[k]; b.classList.toggle('sel', t.tactic === k);
+  for (const k of TAC_KEYS) { const b = document.createElement('button'); b.textContent = TAC_NAMES[k]; b.classList.toggle('sel', t.tactic === k);
     b.addEventListener('click', () => { S.setTactic(g, 0, k); settings.tactic = k; saveSettings(); message(`TATTICA ${TAC_NAMES[k]}`, 1.2); renderBench(); }); tb.appendChild(b); }
   const sk = p => Math.round((p.sk.spd + p.sk.ctl + p.sk.pas + p.sk.sho + p.sk.tac + p.sk.hea) / 6 * 10) / 10;
   const on = $('bnon'); on.innerHTML = '';
   for (const p of g.players) if (p.team === 0 && !p.off) {
     const b = document.createElement('button'); b.className = 'nav bnp'; b.classList.toggle('pick', bn.out === p.id);
     const q = g.subQueue.find(x => x.outId === p.id);
-    b.innerHTML = `<span>${p.num} ${p.name}${p.injured || p.hurt > 0 ? ' ✚' : ''}${q ? ' ⇄' : ''}</span><span>${ROLE_IT[p.role]} ${sk(p)}</span>`;
+    b.innerHTML = `<span>${p.num} ${p.name}${p.injured || p.hurt > 0 ? ' ✚' : ''}${q ? ' ⇄' : ''}</span><span>${roleTxt(p)} ${sk(p)}</span>`;
     b.addEventListener('click', () => { bn.out = bn.out === p.id ? null : p.id; renderBench(); }); on.appendChild(b);
   }
   const off = $('bnoff'); off.innerHTML = '';
   g.bench[0].forEach((p, i) => {
     const b = document.createElement('button'); b.className = 'nav bnp'; b.classList.toggle('pick', bn.in === i); b.classList.toggle('used', p.used);
-    b.innerHTML = `<span>${p.num} ${p.name}${p.out ? ' (uscito)' : ''}</span><span>${ROLE_IT[p.role]} ${sk(p)}</span>`;
+    b.innerHTML = `<span>${p.num} ${p.name}${p.out ? ' (uscito)' : ''}</span><span>${roleTxt(p)} ${sk(p)}</span>`;
     b.addEventListener('click', () => { if (!p.used) { bn.in = bn.in === i ? null : i; renderBench(); } }); off.appendChild(b);
   });
   renderFocus();
@@ -2747,18 +2752,22 @@ let recClockT = 0;
 async function vidStart() {
   try {
     if (!vidStream || !vidStream.active) vidStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60 }, audio: false, preferCurrentTab: true });
-    vidChunks = [];
-    vidRec = new MediaRecorder(vidStream, { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm', videoBitsPerSecond: 2500000 });
-    vidRec.ondataavailable = e => { if (e.data.size) vidChunks.push(e.data); };
-    vidRec.start(1000);
+    // v86: ogni registrazione ha i SUOI pezzi (prima la lista veniva svuotata dalla registrazione dopo e il file perdeva l'inizio: illeggibile)
+    if (vidRec && vidRec.state !== 'inactive') return;
+    const chunks = [];
+    const mt = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+    const vr = new MediaRecorder(vidStream, mt ? { mimeType: mt, videoBitsPerSecond: 2500000 } : { videoBitsPerSecond: 2500000 });
+    vr.chunks = chunks; vr.mt = mt || 'video/webm';
+    vr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    vr.start(1000); vidRec = vr;
   } catch (e) { vidRec = null; message('VIDEO NON AVVIATO', 1.5); }
 }
 function vidStop(r) {
   if (!vidRec || vidRec.state === 'inactive') return;
   const d = new Date(r.startMs || Date.now()), pad = n => String(n).padStart(2, '0');
-  const name = `SPOS_video_T${r.half || game.half}_${settings.platform}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.webm`;
+  const name = `SPOS_video_T${r.half || game.half}_${settings.platform}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.${(vidRec.mt || '').includes('mp4') ? 'mp4' : 'webm'}`;
   const vr = vidRec; vidRec = null;
-  vr.onstop = () => { const blob = new Blob(vidChunks, { type: 'video/webm' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
+  vr.onstop = () => { const blob = new Blob(vr.chunks, { type: vr.mt.split(';')[0] }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
   vr.stop();
 }
 // v42: note del collaudo: N (o la matita sul telefono) mette in pausa e apre la casella; Invio salva nel registro
@@ -2857,6 +2866,7 @@ function frameBody(now) {
   else if (!document.body.classList.contains('portrait')) {
     acc += dt;
     while (acc >= STEP && !menuName) {
+      ipSnap();
       S.step(game, input, STEP);
       recStep(input);
       handleEvents();
@@ -2875,6 +2885,9 @@ function frameBody(now) {
   }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show'); placeMessage(); }
   const view = replay ? replayView() : game;
+  // v86: fluidita': il gioco si calcola 60 volte al secondo, ma si disegna a meta' strada tra gli ultimi due calcoli
+  // (sugli schermi a 120 Hz prima un fotogramma si ripeteva e uno saltava: movimento a scatti)
+  const ipOn = !replay && game && !menuName && !noteOpen && ipApply(Math.min(1, acc / STEP));
   { const wb = replay ? view.ball : game.ball; updateWeather((menuName || noteOpen) ? 0 : dt, wb.x, wb.z); }
   outlineMat.visible = !camBehind(); // v56: niente contorno scuro nella vista da dietro (da vicino si vedeva a pezzi)
   drawFrame(view);
@@ -2899,6 +2912,25 @@ function frameBody(now) {
   $('fade').style.opacity = replay ? 0 : fadeLevel().toFixed(3);
   drawBlur();
   recClock();
+  if (ipOn) ipRestore();
+}
+const IP = { p: null, b: null, save: null };
+function ipSnap() {
+  if (!game) return;
+  IP.p = game.players.map(p => [p.x, p.z]); const b = game.ball; IP.b = [b.x, b.y, b.z];
+}
+function ipApply(a) {
+  if (!IP.p || IP.p.length !== game.players.length) return false;
+  const b = game.ball; IP.save = { p: game.players.map(p => [p.x, p.z]), b: [b.x, b.y, b.z] };
+  const L = (o, n) => o + (n - o) * a;
+  game.players.forEach((p, i) => { const o = IP.p[i]; if (Math.abs(p.x - o[0]) + Math.abs(p.z - o[1]) < 2) { p.x = L(o[0], p.x); p.z = L(o[1], p.z); } });
+  if (Math.abs(b.x - IP.b[0]) + Math.abs(b.z - IP.b[2]) < 3) { b.x = L(IP.b[0], b.x); b.y = L(IP.b[1], b.y); b.z = L(IP.b[2], b.z); }
+  return true;
+}
+function ipRestore() {
+  const sv = IP.save; if (!sv) return;
+  game.players.forEach((p, i) => { p.x = sv.p[i][0]; p.z = sv.p[i][1]; });
+  const b = game.ball; b.x = sv.b[0]; b.y = sv.b[1]; b.z = sv.b[2]; IP.save = null;
 }
 requestAnimationFrame(frame);
 $('ver').textContent = 'SPOS ' + S.VERSION;

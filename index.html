@@ -45,7 +45,7 @@
   #lugrid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; align-items: start; }
   #lutacs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 4px 0 8px; }
   .tacb { padding: 5px 2px; border: 2px solid #2d5a26; border-radius: 5px; background: #183a15; color: #fff; font-weight: bold; font-size: 12px; }
-  .tacb.sel { border-color: #ffe94a; background: #2e5a27; color: #ffe94a; }
+  .tacb.sel { border-color: #ffe94a; background: #ffe94a; color: #000; text-decoration: underline; font-weight: 800; } /* v86: la tattica in uso si vede subito */
   .lupw { text-align: center; } #lupitch { width: 100%; max-width: 230px; image-rendering: auto; border-radius: 4px; } #luhint { font-size: 11px; opacity: .8; margin-top: 4px; }
   .lrow .oop { color: #ff5050; font-weight: bold; margin-left: 4px; }
   #lugrid .cap { font-size: 11px; color: #ffe94a; letter-spacing: 1px; margin: 2px 0; }
@@ -160,6 +160,7 @@
   .optbtns { display: flex; gap: 6px; }
   .optbtns button { flex: 1; padding: 9px 4px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 13px; }
   .optbtns button.sel { border-color: #ffe94a; background: #2e5a27; }
+  #bntacbtns button.sel { background: #ffe94a; color: #000; text-decoration: underline; font-weight: 800; } /* v86: tattica in uso evidente */
   /* statistiche */
   .panel.stats { max-width: 460px; }
   .stscore { text-align: center; font-size: 22px; font-weight: bold; margin: 4px 0 10px; }

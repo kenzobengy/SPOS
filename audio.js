@@ -26,7 +26,7 @@ function makeImpulse(sec, decay) {
 
 export function audioInit(AC) {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
-  try { ctx = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+  try { ctx = AC || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 0 }); /* v86: latenza minima */ } catch (e) { return null; }
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ctx.destination);
   master = ctx.createGain(); master.connect(comp);
   sfx = ctx.createGain(); sfx.connect(master);
@@ -106,7 +106,9 @@ export function sWhistle(kind, delay = 0) {
   osc.type = 'sine'; osc.frequency.value = 2850 + Math.random() * 60;
   lfo.frequency.value = 32; lg.gain.value = 120; lfo.connect(lg); lg.connect(osc.frequency);
   g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.16, t0 + 0.02); g.gain.setValueAtTime(0.16, t0 + dur - 0.05); g.gain.linearRampToValueAtTime(0, t0 + dur);
-  osc.connect(g); g.connect(sfx); const w = wetTo(0.25); g.connect(w);
+  // v86: il fischio dell'arbitro si sente sempre, anche con l'audio spento
+  if (st.on === false) g.connect(ctx.destination); else { osc.connect(g); g.connect(sfx); const w = wetTo(0.25); g.connect(w); }
+  if (st.on === false) osc.connect(g);
   osc.start(t0); lfo.start(t0); osc.stop(t0 + dur + 0.02); lfo.stop(t0 + dur + 0.02);
 }
 

@@ -26,7 +26,7 @@
 </head>
 <body>
 <div id="ui">
-  <h1>OPENLAB <small style="font-size:14px;color:#9c9">v1.3</small></h1>
+  <h1>OPENLAB <small style="font-size:14px;color:#9c9">v1.4</small></h1>
   <div class="sub">Il vero SWOS 96/97 (OpenSWOS) nel browser, per confrontarlo con SPOS · tasto <b>N</b> per le note · registro automatico</div>
 
   <div class="box" id="dataBox">
@@ -56,6 +56,7 @@
 <div id="game"><canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas><div id="hud">● REG + COMANDI · N = nota</div></div>
 <div id="note"><b style="color:#ffe94a">NOTA PER IL COLLAUDO</b><textarea id="noteTxt" placeholder="Cosa hai notato? Cosa fa SWOS che SPOS non fa?"></textarea>
   <div style="text-align:right"><button id="noteCancel">ANNULLA</button><button id="noteSave" class="main">SALVA</button></div></div>
+<div id="saved" style="display:none;position:fixed;left:50%;top:12%;transform:translateX(-50%);background:#ffe94a;color:#000;font:bold 18px system-ui;padding:8px 18px;border-radius:8px;z-index:11">NOTA SALVATA</div>
 <div id="end"><div class="box"><h2>Partita finita</h2><p>Il registro con le note è stato scaricato. Mandamelo in chat.</p>
   <button class="main" onclick="location.href=location.pathname">Nuova partita</button><button id="dlAgain">Scarica di nuovo</button></div></div>
 
@@ -95,7 +96,7 @@ if (q.get('env') && zipBuf) {
     legenda: { f: '[secondi, stato]: stato del gioco 10 volte al secondo (ball: x,y,z,velocita,destX,destY; top/bot: has = ha la palla, ctl = giocatore controllato, pl = [x,y,stato,velocita] per i 11)', note: 'le tue note con lo stato del gioco in quel momento',
       cmd: 'nel 3o elemento di ogni f: k = tasti premuti in quel momento, g = joystick [asse x, asse y, pulsanti premuti]',
       ev: '[secondi, tipo, cosa]: ogni comando nel momento esatto. tipo: kd/ku = tasto giu/su; pd/pu = pulsante joystick giu/su; pa = leva joystick (x,y: -1 sinistra/su, 1 destra/giu)' },
-    versione: 'OpenLab v1.3', infortuni: 'spenti', f: [], note: [], ev: [] };
+    versione: 'OpenLab v1.4', infortuni: 'spenti', f: [], note: [], ev: [] };
   const t0 = performance.now();
   let ready = false;
   const state = () => { if (!ready) return null; try { return JSON.parse(Module.ccall('spos_state', 'string', [], [])); } catch (e) { return null; } };
@@ -155,7 +156,7 @@ if (q.get('env') && zipBuf) {
     pauseToggle(); setTimeout(() => setPause(want, tries - 1), 250);
   };
   let noteOpen = false;
-  const closeNote = keep => { const n = rec.note[rec.note.length - 1]; if (keep) n.testo = $('noteTxt').value; else rec.note.pop(); $('note').style.display = 'none'; noteOpen = false; save(); $('canvas').focus(); setPause(false); };
+  const closeNote = keep => { const n = rec.note[rec.note.length - 1]; if (keep) { n.testo = $('noteTxt').value; const sv = $('saved'); sv.style.display = 'block'; setTimeout(() => sv.style.display = 'none', 1200); } else rec.note.pop(); $('note').style.display = 'none'; noteOpen = false; save(); $('canvas').focus(); setPause(false); };
   // v1.3: con la nota aperta i tasti vanno solo alla casella di testo (prima il gioco se li prendeva e non si poteva scrivere)
   for (const type of ['keydown', 'keyup', 'keypress']) window.addEventListener(type, e => {
     if (!noteOpen || !e.isTrusted) return;   // la P finta che mette in pausa deve arrivare al gioco

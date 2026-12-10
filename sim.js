@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v85';
+export const VERSION = 'v86';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -22,7 +22,7 @@ export const DEFAULTS = {
   // v44: fisica della palla con i valori originali di SWOS (Amiga, 50 Hz) convertiti in metri:
   // 1 unita' di SWOS = 0,1336 m; velocita' SWOS x 0,012945 = m/s; altezza: traversa (15 unita') = 3,4 m
   ballRollDrag: 0,
-  ballRollFric: 10.36,  // SWOS: -16 di velocita' a fotogramma sul prato
+  ballRollFric: 9.1,    // v86: SWOS -16 a fotogramma, misurato nei registri: 9,1 m/s2
   ballAirFric: 6.47,    // SWOS: -10 in aria
   ballAirDrag: 0,
   gravity: 39.85,       // SWOS: 0,0703 unita'/fotogramma^2 (in altezza)
@@ -176,7 +176,7 @@ export function createGame(cfgOverrides = {}) {
   // v51: campo di SWOS: attrito a terra e rimbalzi (orizzontale e verticale) dalle tabelle originali
   { const P = PITCHES[cfg.pitch === 'CASUALE' ? PITCH_KEYS[Math.floor(rnd() * 7)] : cfg.pitch] || PITCHES.NORMALE;
     cfg.pitchType = Object.keys(PITCHES).find(k => PITCHES[k] === P);
-    cfg.ballRollFric = (16 + P.fr) * 10.36 / 16; cfg.bounceH = (256 - P.bh) / 256; cfg.bounce = (256 - P.bv) / 256; }
+    cfg.ballRollFric = (16 + P.fr) * 9.1 / 16; /* v86: frenata misurata in SWOS */ cfg.bounceH = (256 - P.bh) / 256; cfg.bounce = (256 - P.bv) / 256; }
   const g = {
     cfg,
     half: 1, clock: 0, score: [0, 0],
@@ -223,8 +223,8 @@ export function createGame(cfgOverrides = {}) {
   if (cfg.teamsData) for (let t = 0; t < 2; t++) {
     const T = cfg.teamsData[t]; if (!T) continue;
     g.teams[t].name = T.name; g.teams[t].key = T.key;
-    g.players.filter(p => p.team === t).forEach((p, i) => { const d = T.players[i]; p.name = d.name; p.num = d.num; p.sk = { ...d.sk }; p.skin = d.skin; if (d.injured) p.injured = true; });
-    g.bench[t] = T.players.slice(11, 16).map((d, i) => ({ name: d.name, num: d.num, role: d.role, sk: { ...d.sk }, skin: d.skin, injured: !!d.injured, used: false, lk: 60 + t * 11 + i * 5 }));
+    g.players.filter(p => p.team === t).forEach((p, i) => { const d = T.players[i]; p.name = d.name; p.num = d.num; p.sk = { ...d.sk }; p.pos = d.pos; p.skin = d.skin; if (d.injured) p.injured = true; });
+    g.bench[t] = T.players.slice(11, 16).map((d, i) => ({ name: d.name, num: d.num, role: d.role, pos: d.pos, sk: { ...d.sk }, skin: d.skin, injured: !!d.injured, used: false, lk: 60 + t * 11 + i * 5 }));
     if (T.tactic && TACTICS[T.tactic] && !(t === 0 && cfg.humanTactic)) setTactic(g, t, T.tactic);
   }
   setKickoff(g, 0);
@@ -432,7 +432,8 @@ export function tacticShape(key) {
 function tacticalPos(g, p) {
   const a = g.teams[p.team].attack;
   if (!(p.slot >= 0)) return { x: 0, z: -a * (HL - 2) };
-  const pb = g.tacBall || ballLanding(g);
+  // v86: come SWOS (§10.8) la squadra si sposta guardando dove sara' la palla al fotogramma dopo, non dove atterra
+  const pb = g.tacBall || { x: g.ball.x + (g.ball.vx || 0) / 50, z: g.ball.z + (g.ball.vz || 0) / 50 };
   const q = toSw(g, p.team, pb.x, pb.z);
   const qx = clamp(q.X, 0, 700), qy = clamp(q.Y, 0, 900);
   let xq = 0; while (xq < 4 && qx >= QX[xq]) xq++;
@@ -442,10 +443,7 @@ function tacticalPos(g, p) {
   const cell = tacOf(g, p.team).p[swSlot(g, p)][xq + 5 * yq];
   const X = clamp(xo + SWX[cell >> 4] - 4, 81, 590), Y = clamp(yo + SWY[cell & 15], 129, 769);
   let { x, z } = fromSw(g, p.team, X, Y);
-  if (g.cfg.offside) {
-    const line = offsideLine(g, p.team);
-    if (z * a > line - 0.8 && z * a > 0) z = (line - 0.8) * a;
-  }
+  // v86: niente freno sulla linea del fuorigioco: in SWOS gli attaccanti vanno alla loro posizione e il tempo del passaggio lo decidi tu
   return { x, z };
 }
 
@@ -589,6 +587,14 @@ function setRestart(g, type, team, x, z, forcedTaker) {
 // 'att' per chi batte, 'def' per gli altri; coordinate di SWOS dal fondo della propria meta' campo,
 // +-1000 = spostamento rispetto al pallone; 22222 = segue la posizione normale
 const SW_RT = {
+  // v86: le 14 tabelle delle punizioni di SWOS (7 zone davanti all'area, per chi batte e per chi difende)
+  FreeKickLeft1: { att: [[250,5],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[160,522],[300,500],[-1030,-25],[1000,-15],[240,611],[280,605]], def: [[250,2],[1043,-37],[1048,-29],[280,27],[210,22],[190,22],[250,27],[340,50],[340,88],[22222,22222],[22222,22222]] },
+  FreeKickLeft2: { att: [[250,5],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[160,522],[250,411],[-1030,-25],[1000,-15],[240,611],[280,611]], def: [[250,2],[1030,-41],[1037,-36],[1043,-31],[1048,-26],[200,22],[250,33],[280,38],[310,11],[22222,22222],[22222,22222]] },
+  FreeKickLeft3: { att: [[250,5],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[160,522],[250,411],[-1030,-25],[1000,-15],[240,611],[280,611]], def: [[250,2],[1014,-53],[1023,-50],[1031,-47],[1038,-44],[200,22],[250,33],[280,38],[310,11],[22222,22222],[22222,22222]] },
+  FreeKickCenter: { att: [[250,5],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[-1090,20],[-1035,-35],[1020,-60],[1120,30],[-1020,-10],[1040,-15]], def: [[250,2],[-1015,-54],[-1005,-55],[1005,-55],[1015,-54],[-1080,20],[-1050,-55],[1060,-45],[1070,40],[22222,22222],[22222,22222]] },
+  FreeKickRight1: { att: [[250,5],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[-1000,-15],[1030,-25],[250,411],[340,522],[220,611],[260,611]], def: [[250,2],[-1038,-44],[-1031,-47],[-1023,-50],[-1014,-53],[190,11],[220,38],[250,33],[300,22],[22222,22222],[22222,22222]] },
+  FreeKickRight2: { att: [[250,5],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[-1000,-15],[1030,-25],[250,411],[340,522],[220,611],[260,611]], def: [[250,2],[-1048,-26],[-1043,-31],[-1037,-36],[-1030,-41],[190,11],[220,38],[250,33],[300,22],[22222,22222],[22222,22222]] },
+  FreeKickRight3: { att: [[250,5],[22222,22222],[22222,22222],[22222,22222],[22222,22222],[-1000,-15],[1030,-25],[200,500],[340,522],[220,605],[260,611]], def: [[250,2],[290,22],[220,27],[-1048,-29],[-1043,-37],[160,88],[160,50],[250,27],[310,22],[22222,22222],[22222,22222]] },
   CornerLeft: { att: [[250,5],[100,600],[200,277],[300,277],[490,600],[150,500],[250,600],[350,500],[450,555],[210,611],[290,611]], def: [[250,2],[175,38],[225,22],[275,22],[325,38],[150,111],[200,55],[300,83],[400,166],[200,300],[300,300]] },
   CornerRight: { att: [[250,5],[10,600],[200,277],[300,277],[400,277],[50,555],[150,500],[250,600],[350,500],[210,611],[290,611]], def: [[250,2],[175,38],[225,22],[275,22],[325,38],[100,166],[200,83],[300,55],[350,111],[200,300],[300,300]] },
   GoalOutLeft: { att: [[290,10],[100,166],[200,133],[300,133],[400,166],[100,355],[200,277],[300,277],[400,355],[200,444],[300,444]], def: [[250,11],[100,144],[200,144],[300,144],[400,144],[100,244],[200,277],[300,277],[400,244],[200,444],[300,444]] },
@@ -618,6 +624,10 @@ function swRestartName(g, type, team) {
   if (type === 'throw') return 'ThrowIn' + (bt.Y < 342 ? 'Forward' : bt.Y < 556 ? 'Center' : 'Back') + (bt.X >= 336 ? 'Right' : 'Left');
   if (type === 'corner') return bt.X >= 336 ? 'CornerLeft' : 'CornerRight';
   if (type === 'goalkick') return bt.X < 336 ? 'GoalOutRight' : 'GoalOutLeft';
+  if (type === 'freekick') { // v86 (SWOS §14.2a): solo nella fascia davanti all'area; 7 zone in larghezza
+    if (bt.Y < 567 || bt.Y > 682) return null;
+    const X = bt.X; return 'FreeKick' + (X < 153 ? 'Right3' : X < 261 ? 'Right2' : X < 309 ? 'Right1' : X < 362 ? 'Center' : X < 410 ? 'Left3' : X < 518 ? 'Left2' : 'Left1');
+  }
   return null;
 }
 
@@ -692,7 +702,7 @@ function foul(g, off, vic, behind) {
   g.pending = { type: inBox ? 'penalty' : 'freekick', team: vTeam, x: vic.x, z: vic.z, card, offender: off.id };
   g.events.push({ type: 'foul', offender: off.id, victim: vic.id, penalty: inBox });
   // v34: infortunio semplice: piu' probabile sui falli da dietro e su quelli da cartellino; resta fino a fine partita
-  if (g.cfg.injuries && !vic.injured && vic.role !== 'GK' && !g.players.some(q => q.injured && q.team === vic.team) && rnd() < (behind ? 0.22 : 0.08) + (card ? 0.08 : 0)) {
+  if (g.cfg.injuries && !vic.injured && vic.role !== 'GK' && !g.players.some(q => q.injured && q.team === vic.team) && rnd() < (behind ? 0.1 : 0.04) + (card ? 0.03 : 0)) { // v86: piu' rari, come SWOS (~8% per contatto)
     vic.injured = true; g.events.push({ type: 'injury', player: vic.id });
     vic.state = 'down'; vic.st = 3.5; vic.hurt = 3.5; vic.vx = vic.vz = 0; // v36: resta a terra dolorante per qualche secondo
   }
@@ -794,10 +804,12 @@ function doKick(g, p, kind, power, dirIn, human, target) {
     dir = rotate(dir, gauss() * (1 - sk(p, 'pas')) * 0.08);
   } else {
     // v44: tiro di SWOS: forza fissa (2208) + abilita' (in area conta la "finalizzazione"); NON dipende da quanto tieni premuto
+    // v86: come SWOS due abilita' separate: in area conta la finalizzazione, altrove la potenza di tiro ("velocity")
     const ss = sk(p, 'sho'), og = oppGoalZ(g, p.team);
+    const pw = (p.sk.pow ?? p.sk.sho) / 7, fi = (p.sk.fin ?? p.sk.sho) / 7;
     const toGoal = Math.abs(og - b.z) < 35 && (dir.z * Math.sign(og - b.z)) > 0.6;
     const close = Math.abs(b.x) < 12.8 && Math.abs(og - b.z) < 12.3;
-    speed = (2208 + (toGoal ? (close ? SW_FIN_INC : SW_KICK_INC)[SW_SKILL(ss)] : 0)) * SW_V;
+    speed = (2208 + (toGoal ? (close ? SW_FIN_INC[SW_SKILL(fi)] : SW_KICK_INC[SW_SKILL(pw)]) : 0)) * SW_V;
     vy = 1.25 * SW_DZ;
     if (!human) { speed *= 0.92 + power * 0.12; vy *= 0.55 + power * 0.5; dir = rotate(dir, gauss() * (1 - ss) * 0.09); }
   }
@@ -844,12 +856,16 @@ function startSlide(g, p, dir) {
 // ---------- colpo di testa a tempo (tuffo o in salto) e rovesciata ----------
 // il fire fa partire il tuffo nella direzione della leva: se il tempo e' giusto il pallone viene colpito
 // e parte dritto con l'angolo dell'impatto (direzione del tuffo + direzione da cui arriva il pallone), senza effetto
-function startHeader(g, p, dir, dive) {
+function startHeader(g, p, dir, dive, moveDir) {
   if (p.state !== 'run') return;
   const d = norm(dir.x, dir.z);
   const hd = (d.x || d.z) ? d : { x: p.fx, z: p.fz };
   p.fx = hd.x; p.fz = hd.z; p.hdir = hd; p.headDone = false; p.hStatic = !dive && !(d.x || d.z); // v52: leva al centro = colpo di testa da fermo (SWOS)
-  if (dive) { p.state = 'dhead'; p.st = 0.42; p.vx = hd.x * 7.5; p.vz = hd.z * 7.5; }
+  if (dive) { // v86: tuffo di testa di SWOS (§13.1): parte a 2048, -72 a fotogramma per 13 fotogrammi, poi atterra
+    const mv = moveDir ? norm(moveDir.x, moveDir.z) : hd;
+    p.state = 'dhead'; p.st = 0.85; p.hT = 0; p.hU = 2048; p.hmv = mv;
+    const v = 2048 * SW_V * (g.cfg.playerSpeed / 8.2); p.vx = mv.x * v; p.vz = mv.z * v;
+  }
   else { p.state = 'jhead'; p.st = 0.38; p.vx *= 0.5; p.vz *= 0.5; }
   p.dvx = p.dvz = 0;
   g.events.push({ type: dive ? 'diveHeader' : 'jumpHeader' });
@@ -870,7 +886,7 @@ function headerHit(g, p) {
     // da fermo: 1792, verso la leva (o dove guardi); la palla che scende viene spinta giu' (velocita' verticale invertita e dimezzata)
     out = inp; sp = 1792 - skillLoss; vyU = null;
   } else {
-    sp = ((gkTick(g) & 2) ? 1024 : 2048) * 1.25;          // slancio pieno o dimezzato al momento del colpo
+    sp = (p.state === 'dhead' ? (p.hU || 2048) : 2048) * 1.25;   // v86 (SWOS): la palla esce a 1,25 volte lo slancio del tuffo
     let ang = Math.atan2(face.x * inp.z - face.z * inp.x, face.x * inp.x + face.z * inp.z); // angolo leva-sguardo
     const step = Math.round(Math.abs(ang) / (Math.PI / 4)), sg = Math.sign(ang) || 1;
     vyU = 0.625;
@@ -1360,6 +1376,7 @@ function humanControl(g, inp, dt) {
   const released = !inp.fire && g.prevFire;
   const hasDir = inp.dx !== 0 || inp.dz !== 0;
   const inRestart = g.mode === 'restart' && g.restart.taker === p.id;
+  g.hFireT = pressed && hasDir ? 0.2 : Math.max(0, (g.hFireT || 0) - dt);   // v86: i tuoi compagni colpiscono di testa solo col tuo fuoco
   let holding = g.gkHold && g.gkHold.id === p.id;
   if (holding) { g.gkHold.t += dt; if (dropBall(g, p)) holding = false; } // v30: tempo massimo con la palla in mano
 
@@ -1412,22 +1429,26 @@ function humanControl(g, inp, dt) {
     const d = dist2(p, b);
     if (inRestart) { if (sinceReady(g) > 0.25) g.hold = { on: true, t: 0 }; }
     else if (holding) g.hold = { on: true, t: 0 };
-    else if (g.mode === 'play' && b.y >= 0.9 && d < 5) {
-      // palla alta: rovesciata (opzione, leva indietro) oppure colpo di testa a tempo
+    else if (g.mode === 'play' && b.y >= 9 * SW_Z && d <= 6.6) {
+      // v86 (SWOS §8.3-F): palla sopra le 8 unita' (~2 m) ed entro 49 unita' (~6,5 m): col fuoco e una direzione e' un tuffo di testa
       const back = hasDir && (inp.dx * oldF.x + inp.dz * oldF.z) < -0.5;
-      if (c.bicycle && back && d < 2.3 && b.y > 0.8 && b.y < 2.7) doBicycle(g, p, { x: inp.dx, z: inp.dz }); // v52: finestra un po' piu' larga
-      else startHeader(g, p, hasDir ? { x: inp.dx, z: inp.dz } : oldF, b.y < 1.7);
+      if (c.bicycle && back && d < 2.3 && b.y < 2.7) doBicycle(g, p, { x: inp.dx, z: inp.dz }); // v52: finestra un po' piu' larga
+      else if (hasDir) startHeader(g, p, { x: inp.dx, z: inp.dz }, true);
+      else if (d < 1.2) startHeader(g, p, oldF, false);        // leva al centro e palla addosso: colpo di testa da fermo
     }
     else if (d < 2.4 && b.y < 1.0) g.hold = { on: true, t: 0, dir: { x: p.fx, z: p.fz }, play: true, kicked: false };
     else if (g.mode === 'play') {
       // v85 (SWOS): la scivolata parte solo con la palla tra 1,1 e 6,5 m; se il secondo uomo e' piu' vicino al pallone
       // (e a tiro) e la palla e' bassa, scivola anche lui da solo, verso il pallone
+      // v86 (SWOS §8.3-E e §8.9): scivola UNO solo, il piu' vicino alla palla; serve una direzione;
+      // il secondo uomo scivola solo se la palla l'hanno toccata gli avversari (mai mentre stai per passare)
       const sId = g.support && g.support[0], s = sId != null ? g.players[sId] : null;
-      if (s && s.state === 'run' && b.y < 1.8) {
+      let sDid = false;
+      if (s && hasDir && s.state === 'run' && b.y < 1.8 && g.lastTouch.team === 1) {
         const ds = dist2(s, b);
-        if (ds > 1.1 && ds <= 6.5 && ds <= d && s.slideCool <= 0) { startSlide(g, s, norm(b.x - s.x, b.z - s.z)); s.slideHold = 0; }
+        if (ds > 1.1 && ds <= 6.5 && ds < d && s.slideCool <= 0) { startSlide(g, s, norm(b.x - s.x, b.z - s.z)); s.slideHold = 0; sDid = true; }
       }
-      if (d <= 6.5) { startSlide(g, p, { x: p.fx, z: p.fz }); p.slideHold = 0; }
+      if (!sDid && hasDir && d <= 6.5 && b.y < 1.8) { startSlide(g, p, { x: p.fx, z: p.fz }); p.slideHold = 0; }
     }
   }
   // scivolata: piu' tieni premuto, piu' lontano va la palla
@@ -1623,7 +1644,7 @@ function aiPlayer(g, p, dt) {
     const lead = clamp(dist2(p, b) / 12, 0, 0.6);
     goTo(g, p, b.x + b.vx * lead, b.z + b.vz * lead * c.vScale, 1);
     const opp = nearestOpponent(g, { x: b.x, z: b.z, team: p.team });
-    if (opp.d < 1.0 && dist2(p, b) < 2.2 && b.y < 0.5 && p.slideCool <= 0 && rnd() < c.aiSkill * 0.06) {
+    if (opp.d < 1.0 && dist2(p, b) > 1.1 && dist2(p, b) < 2.2 && b.y < 0.5 && p.slideCool <= 0 && rnd() < c.aiSkill * 0.012) { // v86: piu' rare (in SWOS il computer fa pochi falli)
       startSlide(g, p, norm(b.x - p.x, b.z - p.z));
     }
     aiTryHeader(g, p);
@@ -1641,18 +1662,20 @@ function aiPlayer(g, p, dt) {
 
 function aiTryHeader(g, p) {
   const b = g.ball, c = g.cfg;
-  if (p.state !== 'run' || p.cool > 0 || b.y < 0.6 || b.y > 2.7) return;
-  const d = dist2(p, b);
-  // il computer prende il tempo: parte quando il pallone sta per arrivare
-  const rel = ((p.x - b.x) * b.vx + (p.z - b.z) * b.vz) / (d || 1);
-  if (d > 2.2 || (d > 1.0 && rel < 2)) return;
+  if (p.team === 0 && !(g.hFireT > 0)) return;           // v86 (SWOS): la tua squadra colpisce di testa solo se premi il fuoco
+  if (p.state !== 'run' || p.cool > 0) return;
+  // v86: tuffo di SWOS: parte se tra un attimo la palla sara' tra 1,8 e 3,4 m e a portata di tuffo
+  const t = 0.1, bx = b.x + b.vx * t, bz = b.z + b.vz * t * c.vScale, by = b.y + (b.vy || 0) * t - 0.5 * c.gravity * t * t;
+  if (by < 1.8 || by > 3.4 || b.y < 1.2) return;
+  const d = Math.hypot(bx - p.x, (bz - p.z) / c.vScale);
+  if (d > 2.6) return;
   const a = g.teams[p.team].attack, og = oppGoalZ(g, p.team), z0 = ownGoalZ(g, p.team);
   const nearOwn = Math.abs(b.z - z0) < 30;
   const dir = nearOwn ? norm(Math.sign(b.x || 1) * 0.6, a) : norm((-b.x + (rnd() - 0.5) * 5) * 0.8, (og - p.z) / c.vScale);
-  if (c.bicycle && !nearOwn && Math.abs(og - p.z) < 18 && (p.fx * dir.x + p.fz * dir.z) < -0.4 && d < 1.6 && b.y > 0.9 && b.y < 2.3 && rnd() < 0.25) {
+  if (c.bicycle && !nearOwn && Math.abs(og - p.z) < 18 && (p.fx * dir.x + p.fz * dir.z) < -0.4 && d < 1.6 && b.y < 2.3 && rnd() < 0.25) {
     doBicycle(g, p, dir); return;
   }
-  startHeader(g, p, dir, b.y < 1.7 && d > 0.7);
+  startHeader(g, p, dir, true, norm(bx - p.x, (bz - p.z) / c.vScale));
 }
 
 function aiWithBall(g, p) {
@@ -2065,8 +2088,11 @@ function movePlayers(g, dt) {
       if (sp > 0) { p.vx *= ns / sp; p.vz *= ns / sp; }
       if (p.st <= 0) { p.state = 'down'; p.st = 0.25; }
     } else if (p.state === 'dhead') {
-      p.st -= dt; const f = Math.exp(-2.5 * dt); p.vx *= f; p.vz *= f;
-      if (p.st <= 0) { p.state = 'down'; p.st = 0.45; }
+      p.st -= dt; p.hT = (p.hT || 0) + dt; const fr = dt * 50;
+      if (p.hT < 0.26) p.hU = Math.max(0, (p.hU || 0) - 72 * fr); else p.hU = (p.hU || 0) * Math.pow(0.5, fr);
+      const v = p.hU * SW_V * (c.playerSpeed / 8.2), mv = p.hmv || { x: p.fx, z: p.fz };
+      p.vx = mv.x * v; p.vz = mv.z * v;
+      if (p.st <= 0) { p.state = 'down'; p.st = 0.15; }
     } else if (p.state === 'jhead') {
       p.st -= dt; p.vx *= 0.9; p.vz *= 0.9; if (p.st <= 0) p.state = 'run';
     } else if (p.state === 'bike') {
@@ -2088,9 +2114,12 @@ function movePlayers(g, dt) {
     if (d < 0.9 && g.mode === 'play') {
       for (const [s, o] of [[a, b], [b, a]]) {
         if (s.state === 'slide' && s.st > (s.slideDown ?? (g.cfg.slideTime - g.cfg.slideMove)) && o.team !== s.team && o.state === 'run' && !(g.gkHold && g.gkHold.id === o.id)) {
+          // v86 (SWOS §14.2): si abbatte solo chi controlla il gioco per la sua squadra (o ha la palla), e c'e' fallo
+          // solo se era vicino al pallone (entro ~3,8 m) e la scivolata non l'ha preso prima
+          const oCtl = o.team === 0 ? g.controlled === o.id : (g.dribbler === o.id || dist2(o, g.ball) < 1.5);
+          if (!oCtl) continue;
           o.state = 'down'; o.st = 1.0; g.events.push({ type: 'tackled' });
-          // fallo se la scivolata non ha preso prima il pallone
-          if (!s.slideWonBall) {
+          if (!s.slideWonBall && dist2(o, g.ball) <= 3.8) {
             const behind = (s.fx * o.fx + s.fz * o.fz) > 0.5 && len(o.vx, o.vz) > 1;
             foul(g, s, o, behind);
             return;
@@ -2169,7 +2198,8 @@ function ballTouches(g) {
   for (const p of active(g)) {
     if ((p.state !== 'dhead' && p.state !== 'jhead') || p.headDone) continue;
     const d = dist2(p, b);
-    const ok = p.state === 'dhead' ? (d < 1.0 && b.y > 0.2 && b.y < 1.7) : (d < 0.85 && b.y > 1.3 && b.y < 2.8);
+    // v86 (SWOS): il tuffo colpisce solo nei primi 8 fotogrammi, entro ~1,1 m, con la palla tra 8 e 15 unita' (1,8-3,4 m)
+    const ok = p.state === 'dhead' ? ((p.hT || 0) <= 0.19 && d < 1.1 && b.y >= 1.8 && b.y <= 3.45) : (d < 0.85 && b.y > 1.3 && b.y < 2.8);
     if (ok) { headerHit(g, p); return; }
   }
   let best = null, bd = 1e9;
