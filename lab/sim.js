@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v92';
+export const VERSION = 'v93';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -710,8 +710,10 @@ function foul(g, off, vic, behind) {
   g.events.push({ type: 'foul', offender: off.id, victim: vic.id, penalty: inBox });
   // v34: infortunio semplice: piu' probabile sui falli da dietro e su quelli da cartellino; resta fino a fine partita
   if (g.cfg.injuries && !vic.injured && vic.role !== 'GK' && !g.players.some(q => q.injured && q.team === vic.team) && rnd() < (behind ? 0.1 : 0.04) + (card ? 0.03 : 0) + (g.cfg.fatigue && (vic.en ?? 1) < 0.12 ? 0.08 : 0)) { // v86: piu' rari, come SWOS (~8% per contatto)
-    vic.injured = true; g.events.push({ type: 'injury', player: vic.id });
+    const grave = rnd() < 0.3; // v93: infortunio grave: esce in barella e non puo' continuare
+    vic.injured = true; g.events.push({ type: 'injury', player: vic.id, grave });
     vic.state = 'down'; vic.st = 3.5; vic.hurt = 3.5; vic.vx = vic.vz = 0; // v36: resta a terra dolorante per qualche secondo
+    if (grave) { vic.grave = true; vic.st = 99; vic.hurt = 99; g.stretcher = { id: vic.id, t: 0, x: -HW - 1.2, z: vic.z, sx: -HW - 1.2, sz: vic.z, phase: 'come' }; }
   }
 }
 
@@ -1031,6 +1033,25 @@ export function requestSub(g, team, outId, benchIdx) {
 }
 // v70: sequenza del cambio: chi esce raggiunge la linea a meta' campo, cinque con chi entra, poi uno va in panchina e l'altro entra
 export const SUB_LINE = { x: -(HW + 0.25), zIn: 0.3, zOut: -0.3 }; // v91: vicini per l'abbraccio
+// v93: barella: due infermieri entrano, caricano l'infortunato e lo portano fuori; poi entra un sostituto (se ci sono cambi)
+function stepStretcher(g, dt) {
+  const S = g.stretcher, v = g.players[S.id]; S.t += dt;
+  for (const q of g.players) { q.vx = q.vz = q.dvx = q.dvz = 0; if (q.state !== 'down') q.state = 'run'; }
+  if (!S.T1) { const d = Math.hypot(v.x - S.sx, v.z - S.sz); S.T1 = Math.max(1.4, d / 7); S.T2 = S.T1 + 1.3; S.T3 = S.T2 + Math.max(1.6, d / 5.5); } // tempi decisi all'inizio
+  const T1 = S.T1, T2 = S.T2, T3 = S.T3;
+  const lerp = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
+  if (S.t < T1) { S.phase = 'come'; S.x = lerp(S.sx, v.x + 0.5, S.t / T1); S.z = lerp(S.sz, v.z, S.t / T1); }
+  else if (S.t < T2) { S.phase = 'load'; S.x = v.x + 0.5; S.z = v.z; if (!S.vx) { S.vx = v.x; S.vz = v.z; } }
+  else if (S.t < T3) { S.phase = 'carry'; const k = (S.t - T2) / (T3 - T2); S.x = lerp(S.vx + 0.5, -HW - 2.5, k); S.z = lerp(S.vz, S.sz, k); v.x = S.x - 0.5; v.z = S.z; }
+  else {
+    // fuori: entra un sostituto (stesso tipo, portiere col portiere) oppure si resta in dieci
+    const bi = g.bench && g.subsLeft[v.team] > g.subQueue.filter(q => q.team === v.team).length ? g.bench[v.team].findIndex(b => !b.used && (b.role === 'GK') === (v.role === 'GK')) : -1;
+    v.state = 'run'; v.st = 0; v.hurt = 0; v.x = -HW - 2.5; v.z = S.sz;
+    if (bi >= 0) requestSub(g, v.team, v.id, bi);
+    else { v.off = true; v.x = -HW - 30; }
+    g.stretcher = null; g.modeT = 0.81; g.events.push({ type: 'stretcherOut', player: v.id });
+  }
+}
 function updateSubSeq(g, dt, input) {
   const S = g.subSeq, it = S.list[S.i];
   if (!it) { g.subSeq = null; for (const p of g.players) p.five = false; return true; }
@@ -1042,6 +1063,7 @@ function updateSubSeq(g, dt, input) {
     for (const q of g.players) { q.vx = q.vz = 0; q.dvx = q.dvz = 0; if (q.state !== 'down') q.state = 'run'; }
     p.x = SUB_LINE.x - 0.3; p.z = SUB_LINE.zIn; p.fx = 0; p.fz = -1; p.vx = p.vz = 0;
     L.stage = 'line'; S.phase = 'walk'; S.t = 0;
+    if (it.grave) { L.stage = null; L.done = true; S.phase = 'enter'; S.t = 0; return false; } // v93: dopo la barella entra subito il sostituto
   }
   if (S.phase === 'walk') {
     const dx = SUB_LINE.x - L.x, dz = SUB_LINE.zOut - L.z, d = Math.hypot(dx, dz);
@@ -1081,7 +1103,9 @@ function applySubs(g) {
     g.leavers.push(L);
     // v70: prima di uscire si battono il cinque a bordo campo, davanti al quarto uomo con la lavagnetta
     g.subSeq = g.subSeq || { list: [], i: 0, phase: 'start', t: 0 };
-    g.subSeq.list.push({ L, pid: p.id, team: q.team, outNum: old.num, outName: old.name, inNum: b.num, inName: b.name });
+    const wasGrave = !!p.grave; p.grave = false;
+    g.subSeq.list.push({ L, grave: wasGrave, pid: p.id, team: q.team, outNum: old.num, outName: old.name, inNum: b.num, inName: b.name });
+    (g.outList = g.outList || []).push({ team: q.team, name: old.name, en: p.en ?? 1, inj: p.grave ? 3 : 0 }); // v93: per il campionato (condizione di chi esce)
     p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id; { const sk0 = p.skin; p.skin = b.skin; b.skin = sk0; }
     p.injured = !!b.injured; p.hurt = 0; p.en = 1; p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
     b.used = true; b.name = old.name; b.num = old.num; b.sk = old.sk; b.lk = old.lk; b.out = true;
@@ -1287,6 +1311,7 @@ export function step(g, input, dtReal) {
     g.prevFire = inp.fire; return;
   }
   if (g.mode === 'goal' && g.modeT > CELEB_T) setKickoff(g, g.restart.team);
+  if (g.mode === 'foul' && g.stretcher) { stepStretcher(g, dt); g.prevFire = inp.fire; return; }
   if (g.mode === 'foul' && g.modeT > 0.8) {
     if (g.pending.card) startReferee(g); else doPending(g);
   }
