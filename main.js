@@ -1621,7 +1621,7 @@ function drawBench(g) {
         c.shoulders[1].rotation.set(0.02, 0, -0.2); c.elbows[1].rotation.x = -0.08; // v100: braccia lungo il corpo, staccate dai fianchi
         c.shoulders[0].rotation.set(0.02, 0, 0.2); c.elbows[0].rotation.x = -0.08;
         benchArrow.visible = !sw; benchArrow.position.set(c.root.position.x, 3.4 + Math.sin(tt * 4) * 0.12, c.root.position.z);
-        setBubble((TAC_NAMES[g.teams[0].tactic] || g.teams[0].tactic) + '!'); bubble.spr.visible = !sw; bubble.spr.position.set(c.root.position.x, 4.4, c.root.position.z + 1.2);
+        /* v113: niente piu' nuvoletta (copriva la freccia) */
       } else { pose(c, { state: 'run', speed: 0, anim: 0, coach: true }); // v97: anche a riposo braccia giu', una un po' larga e l'altra lungo il busto
         c.shoulders[1].rotation.set(0.02, 0, -0.2); c.elbows[1].rotation.x = -0.08; c.shoulders[0].rotation.set(0.02, 0, 0.2); c.elbows[0].rotation.x = -0.08; }
       { const cm = crewMove(g, { x: S.BENCH.x + 1.3, z: z0 + (t ? -4.6 : 4.6) }, 2.2 + t * 0.3); if (cm) crewApply(c, cm); } } /* v100: braccia lungo il corpo, staccate dai fianchi; v106: esce e rientra anche l'allenatore */
@@ -2298,7 +2298,14 @@ let padPausePrev = false;
 let padSeen = false;
 // v61: due colpetti rapidi a destra o a sinistra a palla ferma aprono la panchina, come in SWOS
 let rawSX = 0, tapPrev = 0, taps = [];
-let bxTaps = [];
+let bxTaps = [], btPrevY = 0, btPrevF = false;
+function benchTouchNav() { // v113: col telefono nella panchina comandano joystick (su/giu' = freccia, tre colpetti di lato = esci) e tasto TIRO (= conferma)
+  const on = menuName === 'bench' && bn.stage === 'pick' && document.body.classList.contains('touch');
+  const sy = on && Math.abs(touch.dz) > 0.5 && Math.abs(touch.dz) >= Math.abs(touch.dx) ? Math.sign(touch.dz) : 0, f = on && touch.fire;
+  if (on && sy && sy !== btPrevY) menuAction(sy < 0 ? 'up' : 'down');
+  if (on && f && !btPrevF) menuAction('ok');
+  btPrevY = sy; btPrevF = f;
+}
 function benchExitTap(now) { // v112: tre colpetti veloci a destra o a sinistra chiudono la panchina (come in SWOS)
   if (menuName !== 'bench' || bn.stage !== 'pick') { bxTaps = []; return; }
   if (bxTaps.length && now - bxTaps[bxTaps.length - 1] < 70) return; bxTaps = bxTaps.filter(t => now - t < 650); bxTaps.push(now);
@@ -2473,7 +2480,7 @@ function menuMusic(on) {
 ['keydown', 'pointerdown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { if (musWant && menuMus && menuMus.paused) menuMusic(true); }, { passive: true }));
 function showMenu(name) {
   const prevMenu = menuName;
-  if (name !== 'bench') document.body.classList.remove('benchmini'); // v111
+  if (name !== 'bench') document.body.classList.remove('benchmini', 'benchpick'); // v111
   for (const o of OVERLAYS) $(o).classList.toggle('show', o === name);
   menuName = name;
   const env = !!name && (MENU_ENV.includes(name) || (name === 'options' && !matchLive()));
@@ -3265,7 +3272,7 @@ $('optclose').addEventListener('click', () => { if (optSub) { openOptSub(null); 
 // pausa
 function openPause() { if (!started || menuName) return; focusIdx.pause = 0; $('pause').classList.remove('exitmode', 'ht'); $('pause').querySelector('h2').textContent = 'PAUSA'; $('resume').textContent = 'Riprendi'; startPauseBg(); showMenu('pause'); }
 let resumeT = 0; // v104: uscendo dagli highlights della pausa si vede la scena vera ferma un attimo prima di ripartire
-function resumeGame() { const ht = !!(game && game.htFlow && game.htFlow.ph === 'menu'); if (!ht) flushSubsNow(); if (menuName === 'pause' && pauseBg && !ht) { resumeT = 1.5; message('PRONTI…', 1.4); } for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; pauseBg = null; rc.init = false; document.body.classList.remove('menuenv', 'benchmini'); if (musWant) menuMusic(false); if (game) game.prevFire = true; keys.clear(); if (ht) { $('pause').classList.remove('ht'); htFastForward(); } }
+function resumeGame() { const ht = !!(game && game.htFlow && game.htFlow.ph === 'menu'); if (!ht) flushSubsNow(); if (menuName === 'pause' && pauseBg && !ht) { resumeT = 1.5; message('PRONTI…', 1.4); } for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; pauseBg = null; rc.init = false; document.body.classList.remove('menuenv', 'benchmini', 'benchpick'); if (musWant) menuMusic(false); if (game) game.prevFire = true; keys.clear(); if (ht) { $('pause').classList.remove('ht'); htFastForward(); } }
 $('pausebtn').addEventListener('click', openPause);
 // v72: cambio inquadratura anche col dito (icona della telecamera in alto)
 // v90: volo tipo drone tra un'inquadratura e l'altra (0,7 s), con fermo immagine opzionale
@@ -4079,25 +4086,39 @@ function benchCamera(dt) {
 // v90b: panchina come concordato: prima si sceglie in 3D (freccia) chi entra o l'allenatore; poi si apre il menu':
 // giocatore -> chi esce dal campo; allenatore -> moduli e scambi di posizione tra i titolari
 function openBench() { bcam.p = null; if (!started) return; bn.out = bn.in = null; bn.stage = 'pick'; bn.pickI = 0; renderBench(); focusIdx.bench = 0; showMenu('bench'); }
-function drawBenchMini(g, list) { // v110: campetto essenziale in basso a destra nella panchina: numero, fatica in %, infortunati, chi esce
+function drawBenchMini(g, list) { // v110: campetto essenziale nella panchina: numero, fatica in %, infortunati, chi esce
   let cv = $('bnmini'); if (!cv) { cv = document.createElement('canvas'); cv.id = 'bnmini'; document.body.appendChild(cv); }
-  { const r = radarCv.getBoundingClientRect(), ok = r.width > 20 && r.height > 20, pr = $('bench').querySelector('.panel').getBoundingClientRect(); // v112: dall'angolo del radar, piu' grande (fino a poco sopra il riquadro della panchina)
-    const top = ok ? r.top : 58, right = ok ? r.right : innerWidth - 12, h = Math.max(120, Math.min(document.body.classList.contains('touch') ? 9999 : (ok ? r.height : 140) * 1.5, (pr.height ? pr.top : innerHeight) - top - 10, innerHeight * 0.62)), w = h * 0.72;
-    cv.style.left = (right - w) + 'px'; cv.style.top = top + 'px'; cv.style.width = w + 'px'; cv.style.height = h + 'px';
-    const dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); } }
-  const dpr0 = Math.min(2, devicePixelRatio || 1), c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, k = Math.max(Wc / 150, 1.35 * dpr0), mx = 8 * k, my = 8 * k, pw = Wc - 2 * mx, ph = Hc - 2 * my; // v112: scritte mai sotto una misura leggibile
+  const touchUI = document.body.classList.contains('touch'), dpr = Math.min(2, devicePixelRatio || 1);
+  const r = radarCv.getBoundingClientRect(), ok = r.width > 20 && r.height > 20, pr = $('bench').querySelector('.panel').getBoundingClientRect(); // v112: dall'angolo del radar, piu' grande (fino a poco sopra il riquadro della panchina)
+  const top = ok ? r.top : 58, right = ok ? r.right : innerWidth - 12, hMax = (pr.height ? pr.top : innerHeight) - top - 10;
+  let w, h;
+  if (touchUI) { h = Math.max(110, Math.min(hMax, innerHeight * 0.55)); w = Math.min(h * 1.65, innerWidth * 0.46); } // v113: su telefono e tablet campetto orizzontale (piu' spazio tra i giocatori)
+  let k0w = 0; // v113: sul computer campetto un 20% piu' grande, cerchi e numeri della misura di prima
+  if (!touchUI) { const h0 = Math.max(120, Math.min((ok ? r.height : 140) * 1.5, hMax, innerHeight * 0.62)); k0w = h0 * 0.72 * dpr; h = Math.max(120, Math.min(h0 * 1.2, hMax, innerHeight * 0.62)); w = h * 0.72; }
+  cv.style.left = (right - w) + 'px'; cv.style.top = top + 'px'; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, k = touchUI ? dpr : Math.max(k0w / 150, 1.35 * dpr), mx = 8 * k, my = (touchUI ? 6 : 8) * k, pw = Wc - 2 * mx, ph = Hc - 2 * my;
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, Wc, Hc); c.fillStyle = '#1e6423'; c.fillRect(0, 0, Wc, Hc);
-  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1 * k; c.strokeRect(mx, my, pw, ph); c.beginPath(); c.moveTo(mx, my + ph / 2); c.lineTo(mx + pw, my + ph / 2); c.stroke();
-  c.strokeRect(mx + pw * 0.22, my + ph, pw * 0.56, -ph * 0.15);
+  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1 * k; c.strokeRect(mx, my, pw, ph); c.beginPath();
+  if (touchUI) { c.moveTo(mx + pw / 2, my); c.lineTo(mx + pw / 2, my + ph); c.stroke(); c.strokeRect(mx, my + ph * 0.22, pw * 0.13, ph * 0.56); }
+  else { c.moveTo(mx, my + ph / 2); c.lineTo(mx + pw, my + ph / 2); c.stroke(); c.strokeRect(mx + pw * 0.22, my + ph, pw * 0.56, -ph * 0.15); }
   const shape = S.tacticShape(g.teams[0].tactic), k0 = TEAM_COLORS[0], col = k0.stripes != null && lumC(k0.shirt) < 60 ? k0.stripes : k0.shirt;
-  const F = px => `bold ${Math.round(px * k)}px Arial`;
-  const dot = (x, y, p) => { const gk = p.role === 'GK', out = bn.out === p.id, q = g.subQueue.find(z => z.outId === p.id), inj = p.injured || p.hurt > 0 || p.injOut, en = Math.round((p.en ?? 1) * 100);
-    c.fillStyle = gk ? '#e8d23a' : hexCss(col); c.beginPath(); c.arc(x, y, 8 * k, 0, Math.PI * 2); c.fill(); c.lineWidth = (out ? 3 : 1.2) * k; c.strokeStyle = out ? '#ffe94a' : '#000'; c.stroke();
-    c.fillStyle = lumC(gk ? 0xe8d23a : col) > 140 ? '#000' : '#fff'; c.font = F(9); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.num, x, y + 0.5 * k);
-    if (g.cfg.fatigue) { c.font = F(8); c.fillStyle = en > 60 ? '#6fe36f' : en > 35 ? '#ffd23a' : '#ff5040'; c.fillText(en + '%', x, y - 13 * k); }
-    if (inj) { c.font = F(11); c.fillStyle = '#ff3030'; c.fillText('✚', x + 10 * k, y - 6 * k); }
-    if (q) { c.font = F(10); c.fillStyle = '#ffe94a'; c.fillText('⇄', x - 11 * k, y - 6 * k); } };
-  for (const p of list) { if (p.slot >= 0 && shape[p.slot]) { const q = shape[p.slot]; dot(mx + q.x * pw, my + ph - 14 * k - q.y * (ph - 26 * k), p); } else dot(mx + pw / 2, my + ph - 9 * k, p); }
+  const F = px => `bold ${Math.round(px * k)}px Arial`, R = (touchUI ? 9 : 8) * k;
+  // posizioni: in orizzontale la propria porta e' a sinistra; poi si allargano i cerchi troppo vicini (cerchio + percentuale sopra)
+  const pts = list.map(p => { const q = p.slot >= 0 && shape[p.slot];
+    if (touchUI) return { p, x: q ? mx + 20 * k + Math.min(1, q.y / 0.8) * (pw - 34 * k) : mx + 9 * k + 2, y: q ? my + 14 * k + q.x * (ph - 24 * k) : my + ph / 2 + 5 * k };
+    return { p, x: q ? mx + q.x * pw : mx + pw / 2, y: q ? my + ph - 14 * k - q.y * (ph - 26 * k) : my + ph - 9 * k }; });
+  for (let it = 0; it < 30; it++) { let moved = false; // v113: niente piu' cerchi e percentuali uno sull'altro
+    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const A = pts[i], B = pts[j], dx = B.x - A.x, dy = B.y - A.y, nx = 2 * R + 6 * k, ny = 2 * R + 11 * k;
+      if (Math.abs(dx) < nx && Math.abs(dy) < ny) { moved = true; if (nx - Math.abs(dx) < ny - Math.abs(dy)) { const m = (nx - Math.abs(dx)) / 2 * (dx < 0 ? -1 : 1); A.x -= m; B.x += m; } else { const m = (ny - Math.abs(dy)) / 2 * (dy < 0 ? -1 : 1); A.y -= m; B.y += m; } } }
+    for (const P of pts) { P.x = Math.max(mx + R + 2, Math.min(mx + pw - R - 2, P.x)); P.y = Math.max(my + R + 11 * k, Math.min(my + ph - R - 2, P.y)); }
+    if (!moved) break; }
+  for (const { p, x, y } of pts) { const gk = p.role === 'GK', out = bn.out === p.id, q = g.subQueue.find(z => z.outId === p.id), inj = p.injured || p.hurt > 0 || p.injOut, en = Math.round((p.en ?? 1) * 100);
+    c.fillStyle = gk ? '#e8d23a' : hexCss(col); c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.fill(); c.lineWidth = (out ? 3 : 1.2) * k; c.strokeStyle = out ? '#ffe94a' : '#000'; c.stroke();
+    c.fillStyle = lumC(gk ? 0xe8d23a : col) > 140 ? '#000' : '#fff'; c.font = F(touchUI ? 10 : 9); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.num, x, y + 0.5 * k);
+    if (g.cfg.fatigue) { c.font = F(touchUI ? 9 : 8); c.fillStyle = en > 60 ? '#6fe36f' : en > 35 ? '#ffd23a' : '#ff5040'; c.fillText(en + '%', x, y - R - 5 * k); }
+    if (inj) { c.font = F(11); c.fillStyle = '#ff3030'; c.fillText('✚', x + R + 3 * k, y - R * 0.6); }
+    if (q) { c.font = F(10); c.fillStyle = '#ffe94a'; c.fillText('⇄', x - R - 4 * k, y - R * 0.6); } }
 }
 function drawBenchPitch(g, list) { // v92: campetto del menu' allenatore: modulo e giocatori al loro posto, come prima della partita
   const cv = $('bnpitch'), c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, mx = 12, my = 12, pw = Wc - 2 * mx, ph = Hc - 2 * my;
@@ -4116,7 +4137,7 @@ function drawBenchPitch(g, list) { // v92: campetto del menu' allenatore: modulo
 function renderBench() {
   const g = game, t = g.teams[0];
   bn.stage = bn.stage || 'pick';
-  const ov = $('bench'); ov.classList.toggle('pickmode', bn.stage === 'pick'); ov.classList.toggle('outmode', bn.stage === 'out'); ov.classList.toggle('coachmode', bn.stage === 'coach');
+  document.body.classList.toggle('benchpick', bn.stage === 'pick'); const ov = $('bench'); ov.classList.toggle('pickmode', bn.stage === 'pick'); ov.classList.toggle('outmode', bn.stage === 'out'); ov.classList.toggle('coachmode', bn.stage === 'coach');
   { const pk = $('bnpick'); pk.innerHTML = '';
     const chips = []; // v92: nell'ordine in cui si vedono dalla telecamera: allenatore a sinistra, poi le riserve da destra a sinistra
     g.bench[0].forEach((p, i) => { if (p.used) return; /* v105: chi e' gia' entrato non c'e' piu': il posto resta vuoto */ const qd = g.subQueue.some(z => z.team === 0 && z.benchIdx === i), b = document.createElement('button'); b.className = 'bnchip' + (p.used ? ' used' : '') + (qd ? ' queued' : ''); b.dataset.i = i; b.innerHTML = `<b>${p.num}</b> <span>${p.name}${qd ? ' ⇄' : ''}</span>`;
@@ -4320,7 +4341,7 @@ function frame(now) { // v63: un errore non blocca piu' il gioco: si segnala e s
 function frameBody(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; poseDt = dt;
   const input = readInput();
-  benchTaps();
+  benchTaps(); benchTouchNav();
   if (menuName === 'teamsel') tsAnim(dt);
   if (replay) { acc = 0; advanceReplay(dt); if (menuName) pollMenuPad(dt); }
   else if (menuName) { acc = 0; pollMenuPad(dt); if (hlMenu() && pauseBg) advancePauseBg(dt); }

@@ -274,6 +274,9 @@
   #bench.pickmode .panel { position: fixed; left: 50%; bottom: 14px; top: auto; transform: translateX(-50%); width: min(96vw, 980px); max-height: 40vh; background: rgba(0,0,0,.7); }
   #bench.pickmode #bntac, #bench.pickmode .bncols, #bench.pickmode #bngo { display: none; }
   #bnmini { position: fixed; display: none; border-radius: 7px; z-index: 21; pointer-events: none; } body.benchmini #bnmini { display: block; } /* v111: al posto del radar, stesse dimensioni, senza trasparenza */
+  /* v113: col telefono, nella panchina joystick e tasto TIRO restano attivi e sopra al resto; il riquadro non ci va sopra */
+  body.touch.benchpick #bench.overlay { pointer-events: none; } body.touch.benchpick #bench .panel { pointer-events: auto; width: min(calc(100vw - 330px), 980px); }
+  body.touch.benchpick #stick, body.touch.benchpick #firebtn { z-index: 22; }
   .bnchip.queued { border-color: #ffe94a !important; color: #ffe94a; } /* v110: cambio prenotato */
   #bench:not(.coachmode) #bnspr { display: none; } #bnsp button.sel, #lineup .spb.sel { background: #ffe94a; color: #000; }
   .spt { font-style: normal; font-size: 10px; font-weight: 800; background: #ffe94a; color: #000; border-radius: 3px; padding: 0 3px; margin-left: 5px; }
