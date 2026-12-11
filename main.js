@@ -99,7 +99,7 @@ const LAB = !!window.SPOS_LAB;
 // v62: stadio, orario, audio
 settings.stadium = curStadium() || 'small'; settings.tod = curTod() || 'day';
 if (settings.audioOn === undefined) settings.audioOn = true; if (settings.sfxVol === undefined) settings.sfxVol = 0.8; if (settings.crowdVol === undefined) settings.crowdVol = 0.7;
-if (!LAB) { settings.debugRec = false; settings.debugVideo = false; document.body.classList.add('nolab'); }
+if (!LAB) { settings.debugRec = false; settings.debugVideo = false; settings.sprites = '3d'; document.body.classList.add('nolab'); } // v114: fuori dal LAB sempre omini 3D (la scelta sprite SWOS e' solo del collaudo)
 // ---------- v76: squadre vere, maglie, amichevole e coppa ----------
 const teamByKey = k => TEAMS.find(t => t.key === k) || TEAMS[0];
 let match = { t0: 'INTER', t1: 'MILAN', cup: false };
