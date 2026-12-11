@@ -2298,8 +2298,14 @@ let padPausePrev = false;
 let padSeen = false;
 // v61: due colpetti rapidi a destra o a sinistra a palla ferma aprono la panchina, come in SWOS
 let rawSX = 0, tapPrev = 0, taps = [];
+let bxTaps = [];
+function benchExitTap(now) { // v112: tre colpetti veloci a destra o a sinistra chiudono la panchina (come in SWOS)
+  if (menuName !== 'bench' || bn.stage !== 'pick') { bxTaps = []; return; }
+  if (bxTaps.length && now - bxTaps[bxTaps.length - 1] < 70) return; bxTaps = bxTaps.filter(t => now - t < 650); bxTaps.push(now);
+  if (bxTaps.length >= 3) { bxTaps = []; $('bnclose').click(); } }
 function benchTaps() {
   const sx = rawSX, edge = sx && sx !== tapPrev; tapPrev = sx;
+  if (edge && menuName === 'bench') benchExitTap(performance.now());
   if (!game || !started || replay || menuName) { taps = []; return; }
   const ok = ['restart', 'goal', 'foul', 'card'].includes(game.mode) && !(game.restart && game.restart.type === 'penalty');
   if (!ok) { taps = []; return; }
@@ -3064,8 +3070,8 @@ function warmSpot(I, tm, i, n, t) {
   if (q.role === 'ctalk') { const c = coachSpot(0); if (t < 15) { const j = jog(q, 15), P = kfAt(t, [[0, -HW + 0.9, c.z, -1, 0], [9.4, -HW + 0.9, c.z, -1, 0], [15, j.x, j.z]]); return { ...P, ...(t < 9.4 ? { nod: true } : {}) }; } return jog(q, t); }
   if (q.role === 'capt') { if (t < 9 || t > 19) return sprint(q, t); const a = sprint(q, 9), b = sprint(q, 19), P = kfAt(t, [[9, a.x, a.z], [12, -HW + 1.9, 1.3, -0.6, -0.8], [16, -HW + 1.9, 1.3, -0.6, -0.8], [19, b.x, b.z]]); return { ...P, ...(t > 13 && t < 14.2 ? { shake: true } : {}) }; }
   if (q.role === 'file') return file(q.k, t);
-  if (q.role === 'capt2') { if (t > 15) return file(q.k, t); const f = file(q.k, 15), z0 = 1.4 * s, P = kfAt(t, [[2.5, 0, 9 * s, 0, -s], [5.5, 0.4, z0, 0, -s], [8.4, 0.4, z0, 0, -s], [8.6, 0.4, z0, 0, s], [9.4, 0.4, z0, 0, s], [15, f.x, f.z]]);
-    return { ...P, ...(t > 5.8 && t < 6.8 ? { shake: true } : {}), ...(t > 8.7 && t < 9.3 && tm === I.win ? { point: true } : {}) }; }
+  if (q.role === 'capt2') { if (t > 15) return file(q.k, t); const f = file(q.k, 15), z0 = 1.4 * s, P = kfAt(t, [[2.5, 0, 9 * s, 0, -s], [5.5, 0.4, z0, 0, -s], [10.4, 0.4, z0, 0, -s], [15, f.x, f.z]]); // v112: restano rivolti verso arbitro e moneta (prima si giravano dando le spalle)
+    return { ...P, ...((t > 5.8 && t < 6.8) || (t > 9.5 && t < 10.2) ? { shake: true } : {}), ...(t > 8.5 && t < 9.3 ? { look: true } : {}), ...(t > 8.7 && t < 9.3 && tm === I.win ? { point: true } : {}) }; }
   if (q.role === 'row') { const r0 = rowPos(tm, q.k), oA = tt => { const c2 = (tt + q.k * 0.75) % 7.5; return c2 < 1.6 ? 4 * tri(c2, 1.6) : 0; }, c = (t + q.k * 0.75) % 7.5, out = oA(t), r = { x: r0.x + (t < 12 ? 0 : oA(12)), z: r0.z };
     if (t < 12) return { x: r.x + out, z: r.z, fx: c < 0.8 || c >= 1.6 ? 1 : -1, fz: 0, hop: c >= 1.6 };
     const lp = tt => { const w = tt * 1.1 + q.k; return W(q.ju + 2.2 * Math.cos(w), q.jv + 1.5 * Math.sin(w), -Math.sin(w), Math.cos(w)); }, L = lp(t), d = Math.max(2, Math.hypot(L.x - r.x, L.z - r.z) / 6), k = ease((t - 12) / d);
@@ -3184,7 +3190,8 @@ function introPost() {
       if (q.talk) talkArm(m, p.id % 2, t, p.id * 1.9); // parlano: un braccio piegato che accompagna le parole
       if (q.nod) { m.body.rotation.x = 0.12 + 0.07 * Math.sin(t * 5); } // annuisce ai consigli dell'allenatore
       if (q.shake) shakeArm(m, t);
-      if (q.point) { m.shoulders[1].rotation.set(-0.85, 0, -0.1); m.elbows[1].rotation.x = -0.25; } // indica la meta' campo, braccio verso il basso
+      if (q.look) m.body.rotation.x = 0.18; // guarda la moneta a terra
+      if (q.point) { m.shoulders[1].rotation.set(-0.7, 0, -0.1); m.elbows[1].rotation.x = -0.3; } // indica la moneta, braccio verso il basso
       if (q.hop) m.root.position.y = Math.abs(Math.sin(t * 6 + p.id)) * 0.15; });
   });
   if (run) return;
@@ -3331,7 +3338,11 @@ function menuAction(act) {
   const it = items[i];
   if (menuName === 'bench' && bn.stage === 'pick' && act !== 'back') { // v104: si muove solo la freccia sopra la panchina; le caselle sotto sono la didascalia
     const all = [...document.querySelectorAll('#bnpick button')]; if (!all.length) return;
-    if (act === 'left' || act === 'right') { bn.pickI = (bn.pickI + (act === 'right' ? 1 : -1) + all.length) % all.length; all.forEach((b, k) => b.classList.toggle('cur', k === bn.pickI)); return; }
+    if (act === 'left' || act === 'right') { benchExitTap(performance.now()); return; } // v112: tre colpetti di lato = si torna in campo
+    if (act === 'up' || act === 'down') { // v112: la freccia va su e giu' seguendo l'ordine sullo schermo
+      const ys = all.map((b, k) => { const m = b.dataset.coach ? benchCoach[0] : benchFig[0][+b.dataset.i], v = new THREE.Vector3(); if (m) { m.root.getWorldPosition(v); v.y += 1.2; v.project(tvCam); } return { k, y: m ? -v.y : 0 }; }).sort((a, b) => a.y - b.y);
+      const cur = ys.findIndex(o => o.k === bn.pickI), nx = ys[Math.max(0, Math.min(ys.length - 1, cur + (act === 'down' ? 1 : -1)))];
+      bn.pickI = nx.k; all.forEach((b, k) => b.classList.toggle('cur', k === bn.pickI)); return; }
     if (act === 'ok') { all[bn.pickI].click(); return; }
     return; }
   if ((act === 'up' || act === 'down') && menuName === 'teamsel') { // v103: righe una dopo l'altra (casa, poi trasferta, poi i pulsanti)
@@ -4059,7 +4070,7 @@ function benchCamera(dt) {
   const z0 = S.BENCH.z[0], x0 = S.BENCH.x;
   const w0 = renderer.domElement.clientWidth || 1, h0 = renderer.domElement.clientHeight || 1;
   tvCam.aspect = w0 / h0; tvCam.fov = 40; tvCam.updateProjectionMatrix();
-  const P = new THREE.Vector3(x0 + 9.5, 3.2, z0 + 7.5), Lk = new THREE.Vector3(x0 + 0.3, 1.0, z0 - 0.6); // v90b: si vede anche l'allenatore
+  const P = new THREE.Vector3(x0 + 4, 7, z0 + 13), Lk = new THREE.Vector3(x0 + 0.2, -1.2, z0 - 0.5); // v112: panchina di sbieco, quasi in verticale sullo schermo (allenatore in basso, riserve una sopra l'altra)
   if (!bcam.p) { bcam.p = camera.position.clone(); bcam.l = new THREE.Vector3(game.ball.x, 0, game.ball.z); }
   const k = 1 - Math.exp(-3.2 * dt);
   bcam.p.lerp(P, k); bcam.l.lerp(Lk, k);
@@ -4070,10 +4081,11 @@ function benchCamera(dt) {
 function openBench() { bcam.p = null; if (!started) return; bn.out = bn.in = null; bn.stage = 'pick'; bn.pickI = 0; renderBench(); focusIdx.bench = 0; showMenu('bench'); }
 function drawBenchMini(g, list) { // v110: campetto essenziale in basso a destra nella panchina: numero, fatica in %, infortunati, chi esce
   let cv = $('bnmini'); if (!cv) { cv = document.createElement('canvas'); cv.id = 'bnmini'; document.body.appendChild(cv); }
-  { const r = radarCv.getBoundingClientRect(), ok = r.width > 20 && r.height > 20, w = ok ? r.width : 150, h = ok ? r.height : 210; // v111: esattamente dove sta il radar della partita
-    cv.style.left = (ok ? r.left : innerWidth - w - 12) + 'px'; cv.style.top = (ok ? r.top : 12) + 'px'; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  { const r = radarCv.getBoundingClientRect(), ok = r.width > 20 && r.height > 20, pr = $('bench').querySelector('.panel').getBoundingClientRect(); // v112: dall'angolo del radar, piu' grande (fino a poco sopra il riquadro della panchina)
+    const top = ok ? r.top : 58, right = ok ? r.right : innerWidth - 12, h = Math.max(120, Math.min(document.body.classList.contains('touch') ? 9999 : (ok ? r.height : 140) * 1.5, (pr.height ? pr.top : innerHeight) - top - 10, innerHeight * 0.62)), w = h * 0.72;
+    cv.style.left = (right - w) + 'px'; cv.style.top = top + 'px'; cv.style.width = w + 'px'; cv.style.height = h + 'px';
     const dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); } }
-  const c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, k = Wc / 150, mx = 8 * k, my = 8 * k, pw = Wc - 2 * mx, ph = Hc - 2 * my;
+  const dpr0 = Math.min(2, devicePixelRatio || 1), c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, k = Math.max(Wc / 150, 1.35 * dpr0), mx = 8 * k, my = 8 * k, pw = Wc - 2 * mx, ph = Hc - 2 * my; // v112: scritte mai sotto una misura leggibile
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, Wc, Hc); c.fillStyle = '#1e6423'; c.fillRect(0, 0, Wc, Hc);
   c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1 * k; c.strokeRect(mx, my, pw, ph); c.beginPath(); c.moveTo(mx, my + ph / 2); c.lineTo(mx + pw, my + ph / 2); c.stroke();
   c.strokeRect(mx + pw * 0.22, my + ph, pw * 0.56, -ph * 0.15);
@@ -4115,7 +4127,7 @@ function renderBench() {
     const all = [...pk.children]; bn.pickI = Math.max(0, Math.min(all.length - 1, bn.pickI || 0)); all.forEach((b, k) => b.classList.toggle('cur', k === bn.pickI)); }
   if (bn.stage === 'out' && !g.bench[0][bn.in]) bn.stage = 'pick';
   $('bnhead').firstChild.textContent = bn.stage === 'out' ? `ENTRA ${g.bench[0][bn.in].name.toUpperCase()} · CHI ESCE? ` : bn.stage === 'coach' ? 'ALLENATORE ' : 'PANCHINA ';
-  $('bnhelp').textContent = bn.stage === 'pick' ? 'Sinistra/destra per scegliere chi entra o l\'allenatore, fuoco per confermare · Esc per tornare in campo'
+  $('bnhelp').textContent = bn.stage === 'pick' ? 'Su/giu\' per scegliere chi entra o l\'allenatore, fuoco per confermare · tre colpetti a destra o a sinistra (o Esc) per tornare in campo'
     : bn.stage === 'out' ? 'Scegli il titolare che esce: il cambio si fa alla prossima palla ferma · Esc per tornare alla panchina'
     : 'Scegli il modulo, oppure tocca due titolari uno dopo l\'altro per scambiarli di posizione (anche in porta) · Esc per tornare alla panchina';
   $('bnsubs').textContent = `· cambi rimasti ${g.subsLeft[0] - g.subQueue.filter(q => q.team === 0).length}`;
@@ -4132,7 +4144,7 @@ function renderBench() {
   // v92: titolari in ordine di posizione (portiere, poi i posti del modulo): dopo uno scambio si vedono invertiti
   const onField = g.players.filter(p => p.team === 0 && (!p.off || p.injOut)).sort((p, q) => (p.slot ?? -1) - (q.slot ?? -1));
   if (bn.stage === 'coach') drawBenchPitch(g, onField);
-  document.body.classList.toggle('benchmini', bn.stage !== 'coach'); if (bn.stage !== 'coach') drawBenchMini(g, onField);
+  document.body.classList.toggle('benchmini', bn.stage === 'pick'); if (bn.stage === 'pick') requestAnimationFrame(() => drawBenchMini(g, onField)); // v112: solo nella prima schermata della panchina
   for (const p of onField) {
     const b = document.createElement('button'); b.className = 'nav bnp'; b.classList.toggle('pick', bn.out === p.id);
     const q = g.subQueue.find(x => x.outId === p.id);
