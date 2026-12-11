@@ -557,7 +557,15 @@ for (const s of [-1, 1]) {
 const postMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 const netLineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 });
 const netMeshes = [], goalShadows = [];
-const goalShadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false });
+// v106: ombra della porta a reticolo: righe scure di pali e traversa, maglie leggere della rete (prima un rettangolo pieno)
+const goalShadowMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, map: (() => {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d');
+  c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(6, 6, 500, 116);
+  c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = 1.6;
+  for (let i = 0; i <= 28; i++) { const x = 6 + i * 500 / 28; c.beginPath(); c.moveTo(x, 6); c.lineTo(x, 122); c.stroke(); }
+  for (let j = 0; j <= 8; j++) { const y = 6 + j * 116 / 8; c.beginPath(); c.moveTo(6, y); c.lineTo(506, y); c.stroke(); }
+  c.strokeStyle = 'rgba(0,0,0,0.95)'; c.lineWidth = 7; c.beginPath(); c.strokeRect(6, 6, 500, 116); // traversa, pali e telaio di fondo
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })() });
 function netGrid(pts, a, b, c, d, nu, nv) { // quadrilatero a-b-c-d (a-b in alto, d-c in basso) a maglie
   const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
   for (let i = 0; i <= nu; i++) { const t = i / nu; pts.push(...lerp(a, b, t), ...lerp(d, c, t)); }
@@ -1022,6 +1030,7 @@ function stadiumCull(rc, force) {
   if (!bigStad || !bigStad.visible) return;
   const hide = rc.isPerspectiveCamera && rc.position.x > HW + 20, hideL = rc.isPerspectiveCamera && rc.position.x < -(HW + 12), top = !!force || !!rc.isOrthographicCamera, key = hide + '/' + hideL + '/' + top; // v96: tribune vicine nascoste solo se la telecamera e' oltre (come per la laterale)
   roofTarget = top ? 0 : 1;
+  if (top && roofOp > 0 && roofList.length) { roofOp = 0; for (const o of roofList) o.visible = false; } // v106: quando la telecamera si alza il tetto sparisce subito (sfumando si vedeva un lampo bianco)
   if (bigStad.userData.key === key) return; const first = bigStad.userData.key == null; bigStad.userData.key = key;
   if (first || bigStad !== roofStad) { roofStad = bigStad; roofList = []; roofOp = roofTarget; } // v105: il tetto appare e sparisce sfumando (prima di colpo: lo 'scatto' negli stadi a 3 anelli)
   bigStad.traverse(o => { const u = o.userData; if (!(u.near || u.nearL || u.top)) return; u.baseVis = !(u.near && hide) && !(u.nearL && hideL);
@@ -1032,7 +1041,7 @@ function stadiumCull(rc, force) {
 let roofOp = 1, roofTarget = 1, roofList = [], roofStad = null;
 function updateRoofFade(dt) {
   if (!roofList.length || roofOp === roofTarget) return;
-  roofOp = roofTarget > roofOp ? Math.min(roofTarget, roofOp + dt * 3) : Math.max(roofTarget, roofOp - dt * 3);
+  roofOp = roofTarget > roofOp ? Math.min(roofTarget, roofOp + dt * 1.0) : Math.max(roofTarget, roofOp - dt * 3); // v106: ricompare piu' lentamente (circa 1 s)
   for (const o of roofList) { const m = o.material; if (m) { m.transparent = roofOp < 1; m.opacity = roofOp; m.depthWrite = roofOp >= 1; } o.visible = o.userData.baseVis !== false && roofOp > 0.01; }
 }
 const stadGroups = {}; // v95: stadio grande (3 anelli) e medio (2 anelli)
@@ -1067,7 +1076,7 @@ function applyTod() {
     const [sx, sy, sz] = [T.sun[2], T.sun[3], T.sun[4]], hz = Math.hypot(sx, sz) || 1, len = THREE.MathUtils.clamp(S.PITCH.goalH * hz / sy, 0.4, 7);
     const ox = -sx / hz * len, oz = -sz / hz * len;
     for (const G of goalShadows) { G.m.position.set(ox * 0.5, 0.012, G.gz + G.s * (G.DB / 2) + oz * 0.5); G.m.scale.set(1 + Math.abs(ox) * 0.08, 1 + Math.abs(oz) / (G.DB + 0.6), 1);
-      G.m.material.opacity = tod === 'night' ? 0.12 : tod === 'sunset' ? 0.26 : 0.22; }
+      G.m.material.opacity = (tod === 'night' ? 0.12 : tod === 'sunset' ? 0.26 : 0.22) * 2.4; }
   }
   for (const m of crowdMats) m.color.setHex(T.crowd);
   if (panoMat) panoMat.color.setHex(T.pano);
@@ -1196,7 +1205,7 @@ function makePlayerMesh(p, forceColors) {
     hips.push(hip); knees.push(knee);
   }
   if (!coach) mesh(GEO.shorts, c.shorts, body, 0, 0.93).visible = false;
-  if (!coach) mesh(GEO.waist, c.shorts, body, 0, 1.0).scale.set(1.08, 1, 0.76); // v94: vita dei pantaloncini; le gambe sono attaccate alle cosce (v95: schiacciata come la maglia)
+  if (!coach || c.noJacket || c.track) mesh(GEO.waist, c.shorts, body, 0, 1.0).scale.set(coach ? 1.0 : 1.08, 1, coach ? 0.74 : 0.76); // v106: anche l'allenatore in tuta o in camicia ha la vita dei pantaloni (prima un buco sotto la pancia) // v94: vita dei pantaloncini; le gambe sono attaccate alle cosce (v95: schiacciata come la maglia)
   // allenatore: niente pantaloncini; giacca lunga fino ai fianchi con i revers
   const jk = coach && !c.noJacket && !c.track; /* v100: con la giacca o solo in camicia; v105: anche tuta e piumino */
   const suit = jk && !c.puffer;
@@ -1466,12 +1475,14 @@ function drawLinesmen(g, on) {
     const s = L.half, d = g.teams.findIndex(t => t.attack === -s); // squadra che difende la porta di questa meta'
     const zs = g.players.filter(p => p.team === d && !p.off).map(p => p.z * s).sort((a, b) => b - a);
     let line = Math.max(zs[1] ?? 0, g.ball.z * s); line = Math.min(HL, Math.max(0, line)) * s;
+    if (g.mode === 'halftime' || g.mode === 'fulltime') line = L.z; // durante uscita e rientro resta dov'era
     const dz = line - L.z, sp = Math.min(Math.abs(dz), 7 * (1 / 60)); L.z += Math.sign(dz) * sp; const moving = Math.abs(dz) > 0.3;
     L.m.root.position.set(L.side * (HW + 1.1), 0, L.z); L.m.root.rotation.set(0, moving ? (dz > 0 ? 0 : Math.PI) : -L.side * Math.PI / 2, 0);
     pose(L.m, { state: 'run', speed: moving ? 5 : 0, anim: performance.now() / 1000 * 9 + L.side });
     const up = performance.now() / 1000 - lineFlag.t < 1.6 && lineFlag.half === s;
     if (up) { L.m.shoulders[1].rotation.set(-Math.PI, 0, -0.1); L.m.elbows[1].rotation.x = 0; } // bandierina alzata, braccio dritto in verticale
     else { L.m.shoulders[1].rotation.set(0.05, 0, -0.12); L.m.elbows[1].rotation.x = -0.15; } // bandierina giu' lungo il fianco
+    const cm = crewMove(g, { x: L.side * (HW + 1.1), z: L.z }, 1.5 + (L.side > 0 ? 0.5 : 0), 4.2); if (cm) crewApply(L.m, cm);
   }
 }
 function drawSubBoard(pairs) {
@@ -1545,6 +1556,28 @@ function benchFocus() { // cosa e' selezionato nella schermata della panchina
   if (f && f.dataset.i != null) return { kind: 'player', i: +f.dataset.i };
   return null;
 }
+// v106: regola d'ingresso e uscita per tutti (panchinari, allenatori, quarto uomo, guardalinee): prima al centro davanti al tunnel, poi dentro;
+// al rientro la stessa strada al contrario. Nessuno attraversa piu' le panchine
+function crewPath(home) {
+  const lane = Math.max(-0.9, Math.min(0.9, home.z * 0.1)), pts = [{ x: home.x, z: home.z }];
+  if (home.x > -HW) pts.push({ x: -HW + 2.5, z: lane }); else { pts.push({ x: -HW - 0.6, z: home.z }); pts.push({ x: -HW - 0.6, z: lane }); }
+  pts.push({ x: S.TUNNEL_IN.x - 3, z: lane }); return pts;
+}
+function alongPath(pts, d) {
+  for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], L = Math.hypot(b.x - a.x, b.z - a.z) || 1e-6; if (d <= L) { const k = d / L; return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, fx: (b.x - a.x) / L, fz: (b.z - a.z) / L }; } d -= L; }
+  const b = pts[pts.length - 1], a = pts[pts.length - 2], L = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: b.x, z: b.z, fx: (b.x - a.x) / L, fz: (b.z - a.z) / L };
+}
+function crewMove(g, home, delay, sp = 3.6) {
+  const out = g.mode === 'fulltime' || (g.mode === 'halftime' && !g.htBack), back = g.mode === 'halftime' && g.htBack;
+  if (!out && !back) return null;
+  const pts = crewPath(home), L = pts.slice(1).reduce((s2, b, i) => s2 + Math.hypot(b.x - pts[i].x, b.z - pts[i].z), 0);
+  const d = out ? (g.modeT - 1.2 - delay) * sp : L - (g.modeT - delay) * sp;
+  if (out && d <= 0) return null; if (back && d <= 0) return null; // ancora al posto / gia' tornato
+  const P = alongPath(pts, Math.min(L, d)); if (back) { P.fx = -P.fx; P.fz = -P.fz; }
+  return { ...P, hidden: P.x < -(HW + 6.2) || (out && d >= L) || (back && d >= L) };
+}
+function crewApply(m, cm) { m.root.position.set(cm.x, 0, cm.z); m.root.rotation.set(0, Math.atan2(cm.fx, cm.fz), 0); m.root.visible = m.root.visible && !cm.hidden;
+  pose(m, { state: 'run', speed: 3.6, anim: performance.now() / 1000 * 6 }); }
 function drawBench(g) {
   const BF = benchFocus(); benchArrow.visible = false; bubble.spr.visible = false; enTag.spr.visible = false;
   const sw = settings.sprites === 'swos';
@@ -1563,6 +1596,7 @@ function drawBench(g) {
       } else {
         m.root.position.set(S.BENCH.x - 0.4, 0, z0 + (i - 2) * 1.3); m.root.rotation.set(0, Math.PI / 2, 0);
         pose(m, { state: 'run', speed: 0, anim: 0, sit: true });
+        { const cm = crewMove(g, { x: S.BENCH.x - 0.4, z: z0 + (i - 2) * 1.3 }, i * 0.4 + t * 0.3); if (cm) crewApply(m, cm); } // v106: a fine tempo escono anche i panchinari
         if (t === 0 && BF && BF.kind === 'player' && BF.i === i) { benchArrow.visible = !sw; benchArrow.position.set(m.root.position.x, 2.6 + Math.sin(performance.now() / 250) * 0.12, m.root.position.z); if (!g.bench[0][i].used) showEnTag(g.bench[0][i].en ?? 1, m.root.position.x, 3.6, m.root.position.z, g.bench[0][i]); }
       }
     });
@@ -1576,7 +1610,8 @@ function drawBench(g) {
         benchArrow.visible = !sw; benchArrow.position.set(c.root.position.x, 3.4 + Math.sin(tt * 4) * 0.12, c.root.position.z);
         setBubble((TAC_NAMES[g.teams[0].tactic] || g.teams[0].tactic) + '!'); bubble.spr.visible = !sw; bubble.spr.position.set(c.root.position.x, 4.4, c.root.position.z + 1.2);
       } else { pose(c, { state: 'run', speed: 0, anim: 0, coach: true }); // v97: anche a riposo braccia giu', una un po' larga e l'altra lungo il busto
-        c.shoulders[1].rotation.set(0.02, 0, -0.2); c.elbows[1].rotation.x = -0.08; c.shoulders[0].rotation.set(0.02, 0, 0.2); c.elbows[0].rotation.x = -0.08; } } /* v100: braccia lungo il corpo, staccate dai fianchi */
+        c.shoulders[1].rotation.set(0.02, 0, -0.2); c.elbows[1].rotation.x = -0.08; c.shoulders[0].rotation.set(0.02, 0, 0.2); c.elbows[0].rotation.x = -0.08; }
+      { const cm = crewMove(g, { x: S.BENCH.x + 1.3, z: z0 + (t ? -4.6 : 4.6) }, 2.2 + t * 0.3); if (cm) crewApply(c, cm); } } /* v100: braccia lungo il corpo, staccate dai fianchi; v106: esce e rientra anche l'allenatore */
   }
   // chi esce cammina verso la panchina
   const alive = new Set();
@@ -1595,8 +1630,8 @@ function drawBench(g) {
   const stb = stopBoard && performance.now() / 1000 - stopBoard.t0 < 4.5 ? stopBoard : null;
   const sb = g.subBoard || (stb ? { pairs: [], stop: stb.n } : null), crew = g.cfg.refOn !== false && !sw, show = (!!sb || crew) && !sw;
   fourth.root.visible = show; subBoardMesh.visible = !!sb;
-  if (show) { fourth.root.position.set(-HW - 1.9, 0, 0); fourth.root.rotation.set(0, Math.PI / 2, 0); pose(fourth, { state: 'run', speed: 0, anim: 0, board: !!sb }); }
-  drawLinesmen(g, crew && g.mode !== 'halftime' && g.mode !== 'fulltime'); // a fine tempo escono con l'arbitro
+  if (show) { fourth.root.position.set(-HW - 1.9, 0, 0); fourth.root.rotation.set(0, Math.PI / 2, 0); pose(fourth, { state: 'run', speed: 0, anim: 0, board: !!sb }); const cm = !sb && crewMove(g, { x: -HW - 1.9, z: 0.5 }, 3); if (cm) crewApply(fourth, cm); }
+  drawLinesmen(g, crew); // v106: a fine tempo escono (e al rientro entrano) passando dal centro
   if (sb) {
     const key = sb.stop != null ? 'stop' + sb.stop : sb.pairs.map(p => p.join('-')).join('|'); if (key !== boardKey) { boardKey = key; if (sb.stop != null) drawStopBoard(sb.stop); else drawSubBoard(sb.pairs); }
     const fx = -HW - 1.9, fz = 0; // v90: dietro ai due giocatori, non in mezzo
@@ -1915,7 +1950,7 @@ function setPieceCam(g) {
   spc.hold = false;
   if (!spc.on) return false;
   // v104: dall'alto, attaccando verso il basso: dopo il calcio si resta da dietro (vista di gioco) finche' la palla non e' del portiere avversario o esce
-  if (spc.ext) { if (g.mode !== 'play' || (g.gkHold && g.players[g.gkHold.id].team !== 0)) { spc.on = spc.ext = false; return false; } return true; }
+  if (spc.ext) { if (g.mode !== 'play' || g.gkHold || (g.lastTouch && g.lastTouch.team !== 0)) { spc.on = spc.ext = false; return false; } return true; } // v106: finisce se la palla esce, se la prende un portiere (anche il tuo) o se la conquistano gli avversari
   const extOK = () => !tvMode() && spTopOn() && spc.gz > 0 && !spc.pen && g.mode === 'play';
   if (g.mode !== 'play' && !(spc.pen && g.mode === 'goal' && spc.t < 4)) { spc.on = false; return false; }
   const other = g.lastTouch && g.lastTouch.id !== spc.taker;
@@ -1924,7 +1959,7 @@ function setPieceCam(g) {
   // v94: passaggio corto al compagno: la vista resta per il suo tiro, l'effetto e ancora un secondo abbondante per capire com'e' andata
   if (!spc.gk && other && g.lastTouch.team === g.players[spc.taker].team) {
     if (spc.passT == null) spc.passT = spc.t;
-    if (!tvMode() && spTopOn() && !spc.pen && g.mode === 'play') { spc.ext = true; return true; } // v105: punizione corta: si passa alle spalle di chi ha ricevuto e lo si segue finche' l'azione non finisce
+    if ((tvMode() || spTopOn()) && !spc.pen && g.mode === 'play') { spc.ext = true; return true; } // v105: punizione corta: si passa alle spalle di chi ha ricevuto e lo si segue finche' l'azione non finisce (v106: in tutte le visuali)
     const k = g.kick;
     if (k && k.kind === 'shot' && k.team === g.players[spc.taker].team && k.by !== spc.taker) { if (spc.shotT == null) spc.shotT = spc.t; if (spc.t - spc.shotT > 1.8) { if (extOK()) { spc.ext = true; return true; } spc.on = false; return false; } return true; }
     if (spc.t - spc.passT > 2.2) { if (extOK()) { spc.ext = true; return true; } spc.on = false; return false; }
@@ -2918,10 +2953,18 @@ const droneCam = new THREE.PerspectiveCamera(40, 1, 0.5, 2500);
 function camPose(c = camera) {
   if (c.isOrthographicCamera) { // v105: la visuale dall'alto vista come un teleobiettivo (10 gradi) puntato sullo stesso punto: il volo arriva esattamente li', senza scatto finale
     const f = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), t = f.y < -0.05 ? c.position.y / -f.y : 150, L = c.position.clone().addScaledVector(f, t);
-    const fov = 10, D = (c.top - c.bottom) / 2 / Math.tan(fov / 2 * Math.PI / 180);
+    const fov = 20, D = (c.top - c.bottom) / 2 / Math.tan(fov / 2 * Math.PI / 180); // v106: obiettivo meno spinto (meno effetto 'vertigo'); la differenza finale la copre la dissolvenza
     return { p: L.addScaledVector(f, -D), q: c.quaternion.clone(), fov }; }
   return { p: c.position.clone(), q: c.quaternion.clone(), fov: c.fov };
 }
+let xfadeSnap = false, xfadeT = 0, xfadeCv = null;
+function xfadeStart() { // copia l'ultimo fotogramma del volo su una tela sopra il gioco e la fa svanire in 0,35 s
+  try { const src = renderer.domElement; if (!xfadeCv) { xfadeCv = document.createElement('canvas'); xfadeCv.style.cssText = 'position:absolute;pointer-events:none;z-index:2;'; src.parentNode.appendChild(xfadeCv); }
+    xfadeCv.width = src.width; xfadeCv.height = src.height; const r = src.getBoundingClientRect(), pr = src.parentNode.getBoundingClientRect();
+    xfadeCv.style.left = (r.left - pr.left) + 'px'; xfadeCv.style.top = (r.top - pr.top) + 'px'; xfadeCv.style.width = r.width + 'px'; xfadeCv.style.height = r.height + 'px';
+    xfadeCv.getContext('2d').drawImage(src, 0, 0); xfadeCv.style.opacity = 1; xfadeCv.style.display = 'block'; xfadeT = 0.35; } catch (e) { xfadeT = 0; }
+}
+function xfadeTick(dt) { if (xfadeT <= 0 || !xfadeCv) return; xfadeT -= dt; if (xfadeT <= 0) xfadeCv.style.display = 'none'; else xfadeCv.style.opacity = (xfadeT / 0.35).toFixed(3); }
 let transFade = 0; // v94: dissolvenza al nero tra due inquadrature (in alternativa al drone)
 function droneRender(dt) { // restituisce la telecamera da usare per disegnare
   if (drone && !drone.fade && settings.camTrans === 'fade') drone.fade = true;
@@ -2941,7 +2984,7 @@ function droneRender(dt) { // restituisce la telecamera da usare per disegnare
   droneCam.position.copy(Lk).addScaledVector(fwd(droneCam.quaternion), -D);
   droneCam.fov = Math.exp(Math.log(drone.from.fov) + (Math.log(to.fov) - Math.log(drone.from.fov)) * k);
   droneCam.near = Math.min(20, Math.max(0.5, D * 0.06)); droneCam.far = Math.max(1900, D * 5) /* v104: il cielo (sfera di 820 m) non deve uscire dalla vista: diventava grigio */; droneCam.updateProjectionMatrix(); // v97: da lontano piano vicino piu' lontano: niente righe e pozzanghere che 'sfarfallano' (precisione della profondita')
-  if (k0 >= 1) drone = null;
+  if (k0 >= 1) { drone = null; xfadeSnap = true; }
   return droneCam;
 }
 function cycleCamera() {
@@ -3200,11 +3243,11 @@ function drawFrame(g = game) {
     pose(m, { state: diving ? 'dive' : p.state, anim: p.anim, speed: Math.hypot(p.vx, p.vz), hT: p.hT, ...extra });
   });
   // v103: a fine tempo l'arbitro entra a prendere il pallone (g.bref)
-  const F = g.fref, r = g.ref || (g.bref ? { ...g.bref, state: g.bref.state === 'wait' || g.bref.state === 'pick' ? 'stand' : 'walk' } : F && !g.so && g.mode !== 'halftime' && g.mode !== 'fulltime' ? { ...F, state: F.v > 0.4 ? 'walk' : 'stand', field: true } : null);
+  const F = g.fref, r = g.ref || (g.bref ? { ...g.bref, state: g.bref.state === 'wait' || g.bref.state === 'pick' ? 'stand' : 'walk' } : F && !g.so && (g.mode !== 'halftime' || g.htBack) && g.mode !== 'fulltime' && F.x > -(HW + 6.2) ? { ...F, state: F.v > 0.4 ? 'walk' : 'stand', field: true } : null); // v106: al rientro esce dal tunnel
   refMesh.root.visible = !!r; refMesh.blob.visible = false;
   if (r) {
     refMesh.root.position.set(r.x, 0, r.z); refMesh.blob.position.set(r.x + 0.15, 0.015, r.z + 0.1);
-    const walking = r.state !== 'show' && r.state !== 'stand';
+    const walking = r.state !== 'show' && r.state !== 'stand' && !r.still;
     // v51: quando mostra il cartellino l'arbitro si gira verso di noi e lo alza bene in vista (prima era di profilo: una riga)
     const ry = r.state !== "show" ? Math.atan2(r.fx, r.fz) : Math.atan2(camera.position.x - r.x, camera.position.z - r.z);
     refMesh.root.rotation.set(0, ry, 0);
@@ -3915,7 +3958,7 @@ function frameBody(now) {
   { const wb = RP ? view.ball : game.ball; updateWeather((menuName || noteOpen) ? 0 : dt, wb.x, wb.z); }
   outlineMat.visible = !camBehind(); // v56: niente contorno scuro nella vista da dietro (da vicino si vedeva a pezzi)
   drawFrame(view);
-  updateRoofFade(dt);
+  updateRoofFade(dt); xfadeTick(dt);
   if (menuName === 'bench' && !replay) { benchCamera(dt); stadiumCull(tvCam); renderer.render(scene, tvCam); }
   else if (RP && RP.cam !== 'swos') { updateReplayCam(view, dt, RP); stadiumCull(pcam); renderer.render(scene, pcam); }
   else {
@@ -3926,7 +3969,8 @@ function frameBody(now) {
     }
     updateCamera(dt, fadeLevel() > 0.95, tgt);
     const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine
-    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); stadiumCull(rcam, rcam !== camera); /* v101: durante il volo tetto e tribune vicine sempre nascosti (lo sfarfallio era il doppio controllo, gia' tolto) */ /* v97: una sola volta per fotogramma (prima due: tribune e tetto accesi e spenti di continuo durante la gru) */ /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); // v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
+    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); stadiumCull(rcam, rcam !== camera); /* v101: durante il volo tetto e tribune vicine sempre nascosti (lo sfarfallio era il doppio controllo, gia' tolto) */ /* v97: una sola volta per fotogramma (prima due: tribune e tetto accesi e spenti di continuo durante la gru) */ /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); /* v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) */ if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
+    if (xfadeSnap) { xfadeSnap = false; xfadeStart(); } // v106: fine del volo: l'ultima immagine del volo sfuma su quella nuova (niente scatto)
   } // a schermo nero la telecamera salta sul pallone
   if (game && !replay) { // v90: suoni legati al cambio di situazione
     if (game.mode !== audPrevMode) {

@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v105';
+export const VERSION = 'v106';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -736,8 +736,19 @@ function foul(g, off, vic, behind) {
 // v105: l'arbitro segue il gioco come un arbitro vero: sistema diagonale, 12-20 m dall'azione, un po' di lato
 function stepFieldRef(g, dt) {
   const R = g.fref; if (!R || g.ref || g.bref || g.so) return;
+  if (g.mode === 'halftime' && g.htBack) { // v106: rientro: dal tunnel prima al centro davanti all'imbocco, poi al posto del calcio d'inizio
+    const kt = g.restart ? g.restart.team : 0, wp = !R.inField && R.x < -HW + 2 ? { x: -HW + 2.5, z: 0 } : (R.inField = true, { x: 12, z: -g.teams[kt].attack * 2.5 });
+    const ex = wp.x - R.x, ez = wp.z - R.z, d = Math.hypot(ex, ez); if (d > 0.3) { const sp = Math.min(5, d * 2); R.x += ex / d * sp * dt; R.z += ez / d * sp * dt; R.v = sp; R.fx = ex / d; R.fz = ez / d; } else R.v = 0;
+    return;
+  }
   if (g.mode === 'halftime' || g.mode === 'fulltime' || g.mode === 'walkin' || g.mode === 'walkout') return;
   const b = g.ball, dz = HL * 0.62, dx = HW * 0.55, k = clamp(b.z / dz, -1, 1);
+  if (g.mode === 'goal' || (g.mode === 'restart' && g.restart && g.restart.type === 'kickoff')) { // v106: calcio d'inizio: fuori dal cerchio, di lato vicino alla meta' campo, fermo
+    const kt = g.restart ? g.restart.team : 0, tx0 = 12, tz0 = -g.teams[kt].attack * 2.5, ex0 = tx0 - R.x, ez0 = tz0 - R.z, d0 = Math.hypot(ex0, ez0);
+    if (d0 > 0.3) { const sp = Math.min(6, d0 * 1.5); R.x += ex0 / d0 * sp * dt; R.z += ez0 / d0 * sp * dt; R.v = sp; R.fx = ex0 / d0; R.fz = ez0 / d0; }
+    else { R.v = 0; R.fx += (-1 - R.fx) * Math.min(1, 4 * dt); R.fz += (0 - R.fz) * Math.min(1, 4 * dt); } // guarda il centro del campo
+    return;
+  }
   let tx = k * dx * 0.9 + b.x * 0.35, tz = b.z - Math.sign(b.z || 1) * 6; // sulla diagonale, un po' dietro all'azione
   const d = Math.hypot(tx - b.x, tz - b.z);
   if (d < 12) { const n = norm(tx - b.x || 0.5, tz - b.z || 0.5); tx = b.x + n.x * 12; tz = b.z + n.z * 12; }
@@ -775,8 +786,9 @@ function updateReferee(g, dt) {
       r.state = 'leave'; r.t = 0;
     }
   } else if (r.state === 'leave' && r.field) { // resta in campo: si allontana di qualche passo mentre l'espulso esce
+    if (r.t < 1.1) { const n = norm(r.x - off.x || 0.3, r.z - off.z || 0.3); r.x += n.x * 3.2 * dt; r.z += n.z * 3.2 * dt; r.fx = n.x; r.fz = n.z; r.still = false; } else r.still = true; // v106: due-tre passi veri, poi fermo
     if (off.off) { off.x += Math.sign(r.exitX) * 4 * dt; off.fx = Math.sign(r.exitX); off.fz = 0; off.vx = Math.sign(r.exitX) * 4; off.anim += 4 * dt * 1.6; }
-    if (r.t > (off.off ? 3 : 0.6)) { const F = g.fref; F.x = r.x; F.z = r.z; F.fx = r.fx; F.fz = r.fz; F.v = 0; g.ref = null; doPending(g); }
+    if (r.t > (off.off ? 3 : 1.3)) { const F = g.fref; F.x = r.x; F.z = r.z; F.fx = r.fx; F.fz = r.fz; F.v = 0; g.ref = null; doPending(g); }
   } else if (r.state === 'leave') {
     const n = norm(r.exitX - r.x, 0); r.x += n.x * 9 * dt; r.fx = n.x; r.fz = 0;
     if (off.off) { off.x += Math.sign(r.exitX) * 4 * dt; off.fx = Math.sign(r.exitX); off.fz = 0; off.vx = Math.sign(r.exitX) * 4; off.anim += 4 * dt * 1.6; } // v46: esce camminando
@@ -1094,7 +1106,9 @@ function stepStretcher(g, dt) {
 }
 function updateSubSeq(g, dt, input) {
   const S = g.subSeq, it = S.list[S.i];
-  if (!it) { g.subSeq = null; for (const p of g.players) p.five = false; return true; }
+  if (!it) { g.subSeq = null; for (const p of g.players) p.five = false;
+    if (g.mode === 'restart') for (const o of S.list) { const q = g.players[o.pid]; if (q && !q.off) { const t = tacticalPos(g, q); q.rt = { x: t.x, z: t.z }; q.subRun = true; q.subRunT = g.modeT; } } // v106: anche saltando la scena, chi entra va al suo posto prima della ripresa
+    return true; }
   const p = g.players[it.pid], L = it.L;
   const skip = input.fire && !g.prevFire;
   S.t += dt;
@@ -1127,7 +1141,7 @@ function updateSubSeq(g, dt, input) {
   if (S.phase === 'enter') {
     const tx = -HW + 3, tz = p.z, dx = tx - p.x, d = Math.abs(dx);
     p.fx = 1; p.fz = 0;
-    if (d < 0.15 || S.t > 2.5 || skip) { p.x = tx; p.vx = 0; S.i++; S.phase = 'start'; S.t = 0; }
+    if (d < 0.15 || S.t > 2.5 || skip) { p.x = tx; p.vx = 0; S.i++; S.phase = 'start'; S.t = 0; if (g.mode === 'restart') { const t = tacticalPos(g, p); p.rt = { x: t.x, z: t.z }; p.subRun = true; p.subRunT = g.modeT; } } // v106: chi entra corre al suo posto prima della ripresa
     else { const v = Math.min(d / dt, 5.5); p.x += Math.sign(dx) * v * dt; p.vx = 5.5; p.anim = (p.anim || 0) + dt * 5.5 * 1.6; }
   }
   return false;
@@ -1309,7 +1323,8 @@ export function step(g, input, dtReal) {
   if (g.subBoard) { g.subBoard.t += dt; if (g.subBoard.t > 4) g.subBoard = null; }
   if (g.leavers && g.leavers.length) for (const L of g.leavers) {   // v61: chi esce cammina verso la panchina
     if (L.stage) continue;   // v70: aspetta il suo turno per il cinque
-    const dx = L.tx - L.x, dz = L.tz - L.z, d = Math.hypot(dx, dz);
+    const via = L.x > -HW + 1.2 && Math.abs(L.z) > 1.6 ? { x: -HW + 2.5, z: 0 } : { x: L.tx, z: L.tz }; // v106: prima al centro davanti al tunnel
+    const dx = via.x - L.x, dz = via.z - L.z, d = Math.hypot(dx, dz) + (via.x !== L.tx ? 1 : 0);
     if (d < 0.2) { L.done = true; continue; }
     const v = Math.min(d / dt, L.style === 'angry' ? 5.2 : 4.2); L.x += dx / d * v * dt; L.z += dz / d * v * dt; L.fx = dx / d; L.fz = dz / d; L.anim += dt * 4.2 * 1.6;
   }
@@ -1336,7 +1351,7 @@ export function step(g, input, dtReal) {
     else { for (const p of g.players) if (p.mood === 'kneel') p.mood = 'sad'; if (!g.ftIn && g.modeT < 30) { if (!walkTeams(g, dt, tunnelWay) || active(g).every(p => p.x < TUNNEL_IN.deep + 1.5)) { g.ftIn = true; g.events.push({ type: 'allIn', final: true }); } } } // v70 (v94: finche' sono tutti dentro): escono continuando a festeggiare o a testa bassa
     g.prevFire = inp.fire; return;
   }
-  if (g.mode === 'halftime') stepWhistleBall(g, dt);
+  if (g.mode === 'halftime') { stepWhistleBall(g, dt); stepFieldRef(g, dt); }
   if (g.mode === 'halftime') {
     // v51: come in SWOS: al fischio le squadre escono verso il tunnel, poi rientrano a campi invertiti
     // v90b: si esce finche' tutti sono dentro il sottopassaggio (max 12 s) e si rientra finche' tutti sono al loro posto: niente scatti
@@ -1351,7 +1366,7 @@ export function step(g, input, dtReal) {
       g.reentry = {};
       for (const p of g.players) { g.reentry[p.id] = { x: p.x, z: p.z }; if (!p.off) { p.x = TUNNEL_IN.x - 4 - (p.id % 11) * 0.9; p.z = ((p.id % 3) - 1) * 0.7; } } // v90: escono dal sottopassaggio in fila
       g.mode = 'halftime'; g.modeT = 0; g.htBack = true; g.ball.x = 0; g.ball.z = 0; g.wball = null; g.bref = null;
-      g.events.push({ type: 'secondhalf' }); if (g.fref) Object.assign(g.fref, { x: 5, z: -3, v: 0 }); /* v105: l'arbitro rientra a centrocampo */
+      g.events.push({ type: 'secondhalf' }); if (g.fref) Object.assign(g.fref, { x: TUNNEL_IN.x - 1, z: 0, v: 0, inField: false }); /* v106: l'arbitro rientra dal tunnel con i giocatori */
       for (const q of g.players) { const e = q.en ?? 1; q.en = Math.min(1, e + Math.max(0.2, (1 - e) * 0.5)); } // v103: nell'intervallo si recupera meta' della fatica persa (almeno il 20%)
     } else if (g.modeT < 12 && walkTeams(g, dt, p => p.x < -HW + 1.5 && !p.inField ? { x: -HW + 2.5, z: ((p.id % 3) - 1) * 0.7 } : (p.inField = true, g.reentry[p.id]))) { /* v92: escono al centro, passano la linea laterale e solo dopo si distribuiscono (niente piu' sopra le panchine) */ }
     else {
@@ -1652,8 +1667,16 @@ function humanControl(g, inp, dt) {
 // tempi della dissolvenza (secondi dall'uscita del pallone): fermi, nero, scena pronta
 export const FADE = { start: 0.85, black: 1.15, hold: 1.3, end: 1.6, ready: 1.6 }; // v40: prima si vede la palla uscire // v29: un po' piu' lunga
 // finche' la scena non e' pronta nessuno batte; prima della dissolvenza i giocatori rallentano e si fermano
+function subWait(g, dt) { // v106: la ripresa aspetta che chi e' appena entrato sia arrivato al suo posto (al massimo 5 s)
+  let w = false;
+  for (const q of g.players) if (q.subRun) { const dx = q.rt ? q.rt.x - q.x : 0, dz = q.rt ? q.rt.z - q.z : 0, d = Math.hypot(dx, dz);
+    if (!q.rt || g.mode !== 'restart' || g.modeT - q.subRunT > 6 || d < 1.5) { q.subRun = false; continue; }
+    const v = Math.min(7, d * 3); q.x += dx / d * v * dt; q.z += dz / d * v * dt; q.fx = dx / d; q.fz = dz / d; q.vx = dx / d * v; q.vz = dz / d * v; q.anim = (q.anim || 0) + dt * v * 1.6; w = true; } // corre al suo posto
+  return w;
+}
 function approachTaker(g, p, dt) {
   const r = g.restart;
+  if (r && subWait(g, dt)) { p.dvx *= 0.85; p.dvz *= 0.85; return true; }
   if (r && r.walk) { // v90: il portiere cammina fino al pallone (al massimo 4 s, poi si piazza)
     const d = Math.hypot(r.tx - p.x, r.tz - p.z);
     if (d < 0.65 || g.modeT > 4) /* v104: goTo si ferma a 0,6 m: prima si aspettavano sempre i 4 s */ { r.walk = false; r.readyT = g.modeT; p.x = r.tx; p.z = r.tz; p.fx = r.fx; p.fz = r.fz; p.vx = p.vz = p.dvx = p.dvz = 0; return false; }
@@ -2652,10 +2675,10 @@ function stepWhistleBall(g, dt) {
   if (!r) return; r.t += dt;
   const stopped = o.y < 0.03 && Math.hypot(o.vx, o.vz) < 0.4;
   const walk = (tx, tz, sp) => { const dx = tx - r.x, dz = tz - r.z, d = Math.hypot(dx, dz); if (d < 0.15) return true; const v = Math.min(sp, d / dt); r.x += dx / d * v * dt; r.z += dz / d * v * dt; r.fx = dx / d; r.fz = dz / d; return false; };
-  if (r.state === 'wait') { if (stopped || r.t > 2.5) { r.state = 'go'; r.t = 0; } }
+  if (r.state === 'wait') { if (stopped || r.t > 0.8) { r.state = 'go'; r.t = 0; } } // v106: non aspetta che la palla si fermi del tutto
   else if (r.state === 'go') { o.vx *= 0.9; o.vz *= 0.9; if (walk(o.x - 0.35, o.z, 8.5) || r.t > 9) { r.state = 'pick'; r.t = 0; } }
   else if (r.state === 'pick') { if (r.t > 0.3) { r.state = 'carry'; r.t = 0; } }
-  else if (r.state === 'carry') { o.x = r.x + r.fz * 0.3; o.z = r.z - r.fx * 0.3; o.y = 0.9; o.vx = o.vz = o.vy = 0; if (walk(TUNNEL_IN.x - 2, 0, 7) || r.t > 12) { g.bref = null; g.wball = null; } }
+  else if (r.state === 'carry') { o.x = r.x + r.fz * 0.3; o.z = r.z - r.fx * 0.3; o.y = 0.9; o.vx = o.vz = o.vy = 0; const via = r.x > -HW + 1.2 && Math.abs(r.z) > 1.6 ? { x: -HW + 2.5, z: 0 } : { x: TUNNEL_IN.x - 2, z: 0 }; /* v106: prima al centro davanti al tunnel, poi dentro (niente piu' attraverso le panchine) */ if ((walk(via.x, via.z, 7) && via.x < -HW) || r.t > 12) { g.bref = null; g.wball = null; } }
 }
 function checkBallOut(g) {
   const b = g.ball;
