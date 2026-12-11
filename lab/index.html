@@ -89,7 +89,7 @@
   .lrow .oop { color: #ff5050; font-weight: bold; margin-left: 4px; }
   #lugrid .cap { font-size: 11px; color: #ffe94a; letter-spacing: 1px; margin: 2px 0; }
   #luyouth { max-height: 132px; overflow-y: auto; margin-top: 4px; border-top: 1px dashed #3d6a35; } /* v100: Primavera: casella che scorre */
-  #luyouth .lrow { background: #12301a; border-color: #2a5a3a; }
+  #luyouth .lrow { background: #12301a; border-color: #2a5a3a; } #luyouth .lrow.focus { background: #fff27a; color: #10260e; } /* v110: riga della Primavera selezionata leggibile */
   .lrow .yt { color: #ffd84a; font-size: 10px; margin-left: 4px; } .lrow .up { color: #6fe36f; font-size: 10px; margin-left: 4px; }
   .lrow { display: flex; align-items: center; gap: 6px; width: 100%; margin: 2px 0; padding: 3px 6px; border: 2px solid #2d5a26; border-radius: 5px; background: #183a15; color: #fff; font-size: 12.5px; text-align: left; }
   .lrow .n { width: 22px; text-align: right; color: #ffe94a; font-weight: bold; } .lrow .rl { width: 28px; font-size: 10.5px; opacity: .8; } .lrow .nm { flex: 1; font-weight: bold; } .lrow .sk { font-size: 10.5px; opacity: .85; font-family: monospace; }
@@ -230,6 +230,15 @@
   #intro .ifd s { display: block; text-decoration: none; font-size: 8px; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; margin-top: 1px; white-space: nowrap; }
   @media (max-height: 460px) { #intro .ivs { font-size: 19px; } #intro .il3 { font-size: 15px; } #intro .icr { width: 36px; height: 40px; } #intro .iform { width: 190px; padding: 6px 8px 8px; } #intro .ifp { height: 170px; } #intro .ifn { font-size: 14px; } #intro .ifm { font-size: 10px; } #intro .ifd i { width: 14px; height: 14px; line-height: 14px; font-size: 8px; } #intro .ifd s { font-size: 6.5px; } }
   /* v103: pausa: menu a sinistra, dietro scorrono gli highlights della partita in ordine cronologico */
+  /* v110: pagelle e storico */
+  .pag { max-width: 860px; width: 96vw; } .pgcols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-height: 66vh; overflow: auto; } .pgmvp { color: #ffe94a; font-weight: bold; text-align: center; margin: 2px 0 8px; letter-spacing: 1px; }
+  .pgr { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 12.5px; } .pgr .n { width: 20px; text-align: right; color: #ffe94a; font-weight: bold; } .pgr .rl { width: 28px; font-size: 10px; opacity: .75; }
+  .pgr .nm { flex: 1; font-weight: bold; min-width: 0; } .pgr .nm small { display: block; font-weight: normal; font-size: 10px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pgr b { font-size: 17px; min-width: 32px; text-align: right; } .pgr.mvp { background: rgba(255,233,74,.12); }
+  .lgh { max-width: 900px; width: 96vw; } .lghcols { display: grid; grid-template-columns: 1fr 1.1fr; gap: 14px; max-height: 70vh; overflow: auto; } #lghchart { width: 100%; max-width: 380px; background: #102a10; border-radius: 6px; }
+  .lghround { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 6px 0; } .lghround button { padding: 2px 12px; } #lghres { font-size: 12px; } #lghres .me { color: #ffe94a; font-weight: bold; } #lghres small { display: block; opacity: .7; font-size: 10px; margin: -1px 0 3px 8px; }
+  #lghpl table { width: 100%; border-collapse: collapse; font-size: 11.5px; } #lghpl th { color: #ffe94a; font-size: 10px; text-align: right; padding: 2px 3px; } #lghpl th:first-child, #lghpl td:first-child { text-align: left; } #lghpl td { text-align: right; padding: 2px 3px; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .lgscout { margin: 6px 0; padding: 6px 8px; border: 1px solid #ffe94a; border-radius: 6px; font-size: 12px; } .lgscout:empty { display: none; } .lgscout button { margin-top: 4px; font-size: 11px; padding: 2px 8px; }
+  @media (max-width: 700px) { .pgcols, .lghcols { grid-template-columns: 1fr; } }
   #htfade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 19; transition: opacity .45s; } #htfade.on { opacity: 1; }
   #pause.show { background: linear-gradient(90deg, rgba(0,0,0,.6) 0, rgba(0,0,0,.25) 45%, rgba(0,0,0,0) 70%); justify-content: flex-start; }
   #pause .panel { margin-left: 3vw; max-width: 340px; background: rgba(10,30,10,.82); }
@@ -264,9 +273,11 @@
   @keyframes blink { 50% { opacity: .2; } }
   #bench.pickmode .panel { position: fixed; left: 50%; bottom: 14px; top: auto; transform: translateX(-50%); width: min(96vw, 980px); max-height: 40vh; background: rgba(0,0,0,.7); }
   #bench.pickmode #bntac, #bench.pickmode .bncols, #bench.pickmode #bngo { display: none; }
+  #bnmini { position: fixed; right: 2vw; bottom: 2vh; width: 150px; height: 200px; border: 2px solid rgba(255,255,255,.6); border-radius: 6px; z-index: 21; pointer-events: none; } @media (max-height: 460px) { #bnmini { width: 105px; height: 140px; } } /* v110 */
+  .bnchip.queued { border-color: #ffe94a !important; color: #ffe94a; } /* v110: cambio prenotato */
   #bench:not(.coachmode) #bnspr { display: none; } #bnsp button.sel, #lineup .spb.sel { background: #ffe94a; color: #000; }
   .spt { font-style: normal; font-size: 10px; font-weight: 800; background: #ffe94a; color: #000; border-radius: 3px; padding: 0 3px; margin-left: 5px; }
-  .bigt { font-size: 1.35em; color: #ffe94a; } #lineup .spbar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; } #lineup .spb b, #bnsp b { color: #ffe94a; } #lineup .spb.sel b, #bnsp .sel b { color: #000; }
+  .bigt { font-size: 1.35em; color: #ffe94a; } #lusp { margin: 4px auto 2px; max-width: 240px; } #lusp .spb { display: block; width: 100%; margin: 3px 0; padding: 3px 7px; font-size: 11px; text-align: left; background: #183a15; border: 2px solid #2d5a26; border-radius: 5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #lusp .spb.focus { background: #fff27a; color: #10260e; } #lusp .spb.focus b { color: #10260e; } /* v110: piccoli, sotto il campetto */ #lineup .spb b, #bnsp b { color: #ffe94a; } #lineup .spb.sel b, #bnsp .sel b { color: #000; }
   #lineup.spmode #lubench, #lineup.spmode #luyouth { opacity: .35; }
   #bench:not(.pickmode) #bnpick { display: none; } #bench.pickmode button.nav.focus { outline: none; } /* v104 */
   #bench.outmode #bntac, #bench.outmode #bnoff, #bench.outmode .bncols > div:last-child { display: none; }
@@ -597,15 +608,32 @@
   <div class="panel lineup">
     <h2 id="lutitle">FORMAZIONE</h2>
     <div id="lutacs"></div>
-    <div id="lugrid"><div><div id="lustart"></div><div id="lubench"></div><div id="luyouth"></div></div><div class="lupw"><canvas id="lupitch" width="220" height="300"></canvas><div id="luhint">Tocca un giocatore, poi quello con cui scambiarlo · <span class="ij">!</span> = fuori ruolo · tieni premuto per marcarlo <span class="tagm">◆</span></div></div></div>
+    <div id="lugrid"><div><div id="lustart"></div><div id="lubench"></div><div id="luyouth"></div></div><div class="lupw"><canvas id="lupitch" width="220" height="300"></canvas><div id="lusp"></div><div id="luhint">Tocca un giocatore, poi quello con cui scambiarlo · <span class="ij">!</span> = fuori ruolo · tieni premuto per marcarlo <span class="tagm">◆</span></div></div></div>
     <div class="btns"><button id="lugo" class="nav">GIOCA</button><button id="luback" class="nav ghost">Indietro</button></div>
+  </div>
+</div>
+<div id="pagelle" class="overlay">
+  <div class="panel pag">
+    <h2 id="pgtitle">PAGELLE</h2>
+    <div id="pgmvp" class="pgmvp"></div>
+    <div id="pgcols" class="pgcols"></div>
+    <div class="btns"><button id="pgback" class="nav">Indietro</button></div>
+  </div>
+</div>
+<div id="lghist" class="overlay">
+  <div class="panel lgh">
+    <h2 id="lghtitle">STORICO DEL CAMPIONATO</h2>
+    <div class="lghcols"><div><div class="sect">La tua posizione giornata per giornata</div><canvas id="lghchart" width="380" height="150"></canvas>
+      <div class="lghround"><button id="lghprev" class="nav">◀</button><span id="lghrt"></span><button id="lghnext" class="nav">▶</button></div><div id="lghres"></div></div>
+      <div id="lghpl"></div></div>
+    <div class="btns"><button id="lghback" class="nav">Indietro</button></div>
   </div>
 </div>
 <div id="leagueview" class="overlay">
   <div class="panel lgv">
     <h2 id="lgtitle">SERIE A 1996/97</h2>
-    <div class="lgcols"><div id="lgtable"></div><div><div id="lgnext" class="lgnext"></div><div id="lglast"></div><div id="lgscorers"></div></div></div>
-    <div class="btns"><button id="lggo" class="nav">GIOCA</button><button id="lgopts" class="nav ghost">Opzioni</button><button id="lgsave" class="nav ghost">Salva con nome</button><button id="lgload" class="nav ghost">Carica</button><button id="lgexp" class="nav ghost">Esporta file</button><button id="lgimp" class="nav ghost">Importa file</button><input id="lgfile" type="file" accept=".json,application/json" style="display:none"><button id="lgquit" class="nav ghost">Esci</button><button id="lgnew" class="nav ghost">Nuovo campionato</button></div>
+    <div class="lgcols"><div id="lgtable"></div><div><div id="lgnext" class="lgnext"></div><div id="lgscout" class="lgscout"></div><div id="lglast"></div><div id="lgscorers"></div></div></div>
+    <div class="btns"><button id="lggo" class="nav">GIOCA</button><button id="lghistb" class="nav ghost">Storico</button><button id="lgopts" class="nav ghost">Opzioni</button><button id="lgsave" class="nav ghost">Salva con nome</button><button id="lgload" class="nav ghost">Carica</button><button id="lgexp" class="nav ghost">Esporta file</button><button id="lgimp" class="nav ghost">Importa file</button><input id="lgfile" type="file" accept=".json,application/json" style="display:none"><button id="lgquit" class="nav ghost">Esci</button><button id="lgnew" class="nav ghost">Nuovo campionato</button></div>
   </div>
 </div>
 <div id="present" class="overlay">
@@ -637,6 +665,7 @@
 <div id="bench" class="overlay">
   <div class="panel">
     <h2 id="bnhead">PANCHINA <small id="bnsubs"></small></h2>
+    <canvas id="bnmini" width="150" height="200"></canvas>
     <div id="bnpick" class="bnpick"></div>
     <div class="optrow nav choice" id="bnspr"><div class="t">Calci piazzati</div><div class="optbtns wrapbtns" id="bnsp"></div></div>
     <div class="optrow nav choice" id="bntac"><div class="t">Tattica</div><div class="optbtns wrapbtns" id="bntacbtns"></div></div>
@@ -651,7 +680,7 @@
     <div id="stscore" class="stscore"></div>
     <table id="sttable"></table>
     <div class="help" id="sthelp"></div>
-    <div class="btns"><button id="stclose" class="nav">Chiudi</button><button id="sthl" class="nav">Highlights</button><button id="stcup" class="nav" style="display:none">CONTINUA LA COPPA</button><button id="stleague" class="nav" style="display:none">CONTINUA IL CAMPIONATO</button><button id="stnew" class="nav">Rigioca</button><button id="stmenu" class="nav">Menù principale</button><button id="recdl2" class="nav">Scarica registro</button></div>
+    <div class="btns"><button id="stclose" class="nav">Chiudi</button><button id="sthl" class="nav">Highlights</button><button id="stpag" class="nav">Pagelle</button><button id="stcup" class="nav" style="display:none">CONTINUA LA COPPA</button><button id="stleague" class="nav" style="display:none">CONTINUA IL CAMPIONATO</button><button id="stnew" class="nav">Rigioca</button><button id="stmenu" class="nav">Menù principale</button><button id="recdl2" class="nav">Scarica registro</button></div>
   </div>
 </div>
 

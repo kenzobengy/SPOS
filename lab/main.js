@@ -69,7 +69,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
 // v103: durante il collaudo ogni nuova versione azzera campionato in corso e salvataggi (con la squadre nuove i vecchi non valgono).
 // DA RICORDARE: nelle versioni quasi definitive togliere questo azzeramento per non far perdere il gioco in corso
-try { if (localStorage.getItem('spos_league_ver') !== S.VERSION) { localStorage.removeItem('spos_league_v1'); localStorage.removeItem('spos_league_slots_v1'); localStorage.setItem('spos_league_ver', S.VERSION); } } catch (e) {}
+// v110: il campionato in corso resta anche quando esce una versione nuova (prima ripartiva da zero a ogni versione)
 // dalla v19: velocita' di partenza 0,90
 if (!settings.v19) { settings.v19 = true; }
 // dalla v20: velocita' di gioco di nuovo 1,0 (palla e omini misurati sui video di SWOS)
@@ -875,14 +875,14 @@ document.body.appendChild(cutBox);
 const cutCv = cutBox.querySelector('canvas'), cutCtx = cutCv.getContext('2d'), cutImg = cutCtx.createImageData(176, 110), cutBuf = new Uint8Array(176 * 110 * 4);
 let cutKey = '';
 function drawCutscene() {
-  const sq = game && !replay && game.subSeq, it = sq && sq.list[sq.i];
-  const on = !!it && settings.sprites !== 'swos' && !menuName; // v104: con la panchina aperta il riquadro si chiude
+  const sq = game && !replay && game.subSeq, L = sq ? sq.list : [];
+  const on = !!L.length && (sq.T || 0) > 0.6 && settings.sprites !== 'swos' && !menuName; // v104: con la panchina aperta il riquadro si chiude; v110: compare dopo un attimo e mostra tutti i cambi insieme
   cutBox.classList.toggle('show', on);
   if (!on) return;
-  const key = it.outNum + '-' + it.inNum + '-' + sq.list.length;
-  if (key !== cutKey) { cutKey = key; const nn = sq.list.length > 1 ? ` (${sq.i + 1}/${sq.list.length})` : ''; cutBox.querySelector('.out').textContent = `⬅ ${it.outNum} ${it.outName}`; cutBox.querySelector('.in').textContent = `${it.inNum} ${it.inName}${nn} ➡`; }
-  const lx = S.SUB_LINE.x, sc = playerScale * (settings.playerScale || 1);
-  cutCam.position.set(lx + 5.2 * sc, 1.55 * sc, 0.4); cutCam.lookAt(lx - 0.5, 1.15 * sc, 0);
+  const key = L.map(o => o.outNum + '-' + o.inNum).join('/');
+  if (key !== cutKey) { cutKey = key; cutBox.querySelector('.out').innerHTML = L.map(o => `⬅ ${o.outNum} ${o.outName}`).join('<br>'); cutBox.querySelector('.in').innerHTML = L.map(o => `${o.inNum} ${o.inName} ➡`).join('<br>'); }
+  const lx = S.SUB_LINE.x, sc = playerScale * (settings.playerScale || 1), n = L.length, span = (n - 1) * 2.4;
+  cutCam.position.set(lx + (5.2 + span * 0.9) * sc, (1.55 + span * 0.12) * sc, 0.4); cutCam.lookAt(lx - 0.5, 1.15 * sc, 0);
   renderer.setRenderTarget(cutRT); renderer.render(scene, cutCam); renderer.setRenderTarget(null);
   renderer.readRenderTargetPixels(cutRT, 0, 0, 176, 110, cutBuf);
   const d = cutImg.data;
@@ -1493,7 +1493,7 @@ function drawLinesmen(g, on) {
     const up = performance.now() / 1000 - lineFlag.t < 1.6 && lineFlag.half === s;
     if (up) { L.m.shoulders[1].rotation.set(-Math.PI, 0, -0.1); L.m.elbows[1].rotation.x = 0; } // bandierina alzata, braccio dritto in verticale
     else { L.m.shoulders[1].rotation.set(0.05, 0, -0.12); L.m.elbows[1].rotation.x = -0.15; } // bandierina giu' lungo il fianco
-    const cm = crewMove(g, { x: L.side * (HW + 1.1), z: L.z }, 1.5 + (L.side > 0 ? 0.5 : 0), 7.5); if (cm) crewApply(L.m, cm, 7.5);
+    const cm = crewMove(g, { x: L.side * (HW + 1.1), z: L.z }, 1.5 + (L.side > 0 ? 0.5 : 0), 7.5, true); if (cm) crewApply(L.m, cm, 7.5);
   }
 }
 function drawSubBoard(pairs) {
@@ -1578,13 +1578,13 @@ function alongPath(pts, d) {
   for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], L = Math.hypot(b.x - a.x, b.z - a.z) || 1e-6; if (d <= L) { const k = d / L; return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, fx: (b.x - a.x) / L, fz: (b.z - a.z) / L }; } d -= L; }
   const b = pts[pts.length - 1], a = pts[pts.length - 2], L = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: b.x, z: b.z, fx: (b.x - a.x) / L, fz: (b.z - a.z) / L };
 }
-function crewMove(g, home, delay, sp = 3.6) {
+function crewMove(g, home, delay, sp = 3.6, lead = false) { // v110: lead = i guardalinee al rientro sono gia' quasi al loro posto quando finisce la dissolvenza
   const iT = intro ? intro.t - intro.tC : null; // v107: nell'ingresso in campo allenatori e panchinari raggiungono i loro posti
   const out = !intro && (g.mode === 'fulltime' || (g.mode === 'halftime' && !g.htBack)), back = intro ? true : g.mode === 'halftime' && g.htBack;
   if (!out && !back) return null;
   const mT = intro ? iT : g.modeT;
   const pts = crewPath(home), L = pts.slice(1).reduce((s2, b, i) => s2 + Math.hypot(b.x - pts[i].x, b.z - pts[i].z), 0);
-  const d = out ? (mT - 1.2 - delay) * sp : L - (mT - delay) * sp;
+  const d = out ? (mT - 1.2 - delay) * sp : lead && !intro ? Math.min(L, 3 - (mT - 3.5) * sp) : L - (mT - delay) * sp;
   if (out && d <= 0) return null; if (back && d <= 0) return null; // ancora al posto / gia' tornato
   const P = alongPath(pts, Math.min(L, d)); if (back) { P.fx = -P.fx; P.fz = -P.fz; }
   return { ...P, hidden: P.x < -(HW + 6.2) || (out && d >= L) || (back && d >= L) };
@@ -2422,7 +2422,7 @@ function placeMessage() {
 let menuName = 'platform';        // menu aperto; null durante la partita
 let optionsReturn = 'menu';
 const focusIdx = {};
-const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'replay', 'replayask', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
+const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'lghist', 'replay', 'replayask', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
 const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'frecce + Alt / Option'], touch: ['Touch', 'joystick a schermo'] };
 
 function navItems() {
@@ -2452,7 +2452,7 @@ function renderFocus() {
   items[i].scrollIntoView({ block: 'nearest' });
 }
 // v99: ambiente dei menu separato dalla partita (sfondo proprio) e musica solo li'
-const MENU_ENV = ['platform', 'menu', 'teamsel', 'lineup', 'leagueview', 'cupview', 'compopts', 'pitchsel', 'present'];
+const MENU_ENV = ['platform', 'menu', 'teamsel', 'lineup', 'leagueview', 'lghist', 'cupview', 'compopts', 'pitchsel', 'present'];
 const matchLive = () => !!(started && game && game.mode !== 'fulltime');
 const menuMus = (() => { try { const a = new Audio((window.SPOS_AUDIO_BASE || '') + 'sfx/menu.mp3'); a.loop = true; a.preload = 'auto'; return a; } catch (e) { return null; } })();
 let musWant = false, musFade = null;
@@ -2471,7 +2471,7 @@ function showMenu(name) {
   menuName = name;
   const env = !!name && (MENU_ENV.includes(name) || (name === 'options' && !matchLive()));
   document.body.classList.toggle('menuenv', env);
-  const mus = env || (!!name && started && !!game && (name === 'pause' || name === 'stats' || ((name === 'bench' || name === 'options') && (prevMenu === 'pause' || prevMenu === 'stats')))); // v109: musica anche in pausa, all'intervallo e a fine partita
+  const mus = env || (!!name && started && !!game && (name === 'pause' || name === 'stats' || name === 'pagelle' || ((name === 'bench' || name === 'options') && (prevMenu === 'pause' || prevMenu === 'stats')))); // v109: musica anche in pausa, all'intervallo e a fine partita
   if (mus !== musWant && !(name === 'present' && !musWant)) menuMusic(mus);
   if (name === 'platform') renderPlatform();
   if (name === 'menu') renderMenu();
@@ -2698,12 +2698,15 @@ $('lgquit').addEventListener('click', () => { if (lgAsk) { lgAsk = null; $('lggo
 $('lgnew').addEventListener('click', () => { if (lgAsk) { lgStart(true); return; } if (confirm('Cancellare il campionato in corso e ricominciare?')) { LG.clear(); league = null; openTeamSel('league'); } });
 const tName = k => teamByKey(k).name;
 function showLeague() {
-  const L = league, st = LG.standings(L); LG.ensureYouth(L, TEAMS);
+  LG.upgrade(league); const L = league, st = LG.standings(L); LG.ensureYouth(L, TEAMS);
   $('lgtitle').textContent = `${compName(L.comp || teamByKey(L.me).league)} · ${LG.finished(L) ? 'FINITO' : `GIORNATA ${L.round + 1} DI ${L.rounds.length}`}`;
   $('lgtable').innerHTML = '<table><tr><th>#</th><th>Squadra</th><th>G</th><th>V</th><th>N</th><th>P</th><th>GF</th><th>GS</th><th>Pt</th></tr>' +
     st.map((r, i) => `<tr class="${r.k === L.me ? 'me' : ''}"><td>${i + 1}</td><td>${tName(r.k)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}</td><td>${r.ga}</td><td>${r.pts}</td></tr>`).join('') + '</table>';
   const m = LG.myFixture(L);
   $('lgnext').textContent = LG.finished(L) ? `CAMPIONATO FINITO · ${tName(st[0].k)} CAMPIONE D'ITALIA!` : `PROSSIMA: ${tName(m.h)} - ${tName(m.a)}${m.h === L.me ? ' (in casa)' : ' (in trasferta)'}`;
+  { const sc = L.scout, y = sc && ((L.youth && L.youth[L.me]) || []).find(q => q.name === sc.name), tk = teamByKey(L.me).name; // v110: lo scout
+    $('lgscout').innerHTML = y ? `<div class="sect">Lo scout segnala</div><div><b>${y.name}</b> (PRIM. ${roleTxt(y)}) ${sc.why} · V${y.sk.spd} C${y.sk.ctl} P${y.sk.pas} T${y.sk.sho}</div><button id="lgtag" class="nav">${isTagged(tk, y.name) ? 'Togli il rombo ◆' : 'Segna col rombo ◆'}</button>` : '';
+    const b = $('lgtag'); if (b) b.addEventListener('click', () => { settings.tags = settings.tags || {}; const T = settings.tags[tk] = settings.tags[tk] || []; const k = T.indexOf(y.name); if (k >= 0) T.splice(k, 1); else { T.push(y.name); if (T.length > 4) T.shift(); } saveSettings(); showLeague(); }); }
   $('lglast').innerHTML = L.last.length ? '<div class="sect">Ultima giornata</div>' + L.last.map(r => `<div>${tName(r.h)} ${r.gh} - ${r.ga} ${tName(r.a)}</div>`).join('') : '';
   const sc = Object.entries(L.scorers).sort((a, b) => b[1] - a[1]).slice(0, 8);
   $('lgscorers').innerHTML = sc.length ? '<div class="sect">Marcatori</div>' + sc.map(([id, n]) => { const [k, nm] = id.split('|'); return `<div>${n} · ${nm} (${tName(k)})</div>`; }).join('') : '';
@@ -2726,6 +2729,29 @@ $('lggo').addEventListener('click', () => {
   if (squad.slice(0, 11).some(p => LU.inj[p.name])) setTimeout(() => message('NELL\'UNDICI C\'E\' CHI NON PUO\' GIOCARE: SOSTITUISCILO (IN ROSSO)', 3), 300);
   openLineup();
 });
+// v110: storico del campionato: posizione giornata per giornata, tutti i risultati coi marcatori, i numeri dei tuoi giocatori
+let lghR = 0;
+$('lghistb').addEventListener('click', () => { lghR = Math.max(0, (league.hist || []).length - 1); renderLgHist(); showMenu('lghist'); focusIdx.lghist = 0; renderFocus(); });
+$('lghback').addEventListener('click', () => showLeague());
+$('lghprev').addEventListener('click', () => { lghR = Math.max(0, lghR - 1); renderLgHist(); });
+$('lghnext').addEventListener('click', () => { lghR = Math.min((league.hist || []).length - 1, lghR + 1); renderLgHist(); });
+function renderLgHist() {
+  const L = league, H = L.hist || [], nT = Object.keys(L.table).length, cv = $('lghchart'), c = cv.getContext('2d'), W = cv.width, Hh = cv.height, mx = 26, my = 12;
+  c.clearRect(0, 0, W, Hh); c.font = '10px Arial'; c.fillStyle = 'rgba(255,255,255,.55)'; c.strokeStyle = 'rgba(255,255,255,.12)';
+  for (const p of [1, Math.ceil(nT / 2), nT]) { const y = my + (p - 1) / Math.max(1, nT - 1) * (Hh - 2 * my); c.beginPath(); c.moveTo(mx, y); c.lineTo(W - 8, y); c.stroke(); c.fillText(p + '°', 4, y + 3); }
+  const N = L.rounds.length, X = r => mx + (r - 1) / Math.max(1, N - 1) * (W - mx - 12), Yp = p => my + (p - 1) / Math.max(1, nT - 1) * (Hh - 2 * my);
+  if (H.length) { c.strokeStyle = '#ffe94a'; c.lineWidth = 2; c.beginPath(); H.forEach((h, i) => { const x = X(h.r), y = Yp(h.pos); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
+    H.forEach((h, i) => { c.fillStyle = i === lghR ? '#fff' : '#ffe94a'; c.beginPath(); c.arc(X(h.r), Yp(h.pos), i === lghR ? 4 : 2.5, 0, Math.PI * 2); c.fill(); }); }
+  else { c.fillStyle = 'rgba(255,255,255,.6)'; c.fillText('Nessuna giornata giocata', mx + 10, Hh / 2); }
+  const h = H[lghR]; $('lghrt').textContent = h ? `GIORNATA ${h.r} · ${h.pos}° · ${h.pts} PT` : '';
+  const scs = (r, k) => (r.sc || []).filter(x => x[0] === k).map(x => x[1]).join(', ');
+  $('lghres').innerHTML = h ? h.res.map(r => `<div class="${r.h === L.me || r.a === L.me ? 'me' : ''}">${tName(r.h)} ${r.gh} - ${r.ga} ${tName(r.a)}${(r.sc || []).length ? `<small>${[scs(r, r.h), scs(r, r.a)].filter(Boolean).join(' · ')}</small>` : ''}</div>`).join('') : '';
+  const T = teamByKey(L.me), pool = T.players.concat((L.youth && L.youth[L.me]) || []), ps = L.ps[L.me] || {};
+  const rows = pool.map(p => ({ p, s: ps[p.name] || {} })).filter(o => o.s.ap).sort((a, b) => ((b.s.nv ? b.s.vt / b.s.nv : 0) - (a.s.nv ? a.s.vt / a.s.nv : 0)));
+  const f1 = v => v.toFixed(2).replace('.', ',');
+  $('lghpl').innerHTML = `<div class="sect">${T.name} · i tuoi giocatori</div><table><tr><th>Giocatore</th><th title="media voto">MV</th><th title="presenze">Pr</th><th>Gol</th><th title="assist">As</th><th title="ammonizioni">Amm</th><th title="portieri: gol subiti">GS</th><th title="porta inviolata / partite senza gol subiti (portieri e difensori)">Inv</th></tr>` +
+    rows.map(({ p, s }) => `<tr><td>${p.name}${p.primavera ? ' <span class="yt">PRIM.</span>' : ''} <small style="opacity:.6">${roleTxt(p)}</small></td><td>${s.nv ? f1(s.vt / s.nv) : '-'}</td><td>${s.ap || 0}</td><td>${s.g || 0}</td><td>${s.as || 0}</td><td>${s.yt || 0}</td><td>${p.role === 'GK' ? (s.gs || 0) : ''}</td><td>${p.role === 'GK' || p.role === 'DF' ? (s.cs || 0) : ''}</td></tr>`).join('') + '</table>';
+}
 function leagueBadge(p) { // condizione e forma accanto al nome nella formazione
   if (!league || !LU || !LU.league) return '';
   const s = league.ps[league.me][p.name] || { c: 1, f: 0 }, c = Math.round(s.c * 100), col = c > 80 ? '#6fe36f' : c > 60 ? '#ffd23a' : '#ff5040';
@@ -2760,7 +2786,8 @@ $('stleague').addEventListener('click', () => {
   const players = [];
   for (const p of game.players) { const c = lgPlaying.cards[p.name] || {}; players.push({ team: p.team === 0 ? league.me : match.t1, name: p.name, en: p.en ?? 1, sub: !!p.subIn, cIn: p.cIn, inj: lgPlaying.inj[p.name] || 0, red: c.r || 0, yel: c.r ? 0 : (c.y || 0) }); }
   for (const L0 of game.outList || []) players.push({ team: L0.team === 0 ? league.me : match.t1, name: L0.name, en: L0.en ?? 0.6, inj: lgPlaying.inj[L0.name] || L0.inj || 0, red: (lgPlaying.cards[L0.name] || {}).r || 0, yel: (lgPlaying.cards[L0.name] || {}).y || 0 });
-  LG.finishRound(league, TEAMS, { gf: game.score[0], ga: game.score[1], goals: lgPlaying.goals, players });
+  const ratings = S.ratings(game).map(r => ({ ...r, team: r.team === 0 ? league.me : match.t1 }));
+  LG.finishRound(league, TEAMS, { gf: game.score[0], ga: game.score[1], goals: lgPlaying.goals, players, ratings });
   // v100: i ragazzi della Primavera che hanno giocato fanno esperienza e a volte migliorano
   const ups = [];
   for (const y of (league.youth && league.youth[league.me]) || []) {
@@ -2768,6 +2795,10 @@ $('stleague').addEventListener('click', () => {
     const share = pl.sub ? 0.5 : game.outList && game.outList.some(o => o.name === y.name) ? 0.6 : 1, goals = lgPlaying.goals.filter(g => g.team === league.me && g.name === y.name).length;
     const up = Y.grow(y, share, goals, lgPlaying.act[y.name]); if (up.length) ups.push(`${y.name.toUpperCase()} (PRIMAVERA) MIGLIORA: ${up.map(k => SK_IT[k] + ' ↑').join(', ')}`);
   }
+  { // v110: lo scout segnala un ragazzo della Primavera da tenere d'occhio (se e' migliorato, o ogni tre giornate il piu' promettente)
+    const Yl = (league.youth && league.youth[league.me]) || [], rank = y => (y.talent === 'g' ? 3 : y.talent === 'p' ? 2 : 1) * 10 + (y.grown ? y.grown.length : 0) + S.SKILLS.reduce((a, k) => a + (y.sk[k] || 0), 0) / 10;
+    const grew = Yl.filter(y => ups.some(u => u.startsWith(y.name.toUpperCase()))), pick = (grew.length ? grew : (league.round % 3 === 0 ? Yl : [])).slice().sort((a, b) => rank(b) - rank(a))[0];
+    if (pick && !(league.scout && league.scout.name === pick.name && league.round - league.scout.round < 3)) league.scout = { name: pick.name, round: league.round, why: grew.includes(pick) ? 'e\' migliorato' : Y.talentStars(pick) ? 'ha talento ' + Y.talentStars(pick) : 'sta crescendo' }; }
   LG.save(league);
   lgPlaying = null; match.league = false; started = false; showLeague();
   if (ups.length) message(ups.join(' · '), 4);
@@ -2850,7 +2881,7 @@ function luRender() { // v81: tutti i moduli a vista e il campetto con i giocato
   $('lutacs').innerHTML = TAC_KEYS.map(k => `<button class="nav tacb${k === LU.tactic ? ' sel' : ''}" data-k="${k}">${S.TACTICS[k].name}</button>`).join('');
   { const XI = LU.squad.slice(1, 11), best = XI.slice().sort((a, b) => (b.sk.sho || 0) - (a.sk.sho || 0))[0], lab = (k, L) => { const p = LU[k] && XI.find(q => q.name === LU[k]);
       return `<button class="nav spb${luSP === k ? ' sel' : ''}" data-k="${k}">${L}: ${p ? `${p.name.toUpperCase()} <b>T${p.sk.sho}</b>` : `AUTO${best ? ` (${best.name.toUpperCase()} T${best.sk.sho})` : ''}`}</button>`; };
-    $('lutacs').innerHTML += `<div class="spbar">${lab('pk', 'RIGORISTA')}${lab('fk', 'PUNIZIONI')}</div>`; } // v109: calci piazzati
+    $('lusp').innerHTML = lab('pk', 'RIGORISTA') + lab('fk', 'PUNIZIONI'); } // v109: calci piazzati (v110: sotto il campetto)
   document.querySelectorAll('.tacb').forEach(b => b.addEventListener('click', () => { LU.tactic = b.dataset.k; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); }));
   document.querySelectorAll('.spb').forEach(b => b.addEventListener('click', () => { luSP = luSP === b.dataset.k ? null : b.dataset.k; luPick = -1; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); }));
   $('lineup').classList.toggle('spmode', !!luSP);
@@ -3162,9 +3193,10 @@ function introPost() {
     if (F && t > 6.6 && t < 17) { if (t > 13 && t < 14.2) shakeArm(refMesh, t); else talkArm(refMesh, 0, t, 1); }
     if (t > 7 && t < 17 && Math.abs(fourth.root.position.x - (-HW - 1.9)) < 0.3) talkArm(fourth, 1, t, 2.5);
   }
-  if (I.kind === 2 && I.coin && t > 7.1 && t < 9.4) { // sorteggio: la moneta sale dalla mano dell'arbitro e ricade a terra
-    const k = Math.min(1, (t - 7.1) / 1.2), y = 1.3 * (1 - k) + 0.02 * k + 3.0 * Math.sin(Math.PI * k);
-    I.coin.visible = true; I.coin.position.set(-0.3, Math.max(0.02, y), 0); I.coin.rotation.x = k < 1 ? t * 22 : Math.PI / 2; if (t < 7.3) { refMesh.shoulders[1].rotation.set(-0.6, 0, -0.1); refMesh.elbows[1].rotation.x = -0.9; } }
+  if (I.kind === 2 && I.coin && t > 7.1 && t < 12) { // sorteggio: la moneta sale dalla mano dell'arbitro e ricade a terra
+    const k = Math.min(1, (t - 7.1) / 1.2), b1 = (t - 8.3) / 0.42, b2 = (t - 8.72) / 0.26; // v110: dopo il lancio due rimbalzi sul prato, poi ferma e piatta
+    const y = k < 1 ? 1.3 * (1 - k) + 0.02 * k + 3.0 * Math.sin(Math.PI * k) : b1 < 1 ? 0.015 + 0.4 * Math.sin(Math.PI * b1) : b2 < 1 ? 0.015 + 0.12 * Math.sin(Math.PI * b2) : 0.015;
+    I.coin.visible = true; I.coin.position.set(-0.3 + (k < 1 ? 0 : Math.min(1, (t - 8.3) / 0.7) * 0.35), Math.max(0.015, y), 0); I.coin.rotation.x = k < 1 ? t * 22 : b1 < 1 ? Math.sin(Math.PI * b1) * 1.2 : b2 < 1 ? Math.sin(Math.PI * b2) * 0.4 : 0; /* piatta a terra (prima restava di taglio) */ if (t < 7.3) { refMesh.shoulders[1].rotation.set(-0.6, 0, -0.1); refMesh.elbows[1].rotation.x = -0.9; } }
   if (I.kind === 3) { // ultima fila: l'allenatore passa dietro la fila e da' pacche sulla spalla; il quarto uomo controlla i tacchetti
     const c = coachSpot(0), cm = benchCoach[0], x = -HW + 1.1, L = [[0, c.x, c.z, 1, 0]];
     for (let k = 0; k <= 10; k++) { const z = rowPos(0, k).z, ta = 2.6 + k * 0.8; L.push([ta, x, z, 1, 0], [ta + 0.5, x, z, 1, 0]); }
@@ -3225,7 +3257,7 @@ $('optclose').addEventListener('click', () => { if (optSub) { openOptSub(null); 
 // pausa
 function openPause() { if (!started || menuName) return; focusIdx.pause = 0; $('pause').classList.remove('exitmode', 'ht'); $('pause').querySelector('h2').textContent = 'PAUSA'; $('resume').textContent = 'Riprendi'; startPauseBg(); showMenu('pause'); }
 let resumeT = 0; // v104: uscendo dagli highlights della pausa si vede la scena vera ferma un attimo prima di ripartire
-function resumeGame() { const ht = !!(game && game.htFlow && game.htFlow.ph === 'menu'); if (menuName === 'pause' && pauseBg && !ht) { resumeT = 1.5; message('PRONTI…', 1.4); } for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; pauseBg = null; rc.init = false; document.body.classList.remove('menuenv'); if (musWant) menuMusic(false); if (game) game.prevFire = true; keys.clear(); if (ht) { $('pause').classList.remove('ht'); htFastForward(); } }
+function resumeGame() { const ht = !!(game && game.htFlow && game.htFlow.ph === 'menu'); if (!ht) flushSubsNow(); if (menuName === 'pause' && pauseBg && !ht) { resumeT = 1.5; message('PRONTI…', 1.4); } for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; pauseBg = null; rc.init = false; document.body.classList.remove('menuenv'); if (musWant) menuMusic(false); if (game) game.prevFire = true; keys.clear(); if (ht) { $('pause').classList.remove('ht'); htFastForward(); } }
 $('pausebtn').addEventListener('click', openPause);
 // v72: cambio inquadratura anche col dito (icona della telecamera in alto)
 // v90: volo tipo drone tra un'inquadratura e l'altra (0,7 s), con fermo immagine opzionale
@@ -3358,6 +3390,8 @@ function menuAction(act) {
     else if (menuName === 'replayask') $('askno').click();
     else if (menuName === 'bench') $('bnclose').click();
     else if (menuName === 'leagueview') $('lgquit').click();
+    else if (menuName === 'pagelle') $('pgback').click();
+    else if (menuName === 'lghist') $('lghback').click();
     else if (menuName === 'pitchsel') $('pitchback').click();
     else if (menuName === 'compopts') $('compok').click();
   }
@@ -3526,8 +3560,8 @@ function drawFrame(g = game) {
     if (sprites[i]) sprites[i].spr.visible = false;
     pose(m, { state: diving ? 'dive' : p.state, anim: p.anim, speed: Math.hypot(p.vx, p.vz), hT: p.hT, ...extra });
     if (m.jk && !m.jkOff) { // v109: chi entra si toglie la giacca della tuta a bordo campo (una manica alla volta, braccia basse) e la lancia in panchina
-      const sq = g.subSeq, it = sq && sq.list[sq.i], ent = it && it.pid === i && (sq.phase === 'start' || sq.phase === 'walk'), k = ent && sq.phase === 'walk' ? sq.t / 0.8 : 0;
-      if (!ent && !(sq && sq.list.some((o, j) => j > sq.i && o.pid === i)) || k >= 1) { m.jkOff = true; for (const o of m.jk.all) o.visible = false; if (ent || k >= 1) jkToss = { t0: performance.now() / 1000, x: p.x, z: p.z, team: p.team }; }
+      const sq = g.subSeq, ent = !!sq && sq.list.some(o => o.pid === i) && (sq.phase === 'start' || sq.phase === 'walk'), k = ent && sq.phase === 'walk' ? sq.t / 0.8 : 0; // v110: tutti quelli che entrano insieme
+      if (!ent || k >= 1) { m.jkOff = true; for (const o of m.jk.all) o.visible = false; if (ent || k >= 1) jkToss = { t0: performance.now() / 1000, x: p.x, z: p.z, team: p.team }; }
       else if (k > 0) { if (k < 0.45) { m.shoulders[0].rotation.set(0.7 * Math.sin(k / 0.45 * Math.PI), 0, 0.3); m.elbows[0].rotation.x = -0.3; } else { m.shoulders[1].rotation.set(0.7 * Math.sin((k - 0.45) / 0.55 * Math.PI), 0, -0.3); m.elbows[1].rotation.x = -0.3; }
         for (const o of m.jk.side[0]) o.visible = k < 0.45; } }
   });
@@ -3778,7 +3812,7 @@ function recordFrame() {
 }
 // v103: highlights automatici (gol, parate, pali, cartellini, rovesciate) in ordine cronologico, per lo sfondo della pausa
 let autoHL = [], pendHL = [], pauseBg = null;
-const hlMenu = () => menuName === 'pause' || (menuName === 'stats' && statsReturn === 'final'); // menu' con gli highlights sotto
+const hlMenu = () => menuName === 'pause' || ((menuName === 'stats' || menuName === 'pagelle') && statsReturn === 'final'); // menu' con gli highlights sotto
 // v109: intervallo: a meta' dell'uscita dissolvenza e menu' dell'intervallo (highlights e musica); alla ripresa si riparte dal rientro gia' a meta'
 let htSnap = false;
 const fadeEl = (() => { const d = document.createElement('div'); d.id = 'htfade'; document.body.appendChild(d); return d; })();
@@ -3989,12 +4023,24 @@ function openStats(final) {
   $('stnew').style.display = final && !(cup && cup.playing) ? '' : 'none';
   $('stcup').style.display = final && cup && cup.playing ? '' : 'none';
   $('stleague').style.display = final && match.league && lgPlaying ? '' : 'none';
+  $('stpag').style.display = final ? '' : 'none';
   $('stclose').style.display = final ? 'none' : '';
   $('stmenu').style.display = final && !match.league && !(cup && cup.playing) ? '' : 'none'; // v103: fine amichevole: torna al menu principale
   statsReturn = final ? 'final' : (menuName === 'pause' ? 'pause' : 'game');
   focusIdx.stats = 0; showMenu('stats');
 }
 $('stclose').addEventListener('click', () => { if (statsReturn === 'final') return; if (statsReturn === 'pause') showMenu('pause'); else resumeGame(); });
+$('stpag').addEventListener('click', () => openPagelle()); // v110: pagelle
+function openPagelle() {
+  const R = S.ratings(game), nm = t => (teamByKey(t === 0 ? match.t0 : match.t1) || { name: game.teams[t].name }).name;
+  const col = v => v == null ? '#9aa' : v >= 7 ? '#6fe36f' : v >= 6 ? '#d8f5c8' : v >= 5.5 ? '#ffd23a' : '#ff5040';
+  const fmt = v => v == null ? 's.v.' : String(v).replace('.', ',');
+  $('pgtitle').textContent = `PAGELLE · ${nm(0)} ${game.score[0]} - ${game.score[1]} ${nm(1)}`;
+  $('pgcols').innerHTML = [0, 1].map(t => `<div><div class="sect">${nm(t)}</div>` + R.filter(r => r.team === t).map(r => `<div class="pgr${r.mvp ? ' mvp' : ''}"><span class="n">${r.num}</span><span class="rl">${ROLE_IT[r.role] || ''}</span><span class="nm">${r.name}${r.mvp ? ' ★' : ''}<small>${r.min < 90 ? r.min + "' · " : ''}${r.why}</small></span><b style="color:${col(r.v)}">${fmt(r.v)}</b></div>`).join('') + '</div>').join('');
+  const best = R.find(r => r.mvp); $('pgmvp').textContent = best ? `MIGLIORE IN CAMPO: ${best.name.toUpperCase()} (${nm(best.team)}) · ${fmt(best.v)}` : '';
+  showMenu('pagelle'); focusIdx.pagelle = 0; renderFocus();
+}
+$('pgback').addEventListener('click', () => { showMenu('stats'); renderFocus(); });
 $('sthl').addEventListener('click', () => { if (highlights.length) startReplay(highlights[0], 'highlights', highlights); else message('NESSUNA AZIONE SALVATA', 1.2); });
 $('stnew').addEventListener('click', () => { $('restart').click(); });
 $('stmenu').addEventListener('click', () => { $('tomenu').click(); });
@@ -4021,6 +4067,20 @@ function benchCamera(dt) {
 // v90b: panchina come concordato: prima si sceglie in 3D (freccia) chi entra o l'allenatore; poi si apre il menu':
 // giocatore -> chi esce dal campo; allenatore -> moduli e scambi di posizione tra i titolari
 function openBench() { bcam.p = null; if (!started) return; bn.out = bn.in = null; bn.stage = 'pick'; bn.pickI = 0; renderBench(); focusIdx.bench = 0; showMenu('bench'); }
+function drawBenchMini(g, list) { // v110: campetto essenziale in basso a destra nella panchina: numero, fatica in %, infortunati, chi esce
+  const cv = $('bnmini'); if (!cv) return; const c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, mx = 8, my = 8, pw = Wc - 2 * mx, ph = Hc - 2 * my;
+  c.clearRect(0, 0, Wc, Hc); c.fillStyle = 'rgba(30,100,35,.92)'; c.fillRect(0, 0, Wc, Hc);
+  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1; c.strokeRect(mx, my, pw, ph); c.beginPath(); c.moveTo(mx, my + ph / 2); c.lineTo(mx + pw, my + ph / 2); c.stroke();
+  c.strokeRect(mx + pw * 0.22, my + ph, pw * 0.56, -ph * 0.15);
+  const shape = S.tacticShape(g.teams[0].tactic), k0 = TEAM_COLORS[0], col = k0.stripes != null && lumC(k0.shirt) < 60 ? k0.stripes : k0.shirt;
+  const dot = (x, y, p) => { const gk = p.role === 'GK', out = bn.out === p.id, q = g.subQueue.find(z => z.outId === p.id), inj = p.injured || p.hurt > 0 || p.injOut, en = Math.round((p.en ?? 1) * 100);
+    c.fillStyle = gk ? '#e8d23a' : hexCss(col); c.beginPath(); c.arc(x, y, 8, 0, Math.PI * 2); c.fill(); c.lineWidth = out ? 3 : 1.2; c.strokeStyle = out ? '#ffe94a' : '#000'; c.stroke();
+    c.fillStyle = lumC(gk ? 0xe8d23a : col) > 140 ? '#000' : '#fff'; c.font = 'bold 9px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.num, x, y + 0.5);
+    if (g.cfg.fatigue) { c.font = 'bold 8px Arial'; c.fillStyle = en > 60 ? '#6fe36f' : en > 35 ? '#ffd23a' : '#ff5040'; c.fillText(en + '%', x, y - 13); }
+    if (inj) { c.font = 'bold 11px Arial'; c.fillStyle = '#ff3030'; c.fillText('✚', x + 10, y - 6); }
+    if (q) { c.font = 'bold 10px Arial'; c.fillStyle = '#ffe94a'; c.fillText('⇄', x - 11, y - 6); } };
+  for (const p of list) { if (p.slot >= 0 && shape[p.slot]) { const q = shape[p.slot]; dot(mx + q.x * pw, my + ph - 14 - q.y * (ph - 26), p); } else dot(mx + pw / 2, my + ph - 9, p); }
+}
 function drawBenchPitch(g, list) { // v92: campetto del menu' allenatore: modulo e giocatori al loro posto, come prima della partita
   const cv = $('bnpitch'), c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, mx = 12, my = 12, pw = Wc - 2 * mx, ph = Hc - 2 * my;
   c.fillStyle = '#2f7a2a'; c.fillRect(0, 0, Wc, Hc);
@@ -4041,8 +4101,8 @@ function renderBench() {
   const ov = $('bench'); ov.classList.toggle('pickmode', bn.stage === 'pick'); ov.classList.toggle('outmode', bn.stage === 'out'); ov.classList.toggle('coachmode', bn.stage === 'coach');
   { const pk = $('bnpick'); pk.innerHTML = '';
     const chips = []; // v92: nell'ordine in cui si vedono dalla telecamera: allenatore a sinistra, poi le riserve da destra a sinistra
-    g.bench[0].forEach((p, i) => { if (p.used) return; /* v105: chi e' gia' entrato non c'e' piu': il posto resta vuoto */ const b = document.createElement('button'); b.className = 'bnchip' + (p.used ? ' used' : ''); b.dataset.i = i; b.innerHTML = `<b>${p.num}</b> <span>${p.name}</span>`;
-      b.addEventListener('click', () => { if (p.used) { message('GIA\' ENTRATO', 1); return; } bn.in = i; bn.out = null; bn.stage = 'out'; focusIdx.bench = 0; renderBench(); }); chips.push(b); });
+    g.bench[0].forEach((p, i) => { if (p.used) return; /* v105: chi e' gia' entrato non c'e' piu': il posto resta vuoto */ const qd = g.subQueue.some(z => z.team === 0 && z.benchIdx === i), b = document.createElement('button'); b.className = 'bnchip' + (p.used ? ' used' : '') + (qd ? ' queued' : ''); b.dataset.i = i; b.innerHTML = `<b>${p.num}</b> <span>${p.name}${qd ? ' ⇄' : ''}</span>`;
+      b.addEventListener('click', () => { if (p.used) { message('GIA\' ENTRATO', 1); return; } if (qd) { const z = g.subQueue.find(y => y.team === 0 && y.benchIdx === i); S.cancelSub(g, z.outId); message('CAMBIO ANNULLATO', 1.2); renderBench(); return; } bn.in = i; bn.out = null; bn.stage = 'out'; focusIdx.bench = 0; renderBench(); }); chips.push(b); });
     const c = document.createElement('button'); c.className = 'bnchip coach'; c.dataset.coach = '1'; c.textContent = 'ALLENATORE';
     c.addEventListener('click', () => { bn.in = null; bn.out = null; bn.stage = 'coach'; focusIdx.bench = 0; renderBench(); });
     pk.appendChild(c); chips.reverse().forEach(b => pk.appendChild(b));
@@ -4066,6 +4126,7 @@ function renderBench() {
   // v92: titolari in ordine di posizione (portiere, poi i posti del modulo): dopo uno scambio si vedono invertiti
   const onField = g.players.filter(p => p.team === 0 && (!p.off || p.injOut)).sort((p, q) => (p.slot ?? -1) - (q.slot ?? -1));
   if (bn.stage === 'coach') drawBenchPitch(g, onField);
+  $('bnmini') && ($('bnmini').style.display = bn.stage === 'coach' ? 'none' : ''); if (bn.stage !== 'coach') drawBenchMini(g, onField);
   for (const p of onField) {
     const b = document.createElement('button'); b.className = 'nav bnp'; b.classList.toggle('pick', bn.out === p.id);
     const q = g.subQueue.find(x => x.outId === p.id);
@@ -4096,12 +4157,15 @@ $('exitno').addEventListener('click', () => { $('pause').classList.remove('exitm
 $('bnclose').addEventListener('click', () => { if (bn.stage && bn.stage !== 'pick') { bn.stage = 'pick'; bn.in = bn.out = null; focusIdx.bench = 0; renderBench(); return; } if (started) resumeGame(); });
 $('bngo').addEventListener('click', () => {
   if (bn.out == null || bn.in == null) { message('SCEGLI CHI ESCE E CHI ENTRA', 1.4); return; }
-  const n0 = game.events.length, ok = S.requestSub(game, 0, bn.out, bn.in);
-  { const nw = game.events.splice(n0); if (nw.length) { const sv = game.events; game.events = nw; handleEvents(); game.events = sv; } } // v109: a palla ferma il cambio e' immediato: il suo avviso va gestito subito (prima si perdeva e chi entrava non veniva ridisegnato)
-  message(ok ? (game.mode === 'play' ? 'CAMBIO ALLA PROSSIMA PALLA FERMA' : 'CAMBIO FATTO') : 'CAMBIO NON POSSIBILE', 1.6);
+  const ok = S.requestSub(game, 0, bn.out, bn.in, true); // v110: il cambio si prenota; si torna alla panchina per farne altri, partono tutti insieme uscendo
+  message(ok ? (game.mode === 'play' ? 'CAMBIO PRENOTATO · ALLA PROSSIMA PALLA FERMA' : 'CAMBIO PRENOTATO · ESCI DALLA PANCHINA PER FARLO') : 'CAMBIO NON POSSIBILE', 1.8);
   bn.out = bn.in = null; bn.stage = 'pick'; renderBench();
-  if (ok && started) resumeGame(); // v90: "Fai il cambio" chiude subito la schermata
 });
+function flushSubsNow() { // v110: uscendo dalla panchina a palla ferma partono tutti i cambi prenotati, insieme
+  if (!game || game.mode === 'play' || !game.subQueue || !game.subQueue.length) return;
+  const n0 = game.events.length; S.flushSubs(game);
+  const nw = game.events.splice(n0); if (nw.length) { const sv = game.events; game.events = nw; handleEvents(); game.events = sv; }
+}
 $('replaypause').addEventListener('click', () => { const c = lastClip(40); startReplay(c, 'manual'); if (replay) replay.pos = replay.start = Math.max(0, c.length - CLIP_SECONDS * REC_FPS); }); // v90: parte dagli ultimi 7 s, la linea del tempo arriva a 40
 const ballOutOfPlay = () => ['restart', 'goal', 'foul', 'card', 'halftime'].includes(game.mode);
 

@@ -37,7 +37,11 @@ export function ensureYouth(L, TEAMS) {
     for (const p of L.youth[k]) if (!L.ps[k][p.name]) L.ps[k][p.name] = { c: 1, f: 0, inj: 0, sus: 0, yel: 0, g: 0, ap: 0 }; }
   return L;
 }
-export function load() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+// v110: campionati salvati con versioni vecchie: si completano i dati che mancano (prima a ogni versione si ripartiva da zero)
+export function upgrade(L) { if (!L) return L; L.hist = L.hist || []; L.scorers = L.scorers || {}; L.last = L.last || []; L.ps = L.ps || {};
+  for (const k in L.ps) for (const n in L.ps[k]) { const s = L.ps[k][n]; for (const f of ['c', 'f', 'inj', 'sus', 'yel', 'g', 'ap']) if (s[f] == null) s[f] = f === 'c' ? 1 : 0; }
+  return L; }
+export function load() { try { const s = localStorage.getItem(KEY); return s ? upgrade(JSON.parse(s)) : null; } catch (e) { return null; } }
 export function save(L) { try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) {} }
 export function clear() { try { localStorage.removeItem(KEY); } catch (e) {} }
 export const myFixture = L => L.rounds[L.round] && L.rounds[L.round].find(m => m.h === L.me || m.a === L.me);
@@ -72,21 +76,21 @@ const poisson = l => { let k = 0, p = Math.exp(-l), s = p, u = rnd(); while (u >
 // partite senza di te: risultato verosimile in base alla forza; gol a giocatori d'attacco, condizione che cala
 function simulate(L, TEAMS, m) {
   const H = TEAMS.find(t => t.key === m.h), A = TEAMS.find(t => t.key === m.a);
-  const sh = teamStrength(L, H), sa = teamStrength(L, A), r = sh / (sh + sa);
+  let sc = null; const sh = teamStrength(L, H), sa = teamStrength(L, A), r = sh / (sh + sa);
   const gh = poisson(0.35 + 2.3 * r + 0.25), ga = poisson(0.35 + 2.3 * (1 - r));
   for (const [T, g] of [[H, gh], [A, ga]]) {
     const xi = cpuEleven(L, T).slice(0, 11);
-    for (let i = 0; i < g; i++) { const att = xi.filter(p => p.role === 'FW' || p.role === 'MF'); const p = att[Math.floor(rnd() * att.length)] || xi[10]; addGoal(L, T.key, p.name); }
+    for (let i = 0; i < g; i++) { const att = xi.filter(p => p.role === 'FW' || p.role === 'MF'); const p = att[Math.floor(rnd() * att.length)] || xi[10]; addGoal(L, T.key, p.name); (sc || (sc = [])).push([T.key, p.name]); }
     for (const p of xi) played(L, T.key, p.name, 0.6 + rnd() * 0.2);
     if (rnd() < 0.18) { const p = xi[1 + Math.floor(rnd() * 10)]; L.ps[T.key][p.name].inj = 1 + Math.floor(rnd() * 3); }
     if (rnd() < 0.07) { const p = xi[1 + Math.floor(rnd() * 10)]; L.ps[T.key][p.name].sus = 1; }
     for (let i = 0; i < 2; i++) if (rnd() < 0.5) { const p = xi[1 + Math.floor(rnd() * 10)]; yellow(L, T.key, p.name); }
   }
-  return { h: m.h, a: m.a, gh, ga };
+  return { h: m.h, a: m.a, gh, ga, sc: sc || [] };
 }
 function addGoal(L, k, name) { const s = L.ps[k][name]; if (s) s.g++; const id = k + '|' + name; L.scorers[id] = (L.scorers[id] || 0) + 1; }
 function played(L, k, name, endCond, sub, cIn) { const s = L.ps[k][name]; if (!s) return; s.ap++; s.c = clamp(Math.min(s.c, endCond), 0, 1); s._pl = true; s._sub = !!sub; s._cIn = cIn; }
-function yellow(L, k, name) { const s = L.ps[k][name]; if (!s) return; s.yel++; if (s.yel >= 4) { s.yel = 0; s.sus = Math.max(s.sus, 1); } }
+function yellow(L, k, name) { const s = L.ps[k][name]; if (!s) return; s.yt = (s.yt || 0) + 1; s.yel++; if (s.yel >= 4) { s.yel = 0; s.sus = Math.max(s.sus, 1); } }
 function record(L, r) {
   const H = L.table[r.h], A = L.table[r.a];
   H.p++; A.p++; H.gf += r.gh; H.ga += r.ga; A.gf += r.ga; A.ga += r.gh;
@@ -99,7 +103,11 @@ export function finishRound(L, TEAMS, mine) {
   for (const k in L.ps) for (const n in L.ps[k]) { const s = L.ps[k][n]; if (s.inj > 0) s.inj--; if (s.sus > 0) s.sus--; s._pl = false; }
   for (const m of L.rounds[L.round]) {
     if (m.h === L.me || m.a === L.me) {
-      const r = { h: m.h, a: m.a, gh: m.h === L.me ? mine.gf : mine.ga, ga: m.h === L.me ? mine.ga : mine.gf };
+      const r = { h: m.h, a: m.a, gh: m.h === L.me ? mine.gf : mine.ga, ga: m.h === L.me ? mine.ga : mine.gf, sc: mine.goals.map(g => [g.team, g.name]), mine: true };
+      for (const R of mine.ratings || []) { const s = L.ps[R.team] && L.ps[R.team][R.name]; if (!s) continue; // v110: pagelle e numeri per lo storico
+        if (R.v != null) { s.vt = (s.vt || 0) + R.v; s.nv = (s.nv || 0) + 1; } s.as = (s.as || 0) + (R.a || 0);
+        if (R.role === 'GK') s.gs = (s.gs || 0) + (R.ga || 0); if ((R.role === 'GK' || R.role === 'DF') && R.min >= 60 && !R.ga) s.cs = (s.cs || 0) + 1; }
+      L.lastPag = mine.ratings || null;
       for (const g of mine.goals) addGoal(L, g.team, g.name);
       for (const p of mine.players) { played(L, p.team, p.name, p.en, p.sub, p.cIn); const s = L.ps[p.team][p.name]; if (!s) continue;
         if (p.inj) s.inj = Math.max(s.inj, p.inj); if (p.red) s.sus = Math.max(s.sus, p.red); for (let i = 0; i < (p.yel || 0); i++) yellow(L, p.team, p.name); }
@@ -123,6 +131,7 @@ export function finishRound(L, TEAMS, mine) {
     s.f = clamp(s.f + (rnd() < 0.35 ? (rnd() < 0.5 ? -1 : 1) : 0) + (s._pl && rnd() < 0.15 ? 1 : 0), -2, 2);
   }
   for (const g of mine.goals) { const s = L.ps[g.team][g.name]; if (s && rnd() < 0.6) s.f = clamp(s.f + 1, -2, 2); }
+  { const st = standings(L), pos = st.findIndex(x => x.k === L.me) + 1; (L.hist = L.hist || []).push({ r: L.round + 1, res, pos, pts: (L.table[L.me] || {}).pts || 0 }); } // v110: storico giornata per giornata
   L.last = res; L.round++; save(L);
   return res;
 }
@@ -131,5 +140,5 @@ const SLOTS = 'spos_league_slots_v1';
 const readSlots = () => { try { return JSON.parse(localStorage.getItem(SLOTS) || '{}'); } catch (e) { return {}; } };
 export function saveAs(L, name) { const s = readSlots(); s[name] = { L, when: new Date().toISOString() }; try { localStorage.setItem(SLOTS, JSON.stringify(s)); return true; } catch (e) { return false; } }
 export function slots() { const s = readSlots(); return Object.entries(s).map(([name, v]) => ({ name, when: v.when, me: v.L.me, round: v.L.round, total: v.L.rounds.length })).sort((a, b) => b.when.localeCompare(a.when)); }
-export function loadSlot(name) { const s = readSlots(); if (!s[name]) return null; const L = s[name].L; save(L); return L; }
+export function loadSlot(name) { const s = readSlots(); if (!s[name]) return null; const L = upgrade(s[name].L); save(L); return L; }
 export function deleteSlot(name) { const s = readSlots(); delete s[name]; try { localStorage.setItem(SLOTS, JSON.stringify(s)); } catch (e) {} }

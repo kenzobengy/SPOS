@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v109';
+export const VERSION = 'v110';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -168,9 +168,12 @@ export function statsView(g) {
   const tot = g.stats[0].poss + g.stats[1].poss || 1;
   return g.stats.map(st => ({ ...st, possPct: Math.round(st.poss / tot * 100), passPct: st.passes ? Math.round(st.passesOk / st.passes * 100) : 0 }));
 }
+// v110: statistiche per giocatore (per le pagelle): per squadra e nome, cosi' chi entra ha le sue
+export function pst(g, p) { if (!p) return null; const k = p.team + '|' + p.name, P = g.pst || (g.pst = {});
+  return P[k] || (P[k] = { team: p.team, name: p.name, num: p.num, role: p.role, t: 0, g: 0, a: 0, sh: 0, sot: 0, pa: 0, pok: 0, tk: 0, fo: 0, sv: 0, ga: 0, og: 0, pc: 0, psv: 0, yc: 0, rc: 0, lo: 0 }); }
 function passDone(g, team) {
   if (!g.pendingPass) return;
-  if (g.pendingPass.team === team) g.stats[team].passesOk++;
+  if (g.pendingPass.team === team) { g.stats[team].passesOk++; const q = g.pendingPass.id != null && g.players[g.pendingPass.id]; if (q && q.name === g.pendingPass.name) { pst(g, q).pok++; g.lastAssist = { team, name: q.name, t: g.time || 0 }; } }
   g.pendingPass = null;
 }
 function towardGoal(g, team, x, z, dir, maxDist) {
@@ -719,14 +722,14 @@ function foul(g, off, vic, behind) {
   else if (r < ((behind ? 0.4 : 0.1) + (1 - tac) * 0.08) * R.card) card = 'yellow';
   if (card === 'yellow' && off.yellow >= 1) card = 'red2';
 
-  g.stats[off.team].fouls++;
+  g.stats[off.team].fouls++; pst(g, off).fo++;
   const vTeam = vic.team, a = g.teams[vTeam].attack, og = oppGoalZ(g, vTeam);
   const inBox = Math.abs(vic.x) < PITCH.boxW / 2 && (og - vic.z) * a < PITCH.boxD && (og - vic.z) * a > 0;
   g.mode = 'foul'; g.modeT = 0;
   b.vx *= 0.2; b.vz *= 0.2; b.spin = 0;
   g.hold.on = false;
   g.pending = { type: inBox ? 'penalty' : 'freekick', team: vTeam, x: vic.x, z: vic.z, card, offender: off.id };
-  g.events.push({ type: 'foul', offender: off.id, victim: vic.id, penalty: inBox });
+  g.events.push({ type: 'foul', offender: off.id, victim: vic.id, penalty: inBox }); if (inBox) pst(g, off).pc++;
   // v34: infortunio semplice: piu' probabile sui falli da dietro e su quelli da cartellino; resta fino a fine partita
   if (g.cfg.injuries && !vic.injured && vic.role !== 'GK' && !g.players.some(q => q.injured && q.team === vic.team) && rnd() < (behind ? 0.1 : 0.04) + (card ? 0.03 : 0) + (g.cfg.fatigue && (vic.en ?? 1) < 0.12 ? 0.08 : 0)) { // v86: piu' rari, come SWOS (~8% per contatto)
     const grave = rnd() < 0.3; // v93: infortunio grave: esce in barella e non puo' continuare
@@ -780,7 +783,7 @@ function updateReferee(g, dt) {
     if (d < 0.3 || r.t > 4) {
       r.state = 'show'; r.t = 0;
       const n = norm(off.x - r.x, off.z - r.z); r.fx = n.x; r.fz = n.z;
-      if (r.card === 'yellow') { off.yellow++; g.stats[off.team].yellow++; } else g.stats[off.team].red++;
+      if (r.card === 'yellow') { off.yellow++; g.stats[off.team].yellow++; pst(g, off).yc++; } else { g.stats[off.team].red++; pst(g, off).rc++; }
       g.events.push({ type: 'card', card: r.card === 'yellow' ? 'yellow' : 'red', player: off.id, second: r.card === 'red2' });
     } else { const n = norm(tx - r.x, tz - r.z); r.x += n.x * 9 * dt; r.z += n.z * 9 * dt; r.fx = n.x; r.fz = n.z; }
   } else if (r.state === 'show') {
@@ -879,9 +882,9 @@ function doKick(g, p, kind, power, dirIn, human, target) {
   const rt = g.mode === 'restart' && g.restart ? g.restart.type : null;
   if (!rt) passDone(g, p.team); // chi calcia ha ricevuto il passaggio (anche al volo)
   g.pendingPass = null; g.lastShot = null;
-  if (kind === 'pass' || kind === 'throw') { g.stats[p.team].passes++; g.pendingPass = { team: p.team }; }
+  if (kind === 'pass' || kind === 'throw') { g.stats[p.team].passes++; g.pendingPass = { team: p.team, id: p.id, name: p.name }; pst(g, p).pa++; }
   else if (kind === 'shot' && rt !== 'corner' && rt !== 'goalkick' && towardGoal(g, p.team, b.x, b.z, dir, 38)) {
-    g.stats[p.team].shots++; g.lastShot = { team: p.team };
+    g.stats[p.team].shots++; g.lastShot = { team: p.team, id: p.id, name: p.name }; pst(g, p).sh++;
   }
   if (p.injured && kind !== 'pass' && kind !== 'throw') { speed *= 0.82; vy *= 0.85; } // v40: l'infortunato calcia meno forte
   speed *= c.ballSpeed;
@@ -964,7 +967,7 @@ function headerHit(g, p) {
   b.vy = vyU == null ? -(b.vy || 0) / 2 : vyU * SW_DZ;
   p.headDone = true; p.cool = 0.3;
   g.lastShot = null;
-  if (towardGoal(g, p.team, b.x, b.z, out, 25)) { g.stats[p.team].shots++; g.lastShot = { team: p.team }; }
+  if (towardGoal(g, p.team, b.x, b.z, out, 25)) { g.stats[p.team].shots++; g.lastShot = { team: p.team, id: p.id, name: p.name }; pst(g, p).sh++; }
   g.lastTouch = { team: p.team, id: p.id };
   g.lastKickBy = { team: p.team, id: p.id, kind: 'header' }; g.events.push({ type: 'headerBy', id: p.id }); /* v100: per la crescita dei ragazzi */
   const hu = g.cfg.headerAftertouch && p.id === g.controlled && p.team === 0;
@@ -983,7 +986,7 @@ function doBicycle(g, p, dir) {
   b.vx = out.x * sp; b.vz = out.z * sp; b.vy = 3.6; b.spin = 0;
   p.state = 'bike'; p.st = 0.55; p.vx = p.vz = 0; p.cool = 0.4; p.fx = -d.x; p.fz = -d.z;
   g.lastShot = null;
-  if (towardGoal(g, p.team, b.x, b.z, out, 30)) { g.stats[p.team].shots++; g.lastShot = { team: p.team }; }
+  if (towardGoal(g, p.team, b.x, b.z, out, 30)) { g.stats[p.team].shots++; g.lastShot = { team: p.team, id: p.id, name: p.name }; pst(g, p).sh++; }
   g.lastTouch = { team: p.team, id: p.id };
   g.kick = { t: 99, human: false, team: p.team, dir: out, perp: { x: -out.z, z: out.x } };
   g.events.push({ type: 'bicycle' });
@@ -1075,16 +1078,18 @@ export function swapPlayers(g, team, aId, bId) {
   if (g.controlled === aId || g.controlled === bId) g.controlled = g.controlled;
   return true;
 }
-export function requestSub(g, team, outId, benchIdx) {
+export function requestSub(g, team, outId, benchIdx, defer = false) { // v110: defer = il cambio si prenota e parte all'uscita dalla panchina (flushSubs)
   const p = g.players[outId], b = g.bench[team][benchIdx];
   if (!p || p.team !== team || (p.off && !p.injOut) || !b || b.used || g.subsLeft[team] <= 0) return false;
   if ((p.role === 'GK') !== (b.role === 'GK')) return false;           // il portiere si cambia solo col portiere
   if (g.subQueue.some(q => q.outId === outId || (q.team === team && q.benchIdx === benchIdx))) return false;
   if (g.subQueue.filter(q => q.team === team).length >= g.subsLeft[team]) return false;
   g.subQueue.push({ team, outId, benchIdx });
-  if (g.mode !== 'play') applySubs(g);
+  if (g.mode !== 'play' && !defer) applySubs(g);
   return true;
 }
+export function flushSubs(g) { if (g.mode !== 'play' && g.subQueue && g.subQueue.length) applySubs(g); }
+export function cancelSub(g, outId) { const k = g.subQueue.findIndex(q => q.outId === outId); if (k >= 0) { g.subQueue.splice(k, 1); return true; } return false; }
 // v70: sequenza del cambio: chi esce raggiunge la linea a meta' campo, cinque con chi entra, poi uno va in panchina e l'altro entra
 export const SUB_LINE = { x: -(HW + 0.25), zIn: 0.3, zOut: -0.3 }; // v91: vicini per l'abbraccio
 // v93: barella: due infermieri entrano, caricano l'infortunato e lo portano fuori; poi entra un sostituto (se ci sono cambi)
@@ -1107,45 +1112,39 @@ function stepStretcher(g, dt) {
     g.stretcher = null; g.modeT = 0.81; g.events.push({ type: 'stretcherOut', player: v.id });
   }
 }
-function updateSubSeq(g, dt, input) {
-  const S = g.subSeq, it = S.list[S.i];
-  if (!it) { g.subSeq = null; for (const p of g.players) p.five = false;
-    if (g.mode === 'restart') for (const o of S.list) { const q = g.players[o.pid]; if (q && !q.off) { const t = tacticalPos(g, q); q.rt = { x: t.x, z: t.z }; q.subRun = true; q.subRunT = g.modeT; } } // v106: anche saltando la scena, chi entra va al suo posto prima della ripresa
-    return true; }
-  const p = g.players[it.pid], L = it.L;
-  const skip = input.fire && !g.prevFire;
-  S.t += dt;
-  g.subBoard = { t: 0, team: it.team, pairs: [[it.outNum, it.inNum]] };
+function updateSubSeq(g, dt, input) { // v110: tutti i cambi della stessa palla ferma insieme, uno accanto all'altro lungo la linea
+  const S = g.subSeq, list = S.list, n = list.length;
+  const done = () => { g.subSeq = null; g.subBoard = { t: 0, team: list[0] ? list[0].team : 0, pairs: list.map(o => [o.outNum, o.inNum]) }; for (const p of g.players) p.five = false;
+    for (const o of list) { o.L.stage = null; o.L.five = false; if (!o.L.grave) { o.L.tx = o.L.bx; o.L.tz = o.L.bz; } const q = g.players[o.pid]; if (q && !q.off) { if (q.x < -HW + 1) { q.x = -HW + 3; q.vx = 0; } if (g.mode === 'restart') { const t = tacticalPos(g, q); q.rt = { x: t.x, z: t.z }; q.subRun = true; q.subRunT = g.modeT; } } }
+    return true; };
+  if (!n) return done();
+  const skip = input.fire && !g.prevFire; S.t += dt; S.T = (S.T || 0) + dt;
+  const off = j => (j - (n - 1) / 2) * 2.4; // posto di ogni coppia lungo la linea laterale
+  g.subBoard = { t: 0, team: list[0].team, pairs: list.map(o => [o.outNum, o.inNum]) };
   if (S.phase === 'start') {
     for (const q of g.players) { q.vx = q.vz = 0; q.dvx = q.dvz = 0; if (q.state !== 'down') q.state = 'run'; }
-    p.x = SUB_LINE.x - 0.3; p.z = SUB_LINE.zIn; p.fx = 0; p.fz = -1; p.vx = p.vz = 0;
-    L.stage = 'line'; S.phase = 'walk'; S.t = 0;
-    if (it.grave) { L.stage = null; L.done = true; S.phase = 'enter'; S.t = 0; return false; } // v93: dopo la barella entra subito il sostituto
+    list.forEach((o, j) => { const p = g.players[o.pid]; p.x = SUB_LINE.x - 0.3; p.z = SUB_LINE.zIn + off(j); p.fx = 0; p.fz = -1; p.vx = p.vz = 0;
+      if (o.grave) { o.L.stage = null; o.L.done = true; } else o.L.stage = 'line'; });
+    S.phase = list.every(o => o.grave) ? 'enter' : 'walk'; S.t = 0;
   }
-  if (S.phase === 'walk') {
-    const dx = SUB_LINE.x - L.x, dz = SUB_LINE.zOut - L.z, d = Math.hypot(dx, dz);
-    if (d < 0.15 || S.t > 3.2 || skip) { L.x = SUB_LINE.x; L.z = SUB_LINE.zOut; L.fx = 0; L.fz = 1; S.phase = 'five'; S.t = 0; g.events.push({ type: 'five', team: it.team, outName: it.outName, inName: it.inName }); }
-    else { const v = Math.min(d / dt, 7.5); L.x += dx / d * v * dt; L.z += dz / d * v * dt; L.fx = dx / d; L.fz = dz / d; L.anim += dt * 7.5 * 1.6; }
-    // se arriva da lontano (fuori quadro) lo si porta vicino alla linea
-    if (S.phase === 'walk' && S.t > 0.6 && d > 14) { const k = 12 / d; L.x = SUB_LINE.x - dx * k; L.z = SUB_LINE.zOut - dz * k; }
-  } else if (S.phase === 'five') {
-    const st = L.style || 'hug', on = S.t > 0.15 && S.t < 1.0;
-    L.five = on ? (st === 'hug' ? 'H' : st === 'shake' ? 'S' : st === 'clap' ? 'C' : false) : false; p.five = on && (st === 'hug' || st === 'shake') ? L.five : false;
-    L.fx = 0; L.fz = 1; p.fx = 0; p.fz = -1;
-    if (S.t > (st === 'angry' ? 0.35 : 1.45) || skip) {
-      L.five = p.five = false; L.stage = null; L.tx = L.bx; L.tz = L.bz;
-      p.x = SUB_LINE.x + 0.4; p.z = SUB_LINE.zIn + 0.6;
-      // v90: il gioco riprende solo quando chi entra e' dentro il campo (prima ripartiva con lui ancora sulla linea)
-      if (!skip) { S.phase = 'enter'; S.t = 0; return false; }
-      S.i++; S.phase = 'start'; S.t = 0;
-      if (skip) { for (let j = S.i; j < S.list.length; j++) { const o = S.list[j]; o.L.stage = null; const pp = g.players[o.pid]; pp.x = SUB_LINE.x + 1.6; pp.z = (j - S.i) * 1.2; } S.i = S.list.length; }
-    }
+  if (S.phase === 'walk') { let all = true;
+    list.forEach((o, j) => { if (o.grave) return; const L = o.L, tx = SUB_LINE.x, tz = SUB_LINE.zOut + off(j), dx = tx - L.x, dz = tz - L.z, d = Math.hypot(dx, dz);
+      if (d < 0.15) { L.x = tx; L.z = tz; L.fx = 0; L.fz = 1; return; }
+      all = false; const v = Math.min(d / dt, 7.5); L.x += dx / d * v * dt; L.z += dz / d * v * dt; L.fx = dx / d; L.fz = dz / d; L.anim += dt * 7.5 * 1.6;
+      if (S.t > 0.6 && d > 14) { const k = 12 / d; L.x = tx - dx * k; L.z = tz - dz * k; } }); // se arriva da lontano (fuori quadro) lo si porta vicino alla linea
+    if (all || S.t > 3.2 || skip) { list.forEach((o, j) => { if (o.grave) return; o.L.x = SUB_LINE.x; o.L.z = SUB_LINE.zOut + off(j); o.L.fx = 0; o.L.fz = 1; });
+      S.phase = 'five'; S.t = 0; for (const o of list) if (!o.grave) g.events.push({ type: 'five', team: o.team, outName: o.outName, inName: o.inName }); }
+  } else if (S.phase === 'five') { let mx = 0;
+    for (const o of list) { if (o.grave) continue; const L = o.L, p = g.players[o.pid], st = L.style || 'hug', on = S.t > 0.15 && S.t < 1.0;
+      L.five = on ? (st === 'hug' ? 'H' : st === 'shake' ? 'S' : st === 'clap' ? 'C' : false) : false; p.five = on && (st === 'hug' || st === 'shake') ? L.five : false;
+      L.fx = 0; L.fz = 1; p.fx = 0; p.fz = -1; mx = Math.max(mx, st === 'angry' ? 0.35 : 1.45); }
+    if (S.t > mx || skip) { list.forEach((o, j) => { const L = o.L, p = g.players[o.pid]; L.five = p.five = false; if (!o.grave) { L.stage = null; L.tx = L.bx; L.tz = L.bz; } p.x = SUB_LINE.x + 0.4; p.z = SUB_LINE.zIn + off(j) + 0.6; });
+      if (skip) return done(); S.phase = 'enter'; S.t = 0; }
   }
-  if (S.phase === 'enter') {
-    const tx = -HW + 3, tz = p.z, dx = tx - p.x, d = Math.abs(dx);
-    p.fx = 1; p.fz = 0;
-    if (d < 0.15 || S.t > 2.5 || skip) { p.x = tx; p.vx = 0; S.i++; S.phase = 'start'; S.t = 0; if (g.mode === 'restart') { const t = tacticalPos(g, p); p.rt = { x: t.x, z: t.z }; p.subRun = true; p.subRunT = g.modeT; } } // v106: chi entra corre al suo posto prima della ripresa
-    else { const v = Math.min(d / dt, 5.5); p.x += Math.sign(dx) * v * dt; p.vx = 5.5; p.anim = (p.anim || 0) + dt * 5.5 * 1.6; }
+  if (S.phase === 'enter') { let all = true;
+    list.forEach((o, j) => { const p = g.players[o.pid], tx = -HW + 3, dx = tx - p.x, d = Math.abs(dx); p.fx = 1; p.fz = 0;
+      if (d < 0.15) { p.x = tx; p.vx = 0; return; } all = false; const v = Math.min(d / dt, 5.5); p.x += Math.sign(dx) * v * dt; p.vx = 5.5; p.anim = (p.anim || 0) + dt * 5.5 * 1.6; });
+    if (all || S.t > 2.5 || skip) return done();
   }
   return false;
 }
@@ -1164,7 +1163,7 @@ function applySubs(g) {
     // v70: prima di uscire si battono il cinque a bordo campo, davanti al quarto uomo con la lavagnetta
     g.subSeq = g.subSeq || { list: [], i: 0, phase: 'start', t: 0 };
     const wasGrave = !!p.grave; p.grave = false;
-    g.subSeq.list.push({ L, grave: wasGrave, pid: p.id, team: q.team, outNum: old.num, outName: old.name, inNum: b.num, inName: b.name });
+    g.subSeq.list.push({ L, grave: wasGrave, pid: p.id, team: q.team, outNum: old.num, outName: old.name, inNum: b.num, inName: b.name }); if (g.subSeq.phase !== 'start') { g.subSeq.phase = 'start'; g.subSeq.t = 0; } // v110: un cambio arrivato a scena iniziata: si riparte tutti insieme
     (g.outList = g.outList || []).push({ team: q.team, name: old.name, en: p.en ?? 1, inj: p.grave ? 3 : 0 }); // v93: per il campionato (condizione di chi esce)
     p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id; { const sk0 = p.skin; p.skin = b.skin; b.skin = sk0; }
     p.injured = !!b.injured; p.hurt = 0; p.en = b.en ?? 1; p.subIn = true; p.cIn = b.en ?? 1; /* v96: chi entra parte dalla sua condizione (campionato) */ p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
@@ -1178,6 +1177,9 @@ function applySubs(g) {
     g.events.push({ type: 'sub', team: q.team, id: p.id, inName: p.name, outName: old.name, outNum: old.num, inNum: p.num });
   }
   g.subQueue = [];
+  if (g.mode === 'halftime' && g.subSeq) { // v110: cambi fatti all'intervallo: niente scena, chi entra esce dal tunnel con gli altri
+    for (const o of g.subSeq.list) { o.L.done = true; const p = g.players[o.pid]; p.x = TUNNEL_IN.x - 4 - (p.id % 11) * 0.9; p.z = ((p.id % 3) - 1) * 0.7; }
+    g.subSeq = null; }
 }
 // il computer cambia gli infortunati, e una volta nel secondo tempo
 function cpuSubs(g) {
@@ -1389,6 +1391,7 @@ export function step(g, input, dtReal) {
 
   // v99: come in SWOS il tempo scorre solo con la palla in gioco: si ferma a ogni palla ferma (gol, rimesse, angoli, punizioni, rigori) e riparte quando si batte
   if (g.mode === 'play' && !g.so) {
+    for (const q of g.players) if (!q.off) { const P = pst(g, q); P.t += dt; P.role = q.role; P.num = q.num; } // v110: minuti in campo
     g.clock += dt;
     // v30: recupero: allo scadere si annunciano i minuti in base al tempo perso nel tempo appena giocato
     if (g.cfg.stoppage && g.clock >= halfSec(g) && g.extra == null) {
@@ -2243,7 +2246,7 @@ function gkDiveContact(g, k) {
   const sp0 = Math.hypot(b.vx, b.vz), sDir = k.diveDir || Math.sign(k.vx) || 1;
   const latH = (b.x - k.x) * sDir;            // >0 = verso le mani, <0 = verso le gambe
   k.vx -= k.vx / (k.diveHigh ? 4 : 2);
-  if (g.lastShot && g.lastShot.team !== k.team) g.stats[g.lastShot.team].onTarget++;
+  if (g.lastShot && g.lastShot.team !== k.team) { g.stats[g.lastShot.team].onTarget++; { const sp0 = g.lastShot.id != null && g.players[g.lastShot.id]; if (sp0 && sp0.name === g.lastShot.name) pst(g, sp0).sot++; pst(g, k).sv++; if (g.kick && g.kick.penalty) pst(g, k).psv++; } }
   g.lastShot = null; passDone(g, k.team); g.kick.touched = true; g.kick.human = false;
   g.lastTouch = { team: k.team, id: k.id }; g.offCand = null;
   // v54: sulle gambe o sui piedi non si prende mai: la palla rimbalza piu' lenta, verso l'esterno e lontano dalla porta
@@ -2258,12 +2261,16 @@ function gkDiveContact(g, k) {
   // presa solo se arriva sulle mani (dalla meta' del corpo verso la direzione del tuffo)
   if (n < T.f2A && latH <= 6 * SW_U) { gkClaim(g, k);
     g.events.push({ type: 'save', catch: true }); return; }
-  const controlled = (n - T.f2A) < T.f2C;
+  // v110 (SWOS §15.5): se il tiro stava entrando ("portiere battuto") le due fasce si scambiano, e la respinta controllata
+  // lascia andare la palla verso il fondo deviata di lato (spesso fuori accanto al palo: calcio d'angolo); se era piazzato la palla
+  // gli rallenta davanti andando verso la linea. Prima la respinta controllata tornava sempre verso il campo: angoli quasi mai
+  const gz = -a * HL, tl = Math.abs(b.vz) > 0.5 && (gz - b.z) * b.vz > 0 ? (gz - b.z) / b.vz : -1, beaten = tl > 0 && Math.abs(b.x + b.vx * tl) < PITCH.goalW / 2 + 0.2;
+  const band = (n - T.f2A) < T.f2C, controlled = beaten ? !band : band;
   if (controlled) {
-    // respinta controllata: la palla rallenta e va di lato, resta davanti alla porta
-    const s = Math.min(sp0 * 0.75, 1792 * SW_V);
-    const out = norm(b.vx * 1.6 + Math.sign(b.vx || k.vx || 1) * 2, a * 0.35);
-    b.vx = out.x * s; b.vz = out.z * s;
+    const s = Math.min(sp0 * 0.75, 1792 * SW_V), ux = b.vx / Math.max(sp0, 1), uz = b.vz / Math.max(sp0, 1);
+    if (beaten) { const lat = (((tick & 15) << 7) - 960) / 1000; const out = norm(ux + lat, uz); b.vx = out.x * s; b.vz = out.z * s; } // continua verso il fondo, deviata
+    else { const sh = 1 + ((tick >> 1) & 3) % 3, out = norm(ux * 0.6 + sDir * 0.5, uz); b.vx = out.x * s / (1 << sh) * 2; b.vz = out.z * s / (1 << sh) * 2; } // rallenta davanti al portiere, verso la linea
+    b.z = k.z - a * 0.1; b.vy = Math.max(b.vy * 0.5, 1); g.events.push({ type: 'save', catch: false, ctl: true, beaten }); return;
   } else {
     // respinta "sparsa": torna verso il campo con uno scarto a caso
     const f = (tick & 16) ? 0.625 : 0.75, s = Math.min(sp0 * f, 1536 * SW_V);
@@ -2406,7 +2413,7 @@ function ballTouches(g) {
     }
     // v47: palla tra i piedi o all'altezza del petto (entro 8,5 unita', sotto 12): il portiere la raccoglie
     if (dist2(k, b) <= 8.5 * SW_U && b.y <= 12 * SW_Z) {
-      if (g.lastShot && g.lastShot.team !== k.team) g.stats[g.lastShot.team].onTarget++;
+      if (g.lastShot && g.lastShot.team !== k.team) { g.stats[g.lastShot.team].onTarget++; { const sp0 = g.lastShot.id != null && g.players[g.lastShot.id]; if (sp0 && sp0.name === g.lastShot.name) pst(g, sp0).sot++; pst(g, k).sv++; if (g.kick && g.kick.penalty) pst(g, k).psv++; } }
       g.lastShot = null; passDone(g, k.team);
       gkClaim(g, k); g.kick.human = false;
       g.events.push({ type: 'save', catch: true });
@@ -2475,7 +2482,7 @@ function ballTouches(g) {
     else { bs = human ? ps * 1.25 : ps; p.vx *= 0.5; p.vz *= 0.5; }
     bs = Math.max(bs, 3);
     b.vx = dir.x * bs * g.cfg.ballSpeed; b.vz = dir.z * bs * g.cfg.ballSpeed; b.spin = 0; if (b.vy > 0) b.vy = 0;
-    p.cool = 0.4; p.slideWonBall = true; g.events.push({ type: 'tackleWon', id: p.id }); /* v100 */
+    p.cool = 0.4; p.slideWonBall = true; g.events.push({ type: 'tackleWon', id: p.id }); pst(g, p).tk++; /* v100 */
     // v85: niente stop sbagliati a caso: in SWOS chi tocca il pallone lo controlla sempre
   } else if (sp > 1.5) {
     // palla al piede come in SWOS: resta a 30-50 cm, la spinta e' appena superiore alla corsa
@@ -2538,7 +2545,7 @@ function swTurnLoss(g, p, dt) {
   const lim = SW_TURN[SW_SKILL(clamp(sk(p, 'ctl') * g.cfg.ballControl, 0, 1))];
   if ((p.turnT || 0) < lim) return false;
   p.turnT = 0; p.cool = Math.max(p.cool || 0, 0.32);   // 8 aggiornamenti di SWOS senza poterla toccare
-  g.events.push({ type: 'turnLoss', id: p.id });
+  g.events.push({ type: 'turnLoss', id: p.id }); pst(g, p).lo++;
   return true;
 }
 
@@ -2707,7 +2714,11 @@ function checkBallOut(g) {
     if (Math.abs(b.x) < PITCH.goalW / 2 && b.y < PITCH.goalH) {
       const scorer = g.teams[0].attack === end ? 0 : 1;
       g.score[scorer]++;
-      if (g.lastShot && g.lastShot.team === scorer) g.stats[scorer].onTarget++;
+      if (g.lastShot && g.lastShot.team === scorer) { g.stats[scorer].onTarget++; const sp0 = g.lastShot.id != null && g.players[g.lastShot.id]; if (sp0 && sp0.name === g.lastShot.name) pst(g, sp0).sot++; }
+      { const lt = g.players[g.lastTouch.id]; // v110: gol, autogol, assist e gol subiti per le pagelle
+        if (lt && lt.team === scorer) { pst(g, lt).g++; const A = g.lastAssist; if (A && A.team === scorer && A.name !== lt.name && (g.time || 0) - A.t < 8) { const ap = g.players.find(q => q.team === scorer && q.name === A.name); if (ap) pst(g, ap).a++; } }
+        else if (lt) { const lk = g.lastKickBy && g.players[g.lastKickBy.id]; if (lk && lk.team === scorer && (lt.role === 'GK' || lk.kind === 'shot')) pst(g, lk).g++; else pst(g, lt).og++; } // respinta o deviazione dopo un tiro: il gol e' di chi ha tirato
+        for (const q of active(g)) if (q.team !== scorer) pst(g, q).ga++; g.lastAssist = null; }
       g.lastShot = null; g.pendingPass = null;
       g.mode = 'goal'; g.modeT = 0;
       g.restart = { type: 'kickoff', team: 1 - scorer, taker: -1 };
@@ -2746,4 +2757,30 @@ export function matchClockText(g) {
   const over = Math.floor(g.clock / halfSec(g) * pm) - pm;
   if (g.extra != null && over >= 0) return g.cfg.stoppageShow ? `${base}+${Math.min(over + 1, g.extra)}` : `${base}`;
   return `${matchMinute(g)}`;
+}
+
+// v110: pagelle di fine partita, da 3 a 10 coi mezzi voti, come sui giornali: si parte da 6 e conta quello che si e' fatto in campo.
+// Chi gioca meno di 20 minuti e non fa niente di importante prende s.v. (senza voto)
+export function ratings(g) {
+  const out = [], sc = g.score, len = Math.max(1, ...Object.values(g.pst || {}).map(P => P.t)); // minuti rispetto al tempo di gioco vero (90')
+  for (const k in (g.pst || {})) { const P = g.pst[k], min = Math.round(P.t / len * 90), why = [];
+    const key = P.g || P.a || P.rc || P.pc || P.og || P.psv; if (min < 1 && !key) continue;
+    if (min < 20 && !key) { out.push({ ...P, min, v: null, why: 's.v.' }); continue; }
+    const gk = P.role === 'GK', df = P.role === 'DF', mf = P.role === 'MF', w = min < 45 ? 0.6 : 1;
+    let v = 6;
+    if (P.g) { v += P.g * 1.0; why.push(P.g + (P.g > 1 ? ' gol' : ' gol')); }
+    if (P.a) { v += P.a * 0.6; why.push(P.a + (P.a > 1 ? ' assist' : ' assist')); }
+    if (!gk) { v += Math.min(0.5, P.sot * 0.15); if (P.pa >= 5) v += clamp((P.pok / P.pa - 0.7) * 2, -0.5, 0.5) * w; v += Math.min(0.6, P.tk * 0.15); v -= Math.min(0.4, P.lo * 0.05); v -= P.fo * 0.1;
+      if (P.tk >= 2) why.push(P.tk + ' contrasti vinti'); if (P.pa >= 8) why.push(Math.round(P.pok / P.pa * 100) + '% passaggi'); if (P.sot && !P.g) why.push(P.sot + ' tiri in porta'); }
+    if (gk) { v += Math.min(1.5, P.sv * 0.25) - P.ga * 0.5; if (P.sv) why.push(P.sv + (P.sv > 1 ? ' parate' : ' parata')); if (P.ga) why.push(P.ga + ' gol subiti'); if (P.psv) { v += 1; why.push('rigore parato'); } if (!P.ga && min >= 60) { v += 0.6; why.push('porta inviolata'); } }
+    else if (df) { v -= P.ga * 0.35; if (!P.ga && min >= 60) { v += 0.5; why.push('nessun gol subito'); } }
+    else if (mf) v -= P.ga * 0.1;
+    if (P.yc) { v -= 0.3 * P.yc; why.push('ammonito'); } if (P.rc) { v -= 1.5; why.push('espulso'); } if (P.pc) { v -= 0.7; why.push('rigore causato'); } if (P.og) { v -= 1; why.push('autogol'); }
+    v += sc[P.team] > sc[1 - P.team] ? 0.2 : sc[P.team] < sc[1 - P.team] ? -0.2 : 0;
+    v = clamp(Math.round(v * 2) / 2, 3, 10);
+    out.push({ ...P, min, v, why: why.slice(0, 3).join(', ') || (v >= 6 ? 'partita ordinata' : 'partita opaca') }); }
+  const ro = { GK: 0, DF: 1, MF: 2, FW: 3 };
+  out.sort((a, b) => a.team - b.team || (ro[a.role] ?? 4) - (ro[b.role] ?? 4) || a.num - b.num);
+  const best = out.filter(r => r.v != null).sort((a, b) => b.v - a.v || b.g - a.g || b.a - a.a)[0]; if (best) best.mvp = true;
+  return out;
 }
