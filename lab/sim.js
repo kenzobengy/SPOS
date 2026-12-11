@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v103';
+export const VERSION = 'v104';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -568,12 +568,12 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   // v28: rimesse, angoli, rimesse dal fondo e punizioni con dissolvenza rapida: i giocatori si fermano,
   // lo schermo va al nero, tutti vengono messi al loro posto e la scena torna gia' pronta
   // v90: rimessa dal fondo come in SWOS: niente dissolvenza, il portiere va a piazzare la palla e gli altri camminano al loro posto
-  const walk = type === 'goalkick' && g.time > 0.5;
+  const walk = (type === 'goalkick' || (type === 'throw' && Math.hypot(taker.x - tx, taker.z - tz) < 14)) && g.time > 0.5; // v104: rimessa laterale: chi e' vicino ci va di corsa (niente teletrasporto)
   const fade = !walk && (type !== 'kickoff' || g.time > 0.5);
   if (!fade && !walk) { taker.x = tx; taker.z = tz; taker.fx = q.x; taker.fz = q.z; }
   taker.vx = taker.vz = 0; taker.state = 'run';
   g.mode = 'restart'; g.modeT = 0;
-  g.restart = { type, team, taker: taker.id, fade, walk, placed: !fade && !walk, tx, tz, fx: q.x, fz: q.z, readyT: fade ? FADE.ready : walk ? 99 : 0 };
+  g.restart = { type, team, taker: taker.id, fade, walk, wk: walk, placed: !fade && !walk, tx, tz, fx: q.x, fz: q.z, readyT: fade ? FADE.ready : walk ? 99 : 0 };
   for (const p of g.players) p.rt = null;
   const swName = swRestartName(g, type, team);
   if (swName) for (const p of active(g)) if (p.id !== taker.id && p.role !== 'GK') { const t = swRestartPos(g, p, swName, team); if (t) p.rt = t; }
@@ -1129,6 +1129,7 @@ function applySubs(g) {
     p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id; { const sk0 = p.skin; p.skin = b.skin; b.skin = sk0; }
     p.injured = !!b.injured; p.hurt = 0; p.en = b.en ?? 1; p.subIn = true; p.cIn = b.en ?? 1; /* v96: chi entra parte dalla sua condizione (campionato) */ p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
     if (p.injOut) { p.off = false; p.injOut = false; p.x = -HW - 1; }
+    else if (!wasGrave) { p.x = -(HW + 7); p.z = SUB_LINE.zIn; p.vx = p.vz = 0; } /* v104: chi entra aspetta fuori quadro il suo turno (cambi doppi e tripli: niente sovrapposizioni) */
     b.used = true; b.name = old.name; b.num = old.num; b.sk = old.sk; b.lk = old.lk; b.out = true;
     g.subsLeft[q.team]--;
     p.enterTo = { x: p.x, z: p.z };
@@ -1278,7 +1279,7 @@ export function step(g, input, dtReal) {
   g.events = [];
   g.modeT += dt;
   if (g.mode === 'restart' && g.restart.fade && !g.restart.placed && g.modeT >= FADE.black) { placeRestart(g); g.outBall = null; }
-  if (g.mode === 'restart' && g.restart.walk && !g.restart.placed && g.modeT >= (g.restart.waitT ?? 1.0)) { /* v103: senza cambio d'inquadratura si guarda la palla rimbalzare 1 s; se la telecamera vola si parte subito */ g.restart.placed = true; g.outBall = null; } // v90b: prima si vede la palla uscire e rimbalzare
+  if (g.mode === 'restart' && g.restart.wk && !g.restart.placed && g.modeT >= (g.restart.waitT ?? 1.0)) { /* v103: senza cambio d'inquadratura si guarda la palla rimbalzare 1 s; se la telecamera vola si parte subito */ g.restart.placed = true; g.outBall = null; } // v90b: prima si vede la palla uscire e rimbalzare
   if (g.outBall && g.mode === 'restart') moveOutBall(g, dt); else g.outBall = null;
   g.time = (g.time || 0) + dt;
   if (g.gkBeaten && (g.gkBeaten.t -= dt) <= 0) g.gkBeaten = null;
@@ -1631,8 +1632,8 @@ function approachTaker(g, p, dt) {
   const r = g.restart;
   if (r && r.walk) { // v90: il portiere cammina fino al pallone (al massimo 4 s, poi si piazza)
     const d = Math.hypot(r.tx - p.x, r.tz - p.z);
-    if (d < 0.35 || g.modeT > 4) { r.walk = false; r.readyT = g.modeT; p.x = r.tx; p.z = r.tz; p.fx = r.fx; p.fz = r.fz; p.vx = p.vz = p.dvx = p.dvz = 0; return false; }
-    goTo(g, p, r.tx, r.tz, 0.8); return true;
+    if (d < 0.65 || g.modeT > 4) /* v104: goTo si ferma a 0,6 m: prima si aspettavano sempre i 4 s */ { r.walk = false; r.readyT = g.modeT; p.x = r.tx; p.z = r.tz; p.fx = r.fx; p.fz = r.fz; p.vx = p.vz = p.dvx = p.dvz = 0; return false; }
+    goTo(g, p, r.tx, r.tz, r.type === 'throw' ? 1 : 0.8); return true;
   }
   if (!r || !r.fade || g.modeT >= r.readyT) return false;
   p.dvx *= 0.85; p.dvz *= 0.85;
@@ -2616,7 +2617,10 @@ export function shownBall(g) { if (g.wball) return g.wball; return g.outBall && 
 // v103: dopo il fischio di fine tempo la palla continua a rimbalzare finche' si ferma; poi l'arbitro entra, la raccoglie e la porta via
 function startWhistleBall(g) {
   const b = g.ball; g.wball = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz };
-  g.bref = { x: TUNNEL_IN.x + 1.5, z: 3, fx: 1, fz: 0, state: 'wait', t: 0 };
+  // v104: l'arbitro entra dal punto fuori campo piu' vicino alla palla (fuori inquadratura), la raccoglie di corsa ed esce con i giocatori
+  const sx = Math.sign(b.x) || -1, sz = Math.sign(b.z) || 1, dSide = HW - Math.abs(b.x), dEnd = HL - Math.abs(b.z);
+  const st = dSide <= dEnd ? { x: sx * (HW + 7), z: b.z } : { x: b.x, z: sz * (HL + 7) };
+  g.bref = { x: st.x, z: st.z, fx: -Math.sign(st.x - b.x) || 0, fz: -Math.sign(st.z - b.z) || 0, state: 'wait', t: 0 };
 }
 function stepWhistleBall(g, dt) {
   const o = g.wball, r = g.bref; if (!o) return;
@@ -2624,10 +2628,10 @@ function stepWhistleBall(g, dt) {
   if (!r) return; r.t += dt;
   const stopped = o.y < 0.03 && Math.hypot(o.vx, o.vz) < 0.4;
   const walk = (tx, tz, sp) => { const dx = tx - r.x, dz = tz - r.z, d = Math.hypot(dx, dz); if (d < 0.15) return true; const v = Math.min(sp, d / dt); r.x += dx / d * v * dt; r.z += dz / d * v * dt; r.fx = dx / d; r.fz = dz / d; return false; };
-  if (r.state === 'wait') { if (stopped || r.t > 6) { r.state = 'go'; r.t = 0; } }
-  else if (r.state === 'go') { o.vx *= 0.9; o.vz *= 0.9; if (walk(o.x - 0.35, o.z, 5.5) || r.t > 12) { r.state = 'pick'; r.t = 0; } }
-  else if (r.state === 'pick') { if (r.t > 0.5) { r.state = 'carry'; r.t = 0; } }
-  else if (r.state === 'carry') { o.x = r.x + r.fz * 0.3; o.z = r.z - r.fx * 0.3; o.y = 0.9; o.vx = o.vz = o.vy = 0; if (walk(TUNNEL_IN.x - 2, 0, 4) || r.t > 15) { g.bref = null; g.wball = null; } }
+  if (r.state === 'wait') { if (stopped || r.t > 2.5) { r.state = 'go'; r.t = 0; } }
+  else if (r.state === 'go') { o.vx *= 0.9; o.vz *= 0.9; if (walk(o.x - 0.35, o.z, 8.5) || r.t > 9) { r.state = 'pick'; r.t = 0; } }
+  else if (r.state === 'pick') { if (r.t > 0.3) { r.state = 'carry'; r.t = 0; } }
+  else if (r.state === 'carry') { o.x = r.x + r.fz * 0.3; o.z = r.z - r.fx * 0.3; o.y = 0.9; o.vx = o.vz = o.vy = 0; if (walk(TUNNEL_IN.x - 2, 0, 7) || r.t > 12) { g.bref = null; g.wball = null; } }
 }
 function checkBallOut(g) {
   const b = g.ball;

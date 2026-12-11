@@ -82,7 +82,7 @@
   #lugrid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; align-items: start; }
   #lutacs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 4px 0 8px; }
   .tacb { padding: 5px 2px; border: 2px solid #2d5a26; border-radius: 5px; background: #183a15; color: #fff; font-weight: bold; font-size: 12px; }
-  .tacb.sel { border-color: #ffe94a; background: #ffe94a; color: #000; text-decoration: underline; font-weight: 800; } /* v86: la tattica in uso si vede subito */
+  .tacb.sel { border-color: #6fe36f; background: #1f7a2a; color: #fff; font-weight: 800; } .tacb.sel::before { content: '✓ '; } /* v104: il modulo scelto e' verde con la spunta; il giallo e' solo dove ti trovi */ /* v86: la tattica in uso si vede subito */
   .lupw { text-align: center; } #lupitch { width: 100%; max-width: 230px; image-rendering: auto; border-radius: 4px; } #luhint { font-size: 11px; opacity: .8; margin-top: 4px; }
   .lrow .oop { color: #ff5050; font-weight: bold; margin-left: 4px; }
   #lugrid .cap { font-size: 11px; color: #ffe94a; letter-spacing: 1px; margin: 2px 0; }
@@ -91,7 +91,7 @@
   .lrow .yt { color: #ffd84a; font-size: 10px; margin-left: 4px; } .lrow .up { color: #6fe36f; font-size: 10px; margin-left: 4px; }
   .lrow { display: flex; align-items: center; gap: 6px; width: 100%; margin: 2px 0; padding: 3px 6px; border: 2px solid #2d5a26; border-radius: 5px; background: #183a15; color: #fff; font-size: 12.5px; text-align: left; }
   .lrow .n { width: 22px; text-align: right; color: #ffe94a; font-weight: bold; } .lrow .rl { width: 28px; font-size: 10.5px; opacity: .8; } .lrow .nm { flex: 1; font-weight: bold; } .lrow .sk { font-size: 10.5px; opacity: .85; font-family: monospace; }
-  .lrow.pick { border-color: #ffe94a; background: #3a5a12; } .lrow.inj .nm { color: #ff6060; } .lrow .ij { color: #ff4040; font-weight: bold; }
+  .lrow.pick { border-color: #ffe94a; background: #3a5a12; } .lrow.inj .nm { color: #ff6060; } .lrow.inj { border-color: #d02020; background: #3a1010; } /* v104 */ .lrow .ij { color: #ff4040; font-weight: bold; }
   .tsinfo { font-size: 12px; opacity: .9; margin: 4px 0; min-height: 16px; text-align: center; }
   #cupbr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; align-items: center; margin: 8px 0; }
   .cupcol { display: flex; flex-direction: column; gap: 14px; }
@@ -238,11 +238,11 @@
   @keyframes blink { 50% { opacity: .2; } }
   #bench.pickmode .panel { position: fixed; left: 50%; bottom: 14px; top: auto; transform: translateX(-50%); width: min(96vw, 980px); max-height: 40vh; background: rgba(0,0,0,.7); }
   #bench.pickmode #bntac, #bench.pickmode .bncols, #bench.pickmode #bngo { display: none; }
-  #bench:not(.pickmode) #bnpick { display: none; }
+  #bench:not(.pickmode) #bnpick { display: none; } #bench.pickmode button.nav.focus { outline: none; } /* v104 */
   #bench.outmode #bntac, #bench.outmode #bnoff, #bench.outmode .bncols > div:last-child { display: none; }
   #bench.coachmode #bnoff, #bench.coachmode .bncols > div:last-child, #bench.coachmode #bngo { display: none; }
   .bnpick { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; justify-content: center; } .bnpick button { padding: 7px 8px; white-space: nowrap; font-size: 13px; border: 2px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; font-weight: bold; } .bnpick button.used { opacity: .45; } .bnpick button.coach { border-color: #ffd23a; }
-  .bnpick button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* v103: nomi dentro le caselle */
+  .bnpick button { flex: 1 1 0; min-width: 0; overflow: hidden; } .bnpick button.cur { background: #ffe94a; color: #10260e; border-color: #ffe94a; } .bnpick button.two { white-space: normal; display: flex; flex-direction: column; align-items: center; line-height: 1.1; padding: 3px 4px; font-size: 11px; } /* v104: la casella si illumina sotto la freccia; il carattere si stringe finche' il nome entra */
   #bench:not(.coachmode) .bnpw { display: none; } .bnpw canvas { border-radius: 6px; }
   .lgv { max-width: 980px; } .lgcols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; font-size: 13px; }
   .lgv table { width: 100%; border-collapse: collapse; } .lgv td, .lgv th { padding: 2px 5px; text-align: right; } .lgv td:nth-child(2), .lgv th:nth-child(2) { text-align: left; }
