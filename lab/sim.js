@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v107';
+export const VERSION = 'v108';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -738,14 +738,14 @@ function stepFieldRef(g, dt) {
   const R = g.fref; if (!R || g.ref || g.bref || g.so) return;
   if (g.mode === 'halftime' && g.htBack) { // v106: rientro: dal tunnel prima al centro davanti all'imbocco, poi al posto del calcio d'inizio
     const kt = g.restart ? g.restart.team : 0, wp = !R.inField && R.x < -HW + 2 ? { x: -HW + 2.5, z: 0 } : (R.inField = true, { x: 12, z: -g.teams[kt].attack * 2.5 });
-    const ex = wp.x - R.x, ez = wp.z - R.z, d = Math.hypot(ex, ez); if (d > 0.3) { const sp = Math.min(5, d * 2); R.x += ex / d * sp * dt; R.z += ez / d * sp * dt; R.v = sp; R.fx = ex / d; R.fz = ez / d; } else R.v = 0;
+    const ex = wp.x - R.x, ez = wp.z - R.z, d = Math.hypot(ex, ez); if (d > 0.3) { const sp = Math.min(7.5, d * 2) /* v108: corre come i giocatori */; R.x += ex / d * sp * dt; R.z += ez / d * sp * dt; R.v = sp; R.fx = ex / d; R.fz = ez / d; } else R.v = 0;
     return;
   }
   if (g.mode === 'halftime' || g.mode === 'fulltime' || g.mode === 'walkin' || g.mode === 'walkout') return;
   const b = g.ball, dz = HL * 0.62, dx = HW * 0.55, k = clamp(b.z / dz, -1, 1);
   if (g.mode === 'goal' || (g.mode === 'restart' && g.restart && g.restart.type === 'kickoff')) { // v106: calcio d'inizio: fuori dal cerchio, di lato vicino alla meta' campo, fermo
     const kt = g.restart ? g.restart.team : 0, tx0 = 12, tz0 = -g.teams[kt].attack * 2.5, ex0 = tx0 - R.x, ez0 = tz0 - R.z, d0 = Math.hypot(ex0, ez0);
-    if (d0 > 0.3) { const sp = Math.min(6, d0 * 1.5); R.x += ex0 / d0 * sp * dt; R.z += ez0 / d0 * sp * dt; R.v = sp; R.fx = ex0 / d0; R.fz = ez0 / d0; }
+    if (d0 > 0.3) { const sp = Math.min(7.5, d0 * 1.5); /* v108: corre come i giocatori */ R.x += ex0 / d0 * sp * dt; R.z += ez0 / d0 * sp * dt; R.v = sp; R.fx = ex0 / d0; R.fz = ez0 / d0; }
     else { R.v = 0; R.fx += (-1 - R.fx) * Math.min(1, 4 * dt); R.fz += (0 - R.fz) * Math.min(1, 4 * dt); } // guarda il centro del campo
     return;
   }
@@ -1674,9 +1674,14 @@ function subWait(g, dt) { // v106: la ripresa aspetta che chi e' appena entrato 
     const v = Math.min(7, d * 3); q.x += dx / d * v * dt; q.z += dz / d * v * dt; q.fx = dx / d; q.fz = dz / d; q.vx = dx / d * v; q.vz = dz / d * v; q.anim = (q.anim || 0) + dt * v * 1.6; w = true; } // corre al suo posto
   return w;
 }
+function refWait(g) { // v108: calcio d'inizio solo con l'arbitro al suo posto (al massimo 5 s)
+  const r = g.restart, R = g.fref; if (!r || r.type !== 'kickoff' || !R || g.so || g.mode !== 'restart' || g.modeT > 5) return false;
+  return Math.hypot(12 - R.x, -g.teams[r.team].attack * 2.5 - R.z) > 1;
+}
 function approachTaker(g, p, dt) {
   const r = g.restart;
   if (r && subWait(g, dt)) { p.dvx *= 0.85; p.dvz *= 0.85; return true; }
+  if (r && refWait(g)) { p.dvx *= 0.85; p.dvz *= 0.85; return true; } // v108: il calcio d'inizio aspetta l'arbitro al suo posto
   if (r && r.walk) { // v90: il portiere cammina fino al pallone (al massimo 4 s, poi si piazza)
     const d = Math.hypot(r.tx - p.x, r.tz - p.z);
     if (d < 0.65 || g.modeT > 4) /* v104: goTo si ferma a 0,6 m: prima si aspettavano sempre i 4 s */ { r.walk = false; r.readyT = g.modeT; p.x = r.tx; p.z = r.tz; p.fx = r.fx; p.fz = r.fz; p.vx = p.vz = p.dvx = p.dvz = 0; return false; }

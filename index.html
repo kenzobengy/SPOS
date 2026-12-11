@@ -218,7 +218,17 @@
   #intro .il3.on { opacity: 1; transform: none; } #intro .il3 b { color: #ffe94a; margin-right: 8px; } #intro .il3 span { font-size: 14px; color: #bfe6b0; margin-left: 10px; }
   #intro .iskip { position: absolute; right: 2%; bottom: 3%; font-size: 12px; letter-spacing: 2px; color: rgba(255,255,255,.7); background: rgba(0,0,0,.4); padding: 4px 10px; border-radius: 5px; }
   #intro .iblack { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .4s; pointer-events: none; } #intro.fading .iblack { opacity: 1; }
-  @media (max-height: 460px) { #intro .ivs { font-size: 19px; } #intro .il3 { font-size: 15px; } #intro .icr { width: 36px; height: 40px; } }
+  #intro .iform { position: absolute; top: 50%; width: 250px; transform: translateY(-50%) translateX(-30px); background: rgba(0,0,0,.62); border-radius: 10px; padding: 10px 12px 12px; opacity: 0; transition: opacity .45s, transform .45s; }
+  #intro .iform.l { left: 3%; } #intro .iform.r { right: 3%; transform: translateY(-50%) translateX(30px); }
+  #intro.f0 .iform.l, #intro.f1 .iform.r { opacity: 1; transform: translateY(-50%); }
+  #intro .ifh { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; } #intro .iform .icr { width: 40px; height: 44px; }
+  #intro .ifn { font-size: 20px; letter-spacing: 2px; } #intro .ifm { font-size: 12px; letter-spacing: 1px; color: #ffe94a; margin-top: 3px; }
+  #intro .ifp { position: relative; height: 270px; background: repeating-linear-gradient(180deg, #2f7d32 0 27px, #2a7230 27px 54px); border: 2px solid rgba(255,255,255,.75); border-radius: 3px; }
+  #intro .ifl { position: absolute; left: 25%; right: 25%; bottom: 0; height: 15%; border: 2px solid rgba(255,255,255,.75); border-bottom: 0; } #intro .ifp::before { content: ''; position: absolute; left: 50%; top: -30px; width: 60px; height: 60px; margin-left: -30px; border: 2px solid rgba(255,255,255,.75); border-radius: 50%; clip-path: inset(30px 0 0 0); }
+  #intro .ifd { position: absolute; transform: translate(-50%, -50%); text-align: center; line-height: 1; }
+  #intro .ifd i { display: inline-block; font-style: normal; width: 22px; height: 22px; line-height: 22px; border-radius: 50%; font-size: 11px; border: 2px solid rgba(0,0,0,.55); }
+  #intro .ifd s { display: block; text-decoration: none; font-size: 9px; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; margin-top: 1px; white-space: nowrap; }
+  @media (max-height: 460px) { #intro .ivs { font-size: 19px; } #intro .il3 { font-size: 15px; } #intro .icr { width: 36px; height: 40px; } #intro .iform { width: 190px; padding: 6px 8px 8px; } #intro .ifp { height: 170px; } #intro .ifn { font-size: 14px; } #intro .ifm { font-size: 10px; } #intro .ifd i { width: 17px; height: 17px; line-height: 17px; font-size: 9px; } #intro .ifd s { font-size: 7px; } }
   /* v103: pausa: menu a sinistra, dietro scorrono gli highlights della partita in ordine cronologico */
   #pause.show { background: linear-gradient(90deg, rgba(0,0,0,.6) 0, rgba(0,0,0,.25) 45%, rgba(0,0,0,0) 70%); justify-content: flex-start; }
   #pause .panel { margin-left: 3vw; max-width: 340px; background: rgba(10,30,10,.82); }
