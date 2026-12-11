@@ -557,15 +557,20 @@ for (const s of [-1, 1]) {
 const postMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 const netLineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 });
 const netMeshes = [], goalShadows = [];
-// v106: ombra della porta a reticolo: righe scure di pali e traversa, maglie leggere della rete (prima un rettangolo pieno)
-const goalShadowMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, map: (() => {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d');
-  c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(6, 6, 500, 116);
-  c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = 1.6;
-  for (let i = 0; i <= 28; i++) { const x = 6 + i * 500 / 28; c.beginPath(); c.moveTo(x, 6); c.lineTo(x, 122); c.stroke(); }
-  for (let j = 0; j <= 8; j++) { const y = 6 + j * 116 / 8; c.beginPath(); c.moveTo(6, y); c.lineTo(506, y); c.stroke(); }
-  c.strokeStyle = 'rgba(0,0,0,0.95)'; c.lineWidth = 7; c.beginPath(); c.strokeRect(6, 6, 500, 116); // traversa, pali e telaio di fondo
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })() });
+// v107: ombra vera della porta: pali, traversa, telaio e rete proiettati a terra nella direzione del sole (misure reali della porta)
+const goalShadowFrameMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
+const goalShadowNetMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false });
+function updateGoalShadow(G, kx, kz) { // kx, kz: spostamento a terra per ogni metro d'altezza
+  const P = (x, y, z) => [x + kx * y, 0.012, z + kz * y];
+  const np = G.netGeo.attributes.position, src = G.netSrc;
+  for (let i = 0; i < src.length; i += 3) { const q = P(src[i], src[i + 1], src[i + 2]); np.array[i] = q[0]; np.array[i + 1] = q[1]; np.array[i + 2] = q[2]; }
+  np.needsUpdate = true; G.netGeo.computeBoundingSphere();
+  const fa = G.frameGeo.attributes.position; let o = 0;
+  for (const [a, b, w] of G.segs) { const A = P(...a), B = P(...b), dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz) || 1, nx = -dz / L * w / 2, nz = dx / L * w / 2;
+    const v = [A[0] + nx, A[2] + nz, A[0] - nx, A[2] - nz, B[0] - nx, B[2] - nz, B[0] + nx, B[2] + nz];
+    for (const k of [0, 1, 2, 0, 2, 3]) { fa.array[o++] = v[k * 2]; fa.array[o++] = 0.013; fa.array[o++] = v[k * 2 + 1]; } }
+  fa.needsUpdate = true; G.frameGeo.computeBoundingSphere();
+}
 function netGrid(pts, a, b, c, d, nu, nv) { // quadrilatero a-b-c-d (a-b in alto, d-c in basso) a maglie
   const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
   for (let i = 0; i <= nu; i++) { const t = i / nu; pts.push(...lerp(a, b, t), ...lerp(d, c, t)); }
@@ -592,8 +597,14 @@ for (const s of [-1, 1]) {
   netGrid(pts, [gw, gh, gz], TR, BR, [gw, 0, gz], 5, 10);
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   { const nm = new THREE.LineSegments(geo, netLineMat); scene.add(nm); netMeshes.push(nm); }
-  const sh = new THREE.Mesh(new THREE.PlaneGeometry(gw * 2 + 0.6, DB + 0.6), goalShadowMat);
-  sh.rotation.x = -Math.PI / 2; sh.position.set(0.35, 0.012, gz + s * (DB / 2 + 0.35)); scene.add(sh); goalShadows.push({ m: sh, gz, s, DB });
+  { const zt = gz + s * DT, zb = gz + s * DB, segs = [
+      [[-gw, 0, gz], [-gw, gh, gz], 0.18], [[gw, 0, gz], [gw, gh, gz], 0.18], [[-gw, gh, gz], [gw, gh, gz], 0.18], // pali e traversa
+      [[-gw, gh, gz], [-gw, gh, zt], 0.06], [[gw, gh, gz], [gw, gh, zt], 0.06], [[-gw, gh, zt], [gw, gh, zt], 0.06], // telaio in alto
+      [[-gw, gh, zt], [-gw, 0, zb], 0.06], [[gw, gh, zt], [gw, 0, zb], 0.06]]; // sostegni posteriori
+    const netGeo = new THREE.BufferGeometry(); netGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts.slice(), 3));
+    const frameGeo = new THREE.BufferGeometry(); frameGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Array(segs.length * 18).fill(0), 3));
+    const nl = new THREE.LineSegments(netGeo, goalShadowNetMat), fm = new THREE.Mesh(frameGeo, goalShadowFrameMat); nl.frustumCulled = fm.frustumCulled = false; scene.add(nl); scene.add(fm);
+    const G = { netGeo, frameGeo, netSrc: pts.slice(), segs, m: fm }; goalShadows.push(G); updateGoalShadow(G, 0.3, 0.3); }
 }
 
 const SPACE = createSpace(scene, HW, HL, S.PITCH.goalH); // v90: campo nello spazio
@@ -1075,8 +1086,9 @@ function applyTod() {
   { // v90: ombra delle porte dalla posizione del sole (pranzo corta, tramonto lunga, sera debole sotto i fari)
     const [sx, sy, sz] = [T.sun[2], T.sun[3], T.sun[4]], hz = Math.hypot(sx, sz) || 1, len = THREE.MathUtils.clamp(S.PITCH.goalH * hz / sy, 0.4, 7);
     const ox = -sx / hz * len, oz = -sz / hz * len;
-    for (const G of goalShadows) { G.m.position.set(ox * 0.5, 0.012, G.gz + G.s * (G.DB / 2) + oz * 0.5); G.m.scale.set(1 + Math.abs(ox) * 0.08, 1 + Math.abs(oz) / (G.DB + 0.6), 1);
-      G.m.material.opacity = (tod === 'night' ? 0.12 : tod === 'sunset' ? 0.26 : 0.22) * 2.4; }
+    const kh = len / S.PITCH.goalH; // v107: ombra proiettata: per ogni metro d'altezza si sposta di kh metri nella direzione opposta al sole
+    for (const G of goalShadows) updateGoalShadow(G, ox / len * kh, oz / len * kh);
+    goalShadowFrameMat.opacity = tod === 'night' ? 0.16 : tod === 'sunset' ? 0.4 : 0.34; goalShadowNetMat.opacity = tod === 'night' ? 0.08 : tod === 'sunset' ? 0.2 : 0.17;
   }
   for (const m of crowdMats) m.color.setHex(T.crowd);
   if (panoMat) panoMat.color.setHex(T.pano);
@@ -1568,10 +1580,12 @@ function alongPath(pts, d) {
   const b = pts[pts.length - 1], a = pts[pts.length - 2], L = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: b.x, z: b.z, fx: (b.x - a.x) / L, fz: (b.z - a.z) / L };
 }
 function crewMove(g, home, delay, sp = 3.6) {
-  const out = g.mode === 'fulltime' || (g.mode === 'halftime' && !g.htBack), back = g.mode === 'halftime' && g.htBack;
+  const iT = intro ? intro.t - intro.tC : null; // v107: nell'ingresso in campo allenatori e panchinari raggiungono i loro posti
+  const out = !intro && (g.mode === 'fulltime' || (g.mode === 'halftime' && !g.htBack)), back = intro ? true : g.mode === 'halftime' && g.htBack;
   if (!out && !back) return null;
+  const mT = intro ? iT : g.modeT;
   const pts = crewPath(home), L = pts.slice(1).reduce((s2, b, i) => s2 + Math.hypot(b.x - pts[i].x, b.z - pts[i].z), 0);
-  const d = out ? (g.modeT - 1.2 - delay) * sp : L - (g.modeT - delay) * sp;
+  const d = out ? (mT - 1.2 - delay) * sp : L - (mT - delay) * sp;
   if (out && d <= 0) return null; if (back && d <= 0) return null; // ancora al posto / gia' tornato
   const P = alongPath(pts, Math.min(L, d)); if (back) { P.fx = -P.fx; P.fz = -P.fz; }
   return { ...P, hidden: P.x < -(HW + 6.2) || (out && d >= L) || (back && d >= L) };
@@ -1950,7 +1964,7 @@ function setPieceCam(g) {
   spc.hold = false;
   if (!spc.on) return false;
   // v104: dall'alto, attaccando verso il basso: dopo il calcio si resta da dietro (vista di gioco) finche' la palla non e' del portiere avversario o esce
-  if (spc.ext) { if (g.mode !== 'play' || g.gkHold || (g.lastTouch && g.lastTouch.team !== 0)) { spc.on = spc.ext = false; return false; } return true; } // v106: finisce se la palla esce, se la prende un portiere (anche il tuo) o se la conquistano gli avversari
+  if (spc.ext) { if (g.mode !== 'play' || g.gkHold) { spc.on = spc.ext = false; return false; } return true; } // v107: finisce solo se la palla esce, c'e' un gol o la prende in mano un portiere (anche il tuo)
   const extOK = () => !tvMode() && spTopOn() && spc.gz > 0 && !spc.pen && g.mode === 'play';
   if (g.mode !== 'play' && !(spc.pen && g.mode === 'goal' && spc.t < 4)) { spc.on = false; return false; }
   const other = g.lastTouch && g.lastTouch.id !== spc.taker;
@@ -1982,7 +1996,7 @@ function updateTvCamera(dt, snap, b, onlySet) {
     if (spNow) spDirUp = spc.gz < 0;
     const top = !tvMode(), up = top && spDirUp;
     const fr = up ? false : top ? settings.freezeTopDown !== false : settings.camera === 'behind' ? !!settings.freezeBehind : settings.freezeSide !== false; // v105: laterali col fermo di serie
-    drone = { t: 0, from: camPose(), freeze: fr, dur: up ? 0.9 : 1.5 };
+    drone = { t: 0, from: camPose(), freeze: fr, dur: up ? 0.75 : 1.2 }; // v107: volo un po' piu' corto
   }
   spPrevOn = !!spNow;
   if (onlySet && !spNow) { tvc.bp = null; tvc.lk = null; spc.cp = null; return false; }
@@ -2836,7 +2850,7 @@ function luRender() { // v81: tutti i moduli a vista e il campetto con i giocato
   $('lubench').innerHTML = '<div class="cap">PANCHINA</div>' + LU.squad.slice(11, 16).map((p, i) => row(p, i + 11)).join('');
   $('luyouth').innerHTML = '<div class="cap">PRIMAVERA E FUORI ROSA</div>' + LU.squad.slice(16).map((p, i) => row(p, i + 16)).join('');
   document.querySelectorAll('.lrow').forEach(b => { b.addEventListener('click', () => { if (holdUsed) { holdUsed = false; return; } luTap(+b.dataset.i); });
-    b.addEventListener('pointerdown', () => { holdOk = { i: +b.dataset.i, t0: performance.now() / 1000, ptr: true }; }); b.addEventListener('pointerup', () => { holdOk = null; }); b.addEventListener('pointerleave', () => { holdOk = null; }); });
+    b.addEventListener('pointerdown', () => { holdUsed = false; holdOk = { i: +b.dataset.i, t0: performance.now() / 1000, ptr: true }; }); /* v107: il clic dopo una marcatura non va piu' a vuoto */ b.addEventListener('pointerup', () => { holdOk = null; }); b.addEventListener('pointerleave', () => { holdOk = null; }); });
   // campetto: la tua porta in basso, si attacca verso l'alto
   const cv = $('lupitch'), c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, mx = 14, my = 14, pw = Wc - 2 * mx, ph = Hc - 2 * my;
   c.fillStyle = '#2f7a2a'; c.fillRect(0, 0, Wc, Hc);
@@ -2896,7 +2910,80 @@ const ROLE_PR = { GK: 'P', DF: 'D', MF: 'C', FW: 'A' };
 const PITCH_IT = { GHIACCIATO: 'ghiacciato · neve', FANGOSO: 'fangoso · pioggia forte', BAGNATO: 'bagnato · pioggia', MORBIDO: 'morbido', NORMALE: 'normale', SECCO: 'secco', DURO: 'duro', LAVA: 'vulcano', SPAZIO: 'spazio' };
 const REF_IT = { INGLESE: "all'inglese", NORMALE: 'normale', SEVERO: 'severo' };
 const hexc = c => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);
+// v107: ingresso in campo stile TV: stadio, uscita dal tunnel, schieramento con la presentazione delle formazioni,
+// riscaldamento; fuoco in qualsiasi momento = dissolvenza e squadre gia' schierate per il calcio d'inizio
+let intro = null; const introCam = new THREE.PerspectiveCamera(40, 1, 0.5, 2500);
+const IT = { A: 4, B: 7.5, P: 0.75, C: 1.7, D: 5 }; // durate: stadio, tunnel, ogni giocatore, ogni allenatore, riscaldamento
 function showPresentation(go, info = {}) {
+  try { startIntro(go, info); } catch (e) { console.error(e); intro = null; document.body.classList.remove('intro'); showPresentationList(go, info); }
+}
+function startIntro(go, info) {
+  const g = game; if (typeof menuMusic === 'function') menuMusic(false); document.body.classList.remove('menuenv');
+  for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null;
+  const ord = t => g.players.filter(p => p.team === t && !p.off).sort((a, b) => (a.role === 'GK' ? -1 : b.role === 'GK' ? 1 : (a.slot ?? 0) - (b.slot ?? 0)));
+  const rows = [ord(0), ord(1)], kp = g.players.map(p => ({ x: p.x, z: p.z, fx: p.fx, fz: p.fz }));
+  const F = g.fref, fk = F ? { x: F.x, z: F.z } : null;
+  const pres = []; rows.forEach((r, t) => { r.forEach(p => pres.push({ p, t })); pres.push({ coach: t }); });
+  const tC = IT.A + IT.B, tD = tC + pres.reduce((s2, q) => s2 + (q.coach != null ? IT.C : IT.P), 0);
+  intro = { t: 0, go, rows, kp, fk, pres, tC, tD, tEnd: tD + IT.D, skip: -1, fire: true };
+  let box = $('intro'); if (!box) { box = document.createElement('div'); box.id = 'intro'; document.body.appendChild(box); }
+  const crest = t => { const k = TEAM_COLORS[t] || {}, a = k.shirt ?? 0xffffff, b2 = k.stripes != null && k.stripes !== a ? k.stripes : k.shorts !== a ? k.shorts : 0xffffff; badgeTexture(a, b2); return badgeCv[a + '_' + b2]; };
+  const nm = t => (teamByKey(t === 0 ? match.t0 : match.t1) || { name: g.teams[t].name }).name;
+  const stad = info.stadium || (MO && MO.stadiumName) || stadOf(match.t0)[0] || '';
+  box.innerHTML = `<div class="ititle"><canvas class="icr" width="72" height="80"></canvas><div><div class="ivs">${nm(0)} <span>-</span> ${nm(1)}</div><div class="ist">${stad ? 'STADIO ' + stad.toUpperCase() : ''}</div></div><canvas class="icr" width="72" height="80"></canvas></div>
+    <div class="il3"></div><div class="iskip">FUOCO PER SALTARE</div><div class="iblack"></div>`;
+  box.querySelectorAll('.icr').forEach((c, t) => { const cv = crest(t); if (cv) c.getContext('2d').drawImage(cv, 0, 0, 72, 80); });
+  box.onclick = () => introSkip();
+  document.body.classList.add('intro');
+}
+function introSkip() { if (intro && intro.skip < 0) { intro.skip = intro.t; $('intro').classList.add('fading'); } }
+function introFinish() {
+  const I = intro, g = game; intro = null; document.body.classList.remove('intro'); const box = $('intro'); if (box) { box.classList.remove('fading'); box.innerHTML = ''; }
+  g.players.forEach((p, i) => { const k = I.kp[i]; p.x = k.x; p.z = k.z; p.fx = k.fx; p.fz = k.fz; p.vx = p.vz = 0; });
+  if (g.fref && I.fk) { g.fref.x = I.fk.x; g.fref.z = I.fk.z; g.fref.v = 0; }
+  I.go && I.go();
+}
+const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
+function introStep(dt, input) {
+  const I = intro, g = game, t = (I.t += dt);
+  const fire = !!input.fire; if (fire && !I.fire) introSkip(); I.fire = fire;
+  { const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []; const a = pads.some(gp => gp.buttons[0] && gp.buttons[0].pressed); if (a && !I.pad) introSkip(); I.pad = a; }
+  if (I.skip >= 0 && t - I.skip > 0.45) { introFinish(); return; }
+  if (t >= I.tEnd) { introFinish(); return; }
+  const slotZ = (tm, i) => (tm ? 1 : -1) * (1.8 + i * 1.15), lane = tm => tm ? 0.7 : -0.7;
+  const B0 = IT.A, C0 = I.tC, D0 = I.tD;
+  const F = g.fref; const l3 = $('intro') && $('intro').querySelector('.il3');
+  $('intro').classList.toggle('showtitle', t < B0 + 2.5); let l3txt = '';
+  I.rows.forEach((row, tm) => row.forEach((p, i) => {
+    let x, z, fx = 1, fz = 0, sp = 0;
+    if (t < C0) { // uscita dal tunnel in fila, le due squadre affiancate
+      const d = Math.max(0, (t - B0 - 1.6 - i * 0.42) * 3.2), pts = [{ x: S.TUNNEL_IN.x - 2.5, z: lane(tm) }, { x: -HW + 3, z: lane(tm) }, { x: -HW + 40, z: lane(tm) }];
+      const P = alongPath(pts, d); x = P.x; z = P.z; fx = P.fx; fz = P.fz; sp = d > 0 ? 3.2 : 0;
+    } else if (t < D0) { x = 0; z = slotZ(tm, i); fx = 1; fz = 0; } // schierati a centrocampo, rivolti verso la tribuna
+    else { const k = ease((t - D0) / (IT.D * 0.85)), kp = I.kp[p.id]; x = 0 + (kp.x - 0) * k; z = slotZ(tm, i) + (kp.z - slotZ(tm, i)) * k; const dx = kp.x, dz = kp.z - slotZ(tm, i), L = Math.hypot(dx, dz) || 1; fx = k < 1 ? dx / L : kp.fx; fz = k < 1 ? dz / L : kp.fz; sp = k < 1 ? Math.min(6, L / (IT.D * 0.85) * 1.5) : 0; }
+    p.x = x; p.z = z; p.fx = fx; p.fz = fz; p.vx = fx * sp; p.vz = fz * sp; p.state = 'run'; p.anim = (p.anim || 0) + dt * sp * 1.6;
+  }));
+  g.ball.x = 0; g.ball.z = 0; g.ball.y = 0; g.ball.vx = g.ball.vz = g.ball.vy = 0;
+  if (F) { // l'arbitro esce per primo e si mette tra le due squadre; nel riscaldamento va al suo posto
+    if (t < C0) { const d = Math.max(0, (t - B0 - 0.4) * 3.2), P = alongPath([{ x: S.TUNNEL_IN.x - 2.5, z: 0 }, { x: -HW + 3, z: 0 }, { x: -HW + 44, z: 0 }], d); F.x = P.x; F.z = P.z; F.fx = P.fx; F.fz = P.fz; F.v = d > 0 ? 3.2 : 0; }
+    else if (t < D0) { F.x = 0; F.z = 0; F.fx = 1; F.fz = 0; F.v = 0; }
+    else { const k = ease((t - D0) / (IT.D * 0.8)); F.x = I.fk.x * k; F.z = I.fk.z * k; F.v = k < 1 ? 3 : 0; const L = Math.hypot(I.fk.x, I.fk.z) || 1; F.fx = k < 1 ? I.fk.x / L : -1; F.fz = k < 1 ? I.fk.z / L : 0; }
+  }
+  // telecamere
+  const W2 = renderer.domElement.clientWidth || 1, H2 = renderer.domElement.clientHeight || 1; introCam.aspect = W2 / H2;
+  if (t < B0) { const a = 0.35 + t / B0 * 0.5; introCam.position.set(Math.cos(a) * 115, 52 - t * 3, Math.sin(a) * 115); introCam.lookAt(0, 0, 0); introCam.fov = 40; }
+  else if (t < C0) { const k = (t - B0) / IT.B; introCam.position.set(-HW + 10 + k * 6, 1.9 + k * 1.2, 8 - k * 2); introCam.lookAt(-HW - 3 + k * 10, 1.3, 0); introCam.fov = 42; }
+  else if (t < D0) { let acc2 = C0, cur = I.pres[0];
+    for (const q of I.pres) { const len = q.coach != null ? IT.C : IT.P; if (t < acc2 + len) { cur = q; break; } acc2 += len; }
+    let tz; if (cur.coach != null) { tz = (cur.coach ? 1 : -1) * (1.8 + 5 * 1.15); const T0 = g.teams[cur.coach]; l3txt = `<b>ALLENATORE</b> ${(teamByKey(cur.coach ? match.t1 : match.t0) || {}).coach || ''} · MODULO ${T0.tactic || ''}`; }
+    else { const p = cur.p, i = I.rows[cur.t].indexOf(p); tz = slotZ(cur.t, i); l3txt = `<b>${p.num}</b> ${p.name.toUpperCase()} <span>${ROLE_IT[p.role] || p.role}</span>`; }
+    const far = cur.coach != null; I.cz = I.cz == null ? tz : I.cz + (tz - I.cz) * Math.min(1, dt * 6);
+    introCam.position.set(far ? 16 : 5.2, far ? 4 : 1.75, I.cz + (far ? 0 : 0.6)); introCam.lookAt(0, far ? 0.8 : 1.45, I.cz); introCam.fov = far ? 45 : 38; }
+  else { const k = (t - D0) / IT.D; introCam.position.set(52 - k * 6, 30 + k * 4, -8 + k * 8); introCam.lookAt(-4, 0, 0); introCam.fov = 42; }
+  introCam.updateProjectionMatrix();
+  if (l3) { if (l3.dataset.k !== l3txt) { l3.dataset.k = l3txt; l3.innerHTML = l3txt; } l3.classList.toggle('on', !!l3txt); }
+}
+function showPresentationList(go, info = {}) {
   presentGo = go; const g = game;
   const nm = t => (teamByKey(t === 0 ? match.t0 : match.t1) || { name: g.teams[t].name }).name;
   const kitSw = t => { const k = TEAM_COLORS[t] || {}; const a = hexc(k.shirt || 0xffffff), b = k.stripes != null ? hexc(k.stripes) : a; return `<span class="kitsw" style="background:${b === a ? a : `repeating-linear-gradient(90deg,${a} 0 5px,${b} 5px 10px)`}"></span>`; };
@@ -2951,10 +3038,7 @@ $('pausebtn').addEventListener('click', openPause);
 // v90: volo tipo drone tra un'inquadratura e l'altra (0,7 s), con fermo immagine opzionale
 const droneCam = new THREE.PerspectiveCamera(40, 1, 0.5, 2500);
 function camPose(c = camera) {
-  if (c.isOrthographicCamera) { // v105: la visuale dall'alto vista come un teleobiettivo (10 gradi) puntato sullo stesso punto: il volo arriva esattamente li', senza scatto finale
-    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), t = f.y < -0.05 ? c.position.y / -f.y : 150, L = c.position.clone().addScaledVector(f, t);
-    const fov = 20, D = (c.top - c.bottom) / 2 / Math.tan(fov / 2 * Math.PI / 180); // v106: obiettivo meno spinto (meno effetto 'vertigo'); la differenza finale la copre la dissolvenza
-    return { p: L.addScaledVector(f, -D), q: c.quaternion.clone(), fov }; }
+  if (c.isOrthographicCamera) return { p: c.position.clone(), q: c.quaternion.clone(), fov: 2 * Math.atan((c.top - c.bottom) / 2 / 150) * 180 / Math.PI }; // v107: come nella v104
   return { p: c.position.clone(), q: c.quaternion.clone(), fov: c.fov };
 }
 let xfadeSnap = false, xfadeT = 0, xfadeCv = null;
@@ -2974,7 +3058,7 @@ function droneRender(dt) { // restituisce la telecamera da usare per disegnare
   if (!drone) return camera;
   // v95: volo da gru TV: si interpolano in modo uniforme il punto guardato, la rotazione e il LOGARITMO della distanza
   // (cosi' l'avvicinamento sembra costante e non arriva tutto alla fine), in 1,5 s con partenza e arrivo dolci
-  drone.t += dt; const k0 = Math.min(1, drone.t / (drone.dur || 1.5)), k = 0.5 - 0.5 * Math.cos(k0 * Math.PI), to = camPose();
+  drone.t += dt; const k0 = Math.min(1, drone.t / (drone.dur || 1.2)), k = 0.5 - 0.5 * Math.cos(k0 * Math.PI), to = camPose();
   const fwd = q => new THREE.Vector3(0, 0, -1).applyQuaternion(q);
   const look = (P) => { const f = fwd(P.q); const d = f.y < -0.05 ? Math.min(400, P.p.y / -f.y) : 60; return { L: P.p.clone().addScaledVector(f, d), d }; };
   if (!drone.fl) drone.fl = look(drone.from);
@@ -2984,7 +3068,7 @@ function droneRender(dt) { // restituisce la telecamera da usare per disegnare
   droneCam.position.copy(Lk).addScaledVector(fwd(droneCam.quaternion), -D);
   droneCam.fov = Math.exp(Math.log(drone.from.fov) + (Math.log(to.fov) - Math.log(drone.from.fov)) * k);
   droneCam.near = Math.min(20, Math.max(0.5, D * 0.06)); droneCam.far = Math.max(1900, D * 5) /* v104: il cielo (sfera di 820 m) non deve uscire dalla vista: diventava grigio */; droneCam.updateProjectionMatrix(); // v97: da lontano piano vicino piu' lontano: niente righe e pozzanghere che 'sfarfallano' (precisione della profondita')
-  if (k0 >= 1) { drone = null; xfadeSnap = true; }
+  if (k0 >= 1) drone = null; // v107: niente dissolvenza a fine volo
   return droneCam;
 }
 function cycleCamera() {
@@ -3923,6 +4007,7 @@ function frameBody(now) {
   if (menuName === 'teamsel') tsAnim(dt);
   if (replay) { acc = 0; advanceReplay(dt); if (menuName) pollMenuPad(dt); }
   else if (menuName) { acc = 0; pollMenuPad(dt); if (menuName === 'pause' && pauseBg) advancePauseBg(dt); }
+  else if (intro) { acc = 0; introStep(dt, input); }
   else if (noteOpen) { acc = 0; }
   else if (!document.body.classList.contains('portrait')) {
     acc += dt;
@@ -3954,13 +4039,14 @@ function frameBody(now) {
   const view = RP ? replayView(RP) : game;
   // v86: fluidita': il gioco si calcola 60 volte al secondo, ma si disegna a meta' strada tra gli ultimi due calcoli
   // (sugli schermi a 120 Hz prima un fotogramma si ripeteva e uno saltava: movimento a scatti)
-  const ipOn = !replay && game && !menuName && !noteOpen && ipApply(Math.min(1, acc / STEP));
+  const ipOn = !replay && game && !menuName && !noteOpen && !intro && ipApply(Math.min(1, acc / STEP));
   { const wb = RP ? view.ball : game.ball; updateWeather((menuName || noteOpen) ? 0 : dt, wb.x, wb.z); }
   outlineMat.visible = !camBehind(); // v56: niente contorno scuro nella vista da dietro (da vicino si vedeva a pezzi)
   drawFrame(view);
   updateRoofFade(dt); xfadeTick(dt);
   if (menuName === 'bench' && !replay) { benchCamera(dt); stadiumCull(tvCam); renderer.render(scene, tvCam); }
   else if (RP && RP.cam !== 'swos') { updateReplayCam(view, dt, RP); stadiumCull(pcam); renderer.render(scene, pcam); }
+  else if (intro) { stadiumCull(introCam); renderer.render(scene, introCam); } // v107: ingresso in campo
   else {
     let tgt = replay ? view.ball : S.shownBall(game);
     if (!replay && game.mode === 'goal' && game.hero != null && game.modeT > 0.8) { const h = game.players[game.hero]; tgt = { x: h.x, y: 0, z: h.z, vx: 0, vz: 0 }; } // v57: la telecamera segue chi esulta
