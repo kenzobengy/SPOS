@@ -30,12 +30,30 @@
   .bncols > div { flex: 1; }
   .bnp { display: flex; width: 100%; justify-content: space-between; gap: 8px; margin: 2px 0; padding: 4px 8px; font-size: calc(13px * var(--ui, 1)); }
   .bnp.pick { background: #ffe94a; color: #000; }
+  /* v103: i nomi lunghi restano dentro la casella (il carattere si stringe, al limite si tagliano) */
+  .bnp > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .bnp > span:last-child { flex-shrink: 0; }
+  .lrow .nm, .prrow .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bnp.used { opacity: .35; }
   /* v76: selezione squadre (stile SWOS: rossa = computer, blu = tu) e tabellone della coppa */
   .panel.teamsel, .panel.cupv { max-width: 720px; }
   #tsgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 8px 0; }
   /* v101: su schermo largo squadre a gruppi di 3 per riga, schede piu' basse, e AVANTI sempre in vista in fondo */
   @media (min-width: 900px) { .panel.teamsel { max-width: 980px; } #tsgrid { grid-template-columns: repeat(3, 1fr); gap: 7px; } #tsgrid .tcard { padding: 4px 8px; } #tsgrid .tcard canvas { width: 34px; height: 34px; flex-basis: 34px; } #tsgrid .tcard .tn { font-size: 15px; } }
+  /* v103: scelta squadre stile FIFA/PES */
+  #tsduel { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: start; margin: 6px 0; } #tsduel.single { grid-template-columns: minmax(0, 420px); justify-content: center; }
+  .tsvs { align-self: center; font-size: 26px; font-weight: 900; color: #ffe94a; text-shadow: 2px 2px 0 #000; }
+  .tsside { min-width: 0; } .tshdr { text-align: center; font-size: 12px; letter-spacing: 2px; padding: 3px; border-radius: 4px; margin-bottom: 4px; font-weight: bold; }
+  .tsside.s0 .tshdr { background: #1438a8; } .tsside.s1 .tshdr { background: #8a1414; }
+  .tsrow { display: flex; align-items: center; gap: 4px; margin: 3px 0; padding: 3px 4px; border: 2px solid #2d5a26; border-radius: 6px; background: #183a15; touch-action: pan-y; user-select: none; }
+  .tsrow .arr { flex: 0 0 auto; font-size: 22px; line-height: 1; padding: 2px 8px; color: #ffe94a; cursor: pointer; }
+  .tsrow .tsv { flex: 1; min-width: 0; text-align: center; font-weight: bold; letter-spacing: 1px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tsrow.r-team .tsv { white-space: normal; }
+  .tstop { display: flex; align-items: center; gap: 8px; justify-content: center; } .tstop .crest { width: 44px; height: 49px; }
+  .tsname { font-size: 19px; letter-spacing: 2px; color: #fff; text-align: left; } .tsfull { font-size: 11px; opacity: .75; font-weight: normal; text-align: left; } .tsstars { color: #ffe94a; font-size: 14px; text-align: left; }
+  .tsfig { width: 120px; height: 152px; display: block; margin: 2px auto; }
+  .tsbar { display: flex; align-items: center; gap: 6px; font-size: 10.5px; margin: 2px 0; } .tsbar span { flex: 0 0 86px; text-align: left; opacity: .85; } .tsbar i { flex: 1; height: 7px; background: #0b1f09; border-radius: 4px; overflow: hidden; } .tsbar u { display: block; height: 100%; background: linear-gradient(90deg, #ffd23a, #6fe36f); } .tsbar em { flex: 0 0 22px; font-style: normal; text-align: right; }
+  .tscoach { font-size: 11px; opacity: .8; font-weight: normal; margin-top: 3px; }
+  @media (max-height: 500px) { .tsfig { width: 74px; height: 94px; } .tsname { font-size: 15px; } .tsbar { font-size: 9.5px; margin: 0; } .tsrow { margin: 2px 0; padding: 1px 3px; } .tshdr { font-size: 10.5px; padding: 1px; } .tstop .crest { width: 32px; height: 36px; } .tsrow.r-team .tsv { display: grid; grid-template-columns: 78px minmax(0, 1fr); column-gap: 6px; align-items: center; } .tsrow.r-team .tscoach { grid-column: 1 / -1; } .tsbar span { flex: 0 0 70px; } .tsrow.r-team .tstop { grid-column: 1 / -1; } .tsbars { min-width: 0; } }
   #teamsel .btns { position: sticky; bottom: -8px; background: #10260e; padding: 6px 0 8px; margin-bottom: -8px; z-index: 2; }
   .tcard { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 3px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; text-align: left; font-weight: bold; }
   .tcard canvas { width: 46px; height: 46px; flex: 0 0 46px; }
@@ -91,6 +109,7 @@
   /* v62: schermata prima della partita e radar nell'angolo nella vista da dietro */
   .prematch { max-width: 680px; }
   .pitchrow button { color: #fff; text-shadow: 1px 1px 0 #000; border: 2px solid rgba(255,255,255,.25); }
+  .specchk { flex: 0 0 auto !important; background: transparent; border: 1px dashed #6a8a5a; font-size: 12px; padding: 3px 10px; } /* v103 */
   .pitchrow button.sel { border-color: #ffe94a; box-shadow: 0 0 0 2px #ffe94a; }
   #pitchgo { background: #ffe94a; color: #000; font-weight: bold; padding-left: 26px; padding-right: 26px; }
   #radar { transition: transform .35s ease; }
@@ -145,7 +164,7 @@
   #optlist { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
   .optsub { text-align: left; padding: 10px 14px; font-size: 18px; letter-spacing: 2px; }
   .optsub span { display: block; font-size: 12px; letter-spacing: 0; opacity: .75; font-weight: normal; margin-top: 2px; }
-  #fsbtn { position: fixed; top: 10px; right: calc(var(--gr, 0px) + 60px); z-index: 15; width: 40px; height: 40px; padding: 7px; border: 0; border-radius: 8px;
+  #fsbtn { position: fixed; top: 10px; right: calc(var(--gr, 0px) + 60px); z-index: 25; /* v103: si puo' attivare anche dai menu */ width: 40px; height: 40px; padding: 7px; border: 0; border-radius: 8px;
     background: rgba(0,0,0,0.45); cursor: pointer; opacity: 0.75; -webkit-tap-highlight-color: transparent; }
   #fsbtn:hover { opacity: 1; } #fsbtn svg { width: 26px; height: 26px; display: block; } #fsbtn .ex { display: none; }
   body.fs #fsbtn .en { display: none; } body.fs #fsbtn .ex { display: block; } #fsbtn.nofs { display: none; }
@@ -185,6 +204,14 @@
   #menu .panel { text-align: center; }
   .small { font-size: 13px; opacity: .85; }
   #pause .btns { margin: 6px 0 12px; }
+  /* v103: pausa: menu a sinistra, dietro scorrono gli highlights della partita in ordine cronologico */
+  #pause.show { background: linear-gradient(90deg, rgba(0,0,0,.6) 0, rgba(0,0,0,.25) 45%, rgba(0,0,0,0) 70%); justify-content: flex-start; }
+  #pause .panel { margin-left: 3vw; max-width: 340px; background: rgba(10,30,10,.82); }
+  #pause .btns.wrap { flex-direction: column; } #pause .btns.wrap button { flex: 0 0 auto !important; text-align: left; }
+  #pause .btns .ex { display: none; } #pause.exitmode .btns .px { display: none; } #pause.exitmode .btns .ex { display: block; }
+  #pausehl { position: fixed; right: 3vw; bottom: 4vh; padding: 6px 12px; background: rgba(0,0,0,.6); border-left: 4px solid #ffe94a; color: #fff; font-weight: bold; letter-spacing: 1px; font-size: 15px; pointer-events: none; }
+  #pausehl:empty { display: none; } #pausehl span { font-size: 11px; opacity: .7; margin-left: 8px; } #pausehl b { color: #ffe94a; }
+
   .optrow { margin: 10px 0; padding: 2px 4px; }
   .optrow .t { font-size: 13px; margin-bottom: 5px; color: #cfe8c8; }
   .optrow.off { opacity: .35; pointer-events: none; }
@@ -215,6 +242,7 @@
   #bench.outmode #bntac, #bench.outmode #bnoff, #bench.outmode .bncols > div:last-child { display: none; }
   #bench.coachmode #bnoff, #bench.coachmode .bncols > div:last-child, #bench.coachmode #bngo { display: none; }
   .bnpick { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; justify-content: center; } .bnpick button { padding: 7px 8px; white-space: nowrap; font-size: 13px; border: 2px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; font-weight: bold; } .bnpick button.used { opacity: .45; } .bnpick button.coach { border-color: #ffd23a; }
+  .bnpick button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* v103: nomi dentro le caselle */
   #bench:not(.coachmode) .bnpw { display: none; } .bnpw canvas { border-radius: 6px; }
   .lgv { max-width: 980px; } .lgcols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; font-size: 13px; }
   .lgv table { width: 100%; border-collapse: collapse; } .lgv td, .lgv th { padding: 2px 5px; text-align: right; } .lgv td:nth-child(2), .lgv th:nth-child(2) { text-align: left; }
@@ -247,6 +275,25 @@
   body.touch #firebtn { width: 120px; height: 120px; font-size: 20px; }
   /* v21: schermi bassi (telefono in orizzontale, browser con barre): menu compatti e scorrevoli */
   .overlay .panel { max-height: calc(100% - 12px); overflow-y: auto; }
+  /* v103: telefoni bassi (in orizzontale): menu ancora piu' compatti, opzioni su due colonne, AVANTI/GIOCA sempre visibili in fondo */
+  @media (max-height: 460px) {
+    .overlay .panel { padding: 6px 10px !important; max-height: calc(100% - 4px) !important; }
+    .panel h2, .opthead h2 { font-size: 13px !important; margin: 0 0 2px !important; letter-spacing: 1px; }
+    #platform h1, #menu h1 { font-size: 19px !important; letter-spacing: 3px !important; margin: 0; }
+    .panel .help, #menu .info { font-size: 10.5px !important; }
+    .panel button, .panel .btn { padding-top: 4px !important; padding-bottom: 4px !important; }
+    .btns button { font-size: 12px !important; }
+    .overlay .panel > .btns:last-child, .overlay .panel > div > .btns:last-child { position: sticky; bottom: -6px; background: #10260e; padding: 4px 0 6px; margin-bottom: -6px; z-index: 2; }
+    div.sub[data-sub]:not(.hidden) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
+    div.sub[data-sub]:not(.hidden) > :not(.optrow) { grid-column: 1 / -1; }
+    .optrow { margin: 2px 0 !important; gap: 5px !important; }
+    .optrow .t { font-size: 10.5px !important; flex: 0 0 34% !important; }
+    .optbtns button { font-size: 10px !important; padding: 3px 1px !important; }
+    #optlist { grid-template-columns: repeat(4, 1fr) !important; gap: 4px !important; }
+    .optsub { font-size: 12px !important; padding: 4px 6px !important; } .optsub span { font-size: 9.5px !important; }
+    .lrow { font-size: 10.5px !important; padding: 1px 4px !important; } .bnp { font-size: 11px !important; padding: 2px 6px !important; margin: 1px 0 !important; }
+    .prrow { font-size: 11.5px !important; }
+  }
   @media (max-height: 640px), (pointer: coarse) and (max-height: 780px) { /* v75: vale per tutti i telefoni in orizzontale */
     .panel { padding: 8px 14px; }
     #msg { font-size: calc(17px * var(--ui, 1)); letter-spacing: 1px; }
@@ -407,10 +454,10 @@
       <div class="optbtns"><button data-opt="camFreeze" data-val="true">Sì</button><button data-opt="camFreeze" data-val="false">No, il gioco continua</button></div></div>
     <div class="optrow nav choice"><div class="t">Punizioni vicino all'area, rimesse dal fondo e rigori con la vista da dietro anche nella visuale dall'alto</div>
       <div class="optbtns"><button data-opt="spBehindTop" data-val="false">No, come SWOS</button><button data-opt="spBehindTop" data-val="true">Sì</button></div></div>
-    <div class="optrow nav choice"><div class="t">Fermo immagine passando alla vista da dietro su rimessa dal fondo e portiere con la palla</div>
-      <div class="optbtns"><button data-opt="freezeGk" data-val="false">No</button><button data-opt="freezeGk" data-val="true">Sì</button></div></div>
-    <div class="optrow nav choice"><div class="t">Fermo immagine passando alla vista da dietro su punizioni e rigori</div>
-      <div class="optbtns"><button data-opt="freezeSet" data-val="false">No</button><button data-opt="freezeSet" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice"><div class="t">Calci piazzati nella visuale dall'alto, attacco verso il basso (la telecamera si gira): fermo immagine</div>
+      <div class="optbtns"><button data-opt="freezeTopDown" data-val="false">No</button><button data-opt="freezeTopDown" data-val="true">Sì</button></div></div>
+    <div class="optrow nav choice"><div class="t">Calci piazzati nelle visuali da dietro e laterali: fermo immagine durante il volo</div>
+      <div class="optbtns"><button data-opt="freezeBehind" data-val="false">No</button><button data-opt="freezeBehind" data-val="true">Sì</button></div></div>
     <div class="optrow nav choice"><div class="t">Replay dopo il gol</div><div class="optbtns wrapbtns"><button data-opt="goalReplay" data-val="off">No</button><button data-opt="goalReplay" data-val="short">Breve</button><button data-opt="goalReplay" data-val="full">Completo</button><button data-opt="goalReplay" data-val="loop">In loop (fuoco per uscire)</button></div></div>
     </div>
     <div class="sub hidden" data-sub="schermo">
@@ -472,9 +519,10 @@
 </div>
 
 <div id="pause" class="overlay">
+  <div id="pausehl"></div>
   <div class="panel">
     <h2>PAUSA</h2>
-    <div class="btns wrap"><button id="resume" class="nav">Riprendi</button><button id="statspause" class="nav">Statistiche</button><button id="benchpause" class="nav">Panchina</button><button id="replaypause" class="nav">Replay</button><button id="optpause" class="nav">Opzioni</button><button id="restart" class="nav">Nuova partita</button><button id="tomenu" class="nav">Menù principale</button><button id="recdl" class="nav" style="display:none">Scarica registro</button></div>
+    <div class="btns wrap"><button id="resume" class="nav px">Riprendi</button><button id="benchpause" class="nav px">Formazione e cambi</button><button id="tacpause" class="nav px">Modulo</button><button id="statspause" class="nav px">Statistiche</button><button id="replaypause" class="nav px">Replay</button><button id="optpause" class="nav px">Opzioni</button><button id="exitpause" class="nav px">Esci</button><button id="restart" class="nav ex">Nuova partita</button><button id="tomenu" class="nav ex">Menù principale</button><button id="exitno" class="nav ex">Annulla</button><button id="recdl" class="nav" style="display:none">Scarica registro</button></div>
     <div class="row nav slider"><label>Velocità giocatori</label><input id="s_pspeed" type="range" min="5" max="10" step="0.1"><span id="s_pspeedv"></span></div>
     <div class="row nav slider"><label>Effetto (aftertouch)</label><input id="s_curve" type="range" min="0" max="45" step="1"><span id="s_curvev"></span></div>
     <div class="row nav slider"><label>Velocità in verticale</label><input id="s_vscale" type="range" min="1" max="1.5" step="0.05"><span id="s_vscalev"></span></div>
@@ -492,6 +540,7 @@
   <div class="panel prematch">
     <h2>PRIMA DELLA PARTITA</h2>
     <div class="optrow nav choice"><div class="t">Campo</div><div class="optbtns wrapbtns pitchrow"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button><button data-opt="pitch" data-val="LAVA" class="special">🌋 Vulcano!</button><button data-opt="pitch" data-val="SPAZIO" class="special">🌌 Spazio!</button></div></div>
+    <div class="optrow" id="specrow"><div class="t"></div><div class="optbtns"><button id="specbtn" class="nav specchk">☐ Campi speciali</button></div></div>
     <div class="optrow nav choice"><div class="t">Livello del computer</div><div class="optbtns wrapbtns"><button data-opt="difficulty" data-val="MOLTO FACILE">Molto facile</button><button data-opt="difficulty" data-val="FACILE">Facile</button><button data-opt="difficulty" data-val="NORMALE">Normale</button><button data-opt="difficulty" data-val="DIFFICILE">Difficile</button><button data-opt="difficulty" data-val="CAMPIONE">Campione</button></div></div>
     <div class="optrow nav choice"><div class="t">Arbitro</div><div class="optbtns wrapbtns"><button data-opt="referee" data-val="INGLESE">All'inglese</button><button data-opt="referee" data-val="NORMALE">Normale</button><button data-opt="referee" data-val="SEVERO">Severo</button><button data-opt="referee" data-val="CASUALE">Casuale</button></div></div>
     <div class="optrow nav choice"><div class="t">Stadio</div><div class="optbtns"><button data-opt="stadium" data-val="small">Piccolo</button><button data-opt="stadium" data-val="mid">Medio · due anelli</button><button data-opt="stadium" data-val="big">Grande · tre anelli</button></div></div>
@@ -504,7 +553,7 @@
 <div id="teamsel" class="overlay">
   <div class="panel teamsel">
     <h2 id="tstitle">AMICHEVOLE</h2>
-    <div id="tsgrid"></div>
+    <div id="tsduel"></div>
     <div id="tsinfo" class="tsinfo"></div>
     <div class="btns"><button id="tsgo" class="nav">AVANTI</button><button id="tsback" class="nav ghost">Indietro</button></div>
   </div>
@@ -565,7 +614,7 @@
     <div id="stscore" class="stscore"></div>
     <table id="sttable"></table>
     <div class="help" id="sthelp"></div>
-    <div class="btns"><button id="stclose" class="nav">Chiudi</button><button id="sthl" class="nav">Highlights</button><button id="stcup" class="nav" style="display:none">CONTINUA LA COPPA</button><button id="stleague" class="nav" style="display:none">CONTINUA IL CAMPIONATO</button><button id="stnew" class="nav">Nuova partita</button><button id="recdl2" class="nav">Scarica registro</button></div>
+    <div class="btns"><button id="stclose" class="nav">Chiudi</button><button id="sthl" class="nav">Highlights</button><button id="stcup" class="nav" style="display:none">CONTINUA LA COPPA</button><button id="stleague" class="nav" style="display:none">CONTINUA IL CAMPIONATO</button><button id="stnew" class="nav">Rigioca</button><button id="stmenu" class="nav">Menù principale</button><button id="recdl2" class="nav">Scarica registro</button></div>
   </div>
 </div>
 
