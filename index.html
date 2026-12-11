@@ -273,7 +273,7 @@
   @keyframes blink { 50% { opacity: .2; } }
   #bench.pickmode .panel { position: fixed; left: 50%; bottom: 14px; top: auto; transform: translateX(-50%); width: min(96vw, 980px); max-height: 40vh; background: rgba(0,0,0,.7); }
   #bench.pickmode #bntac, #bench.pickmode .bncols, #bench.pickmode #bngo { display: none; }
-  #bnmini { position: fixed; right: 2vw; bottom: 2vh; width: 150px; height: 200px; border: 2px solid rgba(255,255,255,.6); border-radius: 6px; z-index: 21; pointer-events: none; } @media (max-height: 460px) { #bnmini { width: 105px; height: 140px; } } /* v110 */
+  #bnmini { position: fixed; display: none; border-radius: 7px; z-index: 21; pointer-events: none; } body.benchmini #bnmini { display: block; } /* v111: al posto del radar, stesse dimensioni, senza trasparenza */
   .bnchip.queued { border-color: #ffe94a !important; color: #ffe94a; } /* v110: cambio prenotato */
   #bench:not(.coachmode) #bnspr { display: none; } #bnsp button.sel, #lineup .spb.sel { background: #ffe94a; color: #000; }
   .spt { font-style: normal; font-size: 10px; font-weight: 800; background: #ffe94a; color: #000; border-radius: 3px; padding: 0 3px; margin-left: 5px; }
@@ -665,7 +665,6 @@
 <div id="bench" class="overlay">
   <div class="panel">
     <h2 id="bnhead">PANCHINA <small id="bnsubs"></small></h2>
-    <canvas id="bnmini" width="150" height="200"></canvas>
     <div id="bnpick" class="bnpick"></div>
     <div class="optrow nav choice" id="bnspr"><div class="t">Calci piazzati</div><div class="optbtns wrapbtns" id="bnsp"></div></div>
     <div class="optrow nav choice" id="bntac"><div class="t">Tattica</div><div class="optbtns wrapbtns" id="bntacbtns"></div></div>

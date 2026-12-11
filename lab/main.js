@@ -2467,6 +2467,7 @@ function menuMusic(on) {
 ['keydown', 'pointerdown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { if (musWant && menuMus && menuMus.paused) menuMusic(true); }, { passive: true }));
 function showMenu(name) {
   const prevMenu = menuName;
+  if (name !== 'bench') document.body.classList.remove('benchmini'); // v111
   for (const o of OVERLAYS) $(o).classList.toggle('show', o === name);
   menuName = name;
   const env = !!name && (MENU_ENV.includes(name) || (name === 'options' && !matchLive()));
@@ -3257,7 +3258,7 @@ $('optclose').addEventListener('click', () => { if (optSub) { openOptSub(null); 
 // pausa
 function openPause() { if (!started || menuName) return; focusIdx.pause = 0; $('pause').classList.remove('exitmode', 'ht'); $('pause').querySelector('h2').textContent = 'PAUSA'; $('resume').textContent = 'Riprendi'; startPauseBg(); showMenu('pause'); }
 let resumeT = 0; // v104: uscendo dagli highlights della pausa si vede la scena vera ferma un attimo prima di ripartire
-function resumeGame() { const ht = !!(game && game.htFlow && game.htFlow.ph === 'menu'); if (!ht) flushSubsNow(); if (menuName === 'pause' && pauseBg && !ht) { resumeT = 1.5; message('PRONTI…', 1.4); } for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; pauseBg = null; rc.init = false; document.body.classList.remove('menuenv'); if (musWant) menuMusic(false); if (game) game.prevFire = true; keys.clear(); if (ht) { $('pause').classList.remove('ht'); htFastForward(); } }
+function resumeGame() { const ht = !!(game && game.htFlow && game.htFlow.ph === 'menu'); if (!ht) flushSubsNow(); if (menuName === 'pause' && pauseBg && !ht) { resumeT = 1.5; message('PRONTI…', 1.4); } for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; pauseBg = null; rc.init = false; document.body.classList.remove('menuenv', 'benchmini'); if (musWant) menuMusic(false); if (game) game.prevFire = true; keys.clear(); if (ht) { $('pause').classList.remove('ht'); htFastForward(); } }
 $('pausebtn').addEventListener('click', openPause);
 // v72: cambio inquadratura anche col dito (icona della telecamera in alto)
 // v90: volo tipo drone tra un'inquadratura e l'altra (0,7 s), con fermo immagine opzionale
@@ -4068,18 +4069,23 @@ function benchCamera(dt) {
 // giocatore -> chi esce dal campo; allenatore -> moduli e scambi di posizione tra i titolari
 function openBench() { bcam.p = null; if (!started) return; bn.out = bn.in = null; bn.stage = 'pick'; bn.pickI = 0; renderBench(); focusIdx.bench = 0; showMenu('bench'); }
 function drawBenchMini(g, list) { // v110: campetto essenziale in basso a destra nella panchina: numero, fatica in %, infortunati, chi esce
-  const cv = $('bnmini'); if (!cv) return; const c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, mx = 8, my = 8, pw = Wc - 2 * mx, ph = Hc - 2 * my;
-  c.clearRect(0, 0, Wc, Hc); c.fillStyle = 'rgba(30,100,35,.92)'; c.fillRect(0, 0, Wc, Hc);
-  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1; c.strokeRect(mx, my, pw, ph); c.beginPath(); c.moveTo(mx, my + ph / 2); c.lineTo(mx + pw, my + ph / 2); c.stroke();
+  let cv = $('bnmini'); if (!cv) { cv = document.createElement('canvas'); cv.id = 'bnmini'; document.body.appendChild(cv); }
+  { const r = radarCv.getBoundingClientRect(), ok = r.width > 20 && r.height > 20, w = ok ? r.width : 150, h = ok ? r.height : 210; // v111: esattamente dove sta il radar della partita
+    cv.style.left = (ok ? r.left : innerWidth - w - 12) + 'px'; cv.style.top = (ok ? r.top : 12) + 'px'; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    const dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); } }
+  const c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, k = Wc / 150, mx = 8 * k, my = 8 * k, pw = Wc - 2 * mx, ph = Hc - 2 * my;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, Wc, Hc); c.fillStyle = '#1e6423'; c.fillRect(0, 0, Wc, Hc);
+  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1 * k; c.strokeRect(mx, my, pw, ph); c.beginPath(); c.moveTo(mx, my + ph / 2); c.lineTo(mx + pw, my + ph / 2); c.stroke();
   c.strokeRect(mx + pw * 0.22, my + ph, pw * 0.56, -ph * 0.15);
   const shape = S.tacticShape(g.teams[0].tactic), k0 = TEAM_COLORS[0], col = k0.stripes != null && lumC(k0.shirt) < 60 ? k0.stripes : k0.shirt;
+  const F = px => `bold ${Math.round(px * k)}px Arial`;
   const dot = (x, y, p) => { const gk = p.role === 'GK', out = bn.out === p.id, q = g.subQueue.find(z => z.outId === p.id), inj = p.injured || p.hurt > 0 || p.injOut, en = Math.round((p.en ?? 1) * 100);
-    c.fillStyle = gk ? '#e8d23a' : hexCss(col); c.beginPath(); c.arc(x, y, 8, 0, Math.PI * 2); c.fill(); c.lineWidth = out ? 3 : 1.2; c.strokeStyle = out ? '#ffe94a' : '#000'; c.stroke();
-    c.fillStyle = lumC(gk ? 0xe8d23a : col) > 140 ? '#000' : '#fff'; c.font = 'bold 9px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.num, x, y + 0.5);
-    if (g.cfg.fatigue) { c.font = 'bold 8px Arial'; c.fillStyle = en > 60 ? '#6fe36f' : en > 35 ? '#ffd23a' : '#ff5040'; c.fillText(en + '%', x, y - 13); }
-    if (inj) { c.font = 'bold 11px Arial'; c.fillStyle = '#ff3030'; c.fillText('✚', x + 10, y - 6); }
-    if (q) { c.font = 'bold 10px Arial'; c.fillStyle = '#ffe94a'; c.fillText('⇄', x - 11, y - 6); } };
-  for (const p of list) { if (p.slot >= 0 && shape[p.slot]) { const q = shape[p.slot]; dot(mx + q.x * pw, my + ph - 14 - q.y * (ph - 26), p); } else dot(mx + pw / 2, my + ph - 9, p); }
+    c.fillStyle = gk ? '#e8d23a' : hexCss(col); c.beginPath(); c.arc(x, y, 8 * k, 0, Math.PI * 2); c.fill(); c.lineWidth = (out ? 3 : 1.2) * k; c.strokeStyle = out ? '#ffe94a' : '#000'; c.stroke();
+    c.fillStyle = lumC(gk ? 0xe8d23a : col) > 140 ? '#000' : '#fff'; c.font = F(9); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.num, x, y + 0.5 * k);
+    if (g.cfg.fatigue) { c.font = F(8); c.fillStyle = en > 60 ? '#6fe36f' : en > 35 ? '#ffd23a' : '#ff5040'; c.fillText(en + '%', x, y - 13 * k); }
+    if (inj) { c.font = F(11); c.fillStyle = '#ff3030'; c.fillText('✚', x + 10 * k, y - 6 * k); }
+    if (q) { c.font = F(10); c.fillStyle = '#ffe94a'; c.fillText('⇄', x - 11 * k, y - 6 * k); } };
+  for (const p of list) { if (p.slot >= 0 && shape[p.slot]) { const q = shape[p.slot]; dot(mx + q.x * pw, my + ph - 14 * k - q.y * (ph - 26 * k), p); } else dot(mx + pw / 2, my + ph - 9 * k, p); }
 }
 function drawBenchPitch(g, list) { // v92: campetto del menu' allenatore: modulo e giocatori al loro posto, come prima della partita
   const cv = $('bnpitch'), c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, mx = 12, my = 12, pw = Wc - 2 * mx, ph = Hc - 2 * my;
@@ -4126,7 +4132,7 @@ function renderBench() {
   // v92: titolari in ordine di posizione (portiere, poi i posti del modulo): dopo uno scambio si vedono invertiti
   const onField = g.players.filter(p => p.team === 0 && (!p.off || p.injOut)).sort((p, q) => (p.slot ?? -1) - (q.slot ?? -1));
   if (bn.stage === 'coach') drawBenchPitch(g, onField);
-  $('bnmini') && ($('bnmini').style.display = bn.stage === 'coach' ? 'none' : ''); if (bn.stage !== 'coach') drawBenchMini(g, onField);
+  document.body.classList.toggle('benchmini', bn.stage !== 'coach'); if (bn.stage !== 'coach') drawBenchMini(g, onField);
   for (const p of onField) {
     const b = document.createElement('button'); b.className = 'nav bnp'; b.classList.toggle('pick', bn.out === p.id);
     const q = g.subQueue.find(x => x.outId === p.id);
