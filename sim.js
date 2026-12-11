@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v108';
+export const VERSION = 'v109';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -235,7 +235,7 @@ export function createGame(cfgOverrides = {}) {
   // v76: squadre vere di SWOS: nomi, numeri, abilita', pelle, panchina e modulo dai dischi
   if (cfg.teamsData) for (let t = 0; t < 2; t++) {
     const T = cfg.teamsData[t]; if (!T) continue;
-    g.teams[t].name = T.name; g.teams[t].key = T.key;
+    g.teams[t].name = T.name; g.teams[t].key = T.key; g.teams[t].pk = T.pk || null; g.teams[t].fk = T.fk || null; // v109
     g.players.filter(p => p.team === t).forEach((p, i) => { const d = T.players[i]; p.name = d.name; p.num = d.num; p.sk = { ...d.sk }; p.pos = d.pos; p.price = d.price; p.skin = d.skin; if (d.injured) p.injured = true; });
     g.bench[t] = T.players.slice(11, 16).map((d, i) => ({ name: d.name, num: d.num, role: d.role, pos: d.pos, price: d.price, sk: { ...d.sk }, skin: d.skin, injured: !!d.injured, used: false, lk: 60 + t * 11 + i * 5 }));
     if (T.tactic && TACTICS[T.tactic] && !(t === 0 && cfg.humanTactic)) setTactic(g, t, T.tactic);
@@ -549,7 +549,7 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   if (g.kick) { g.kick.touched = true; g.kick.spinT = -1; g.kick.dest = null; g.kick.sp = null; } // v46: niente effetto 'fantasma' dopo un fischio
   g.gkHold = null; g.hold.on = false; g.ref = null; g.offCand = null; g.lastShot = null; g.pendingPass = null;
   for (const p of g.players) { p.wall = false; p.wallF = null; }
-  let taker = forcedTaker;
+  let taker = forcedTaker && !forcedTaker.off ? forcedTaker : null;
   if (!taker) {
     const cand = active(g).filter(p => p.team === team && !(p.hurt > 0) && (type === 'goalkick' ? p.role === 'GK' : p.role !== 'GK'));
     cand.sort((a, c) => dist2(a, b) - dist2(c, b));
@@ -649,9 +649,13 @@ function swRestartName(g, type, team) {
   return null;
 }
 
+function setPieceTaker(g, team, kind) { // v109: rigorista e tiratore di punizioni scelti; se non ci sono (o sono usciti) il miglior tiro in campo
+  const T = g.teams[team], nm = kind === 'pk' ? T.pk : T.fk, c = active(g).filter(p => p.team === team && p.role !== 'GK' && !(p.hurt > 0));
+  return (nm && c.find(p => p.name === nm)) || c.sort((a, b) => (b.sk.sho || 0) - (a.sk.sho || 0))[0] || null;
+}
 function setFreeKick(g, team, x, z) {
   x = clamp(x, -HW + 0.5, HW - 0.5); z = clamp(z, -HL + 0.5, HL - 0.5);
-  setRestart(g, 'freekick', team, x, z);
+  { const og0 = oppGoalZ(g, team), fk = Math.abs(og0 - z) <= 32 ? setPieceTaker(g, team, 'fk') : null; setRestart(g, 'freekick', team, x, z, fk || undefined); } // v109: dalla trequarti (un po' prima) in su la batte il tiratore scelto (o il miglior tiro)
   // barriera se vicino alla porta
   const og = oppGoalZ(g, team);
   const dGoal = Math.hypot(x, og - z);
@@ -672,8 +676,7 @@ function setPenalty(g, team, forced) {
   g.pkSide = null;
   const a = g.teams[team].attack, og = oppGoalZ(g, team);
   const spotZ = og - a * 11;
-  const shooters = active(g).filter(p => p.team === team && p.role !== 'GK').sort((p1, p2) => p2.sk.sho - p1.sk.sho);
-  const taker = forced || shooters[0];
+  const taker = forced || setPieceTaker(g, team, 'pk'); // v109: il rigorista scelto (o il miglior tiro in campo)
   setRestart(g, 'penalty', team, 0, spotZ, taker);
   // disposizione realistica: al limite dell'area piu' difensori che attaccanti, difensori nelle posizioni centrali;
   // fuori dalla lunetta (9.15 m dal dischetto); dietro i difensori di chi tira e le punte di chi difende

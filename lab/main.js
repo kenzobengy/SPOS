@@ -64,7 +64,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   tactic: '442',               // v51: tattica della tua squadra
   pkGuide: true,               // v51: rigori contro: scegli tu il lato del tuffo
   camera: 'swos',              // v51: inquadratura: swos, behind (v90), tvnear, tvfar
-  camFreeze: true, camTrans: 'drone', spBehindTop: true, freezeGk: true, freezeSet: true, freezeTopDown: true, freezeBehind: false, freezeSide: true, refOn: true, goalReplay: 'full', referee: 'NORMALE', compDiff: 'NORMALE', compRef: 'NORMALE', compPitch: 'STAGIONE', // v90: sottomenu' Telecamere
+  ball: 'classico', camFreeze: true, camTrans: 'drone', spBehindTop: true, freezeGk: true, freezeSet: true, freezeTopDown: true, freezeBehind: false, freezeSide: true, refOn: true, goalReplay: 'full', referee: 'NORMALE', compDiff: 'NORMALE', compRef: 'NORMALE', compPitch: 'STAGIONE', // v90: sottomenu' Telecamere
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
 // v103: durante il collaudo ogni nuova versione azzera campionato in corso e salvataggi (con la squadre nuove i vecchi non valgono).
@@ -960,27 +960,17 @@ function buildBigStadium(nT = 3) { // v95: nT = 3 anelli (grande) o 2 (medio)
       if (isSide && pos < 0 && ti >= 1) m.userData.nearL = fm.userData.nearL = true; /* v102: anche le tribune dal lato del tunnel */ // nascosti quando la telecamera TV e' da quel lato
     }
   });
-  // muro esterno, tetto e travi rosse
+  // muro esterno (v109: senza tetto ne' travi rosse)
   const R = nT === 3 ? 56 : 42, roofY = nT === 3 ? 52 : 34;
   for (const [len, yaw, pos, isSide] of sides) {
-    gr.userData.roofY = roofY; gr.userData[isSide ? 'wx' : 'wz'] = Math.abs(pos) + R; /* v108: per sapere quando, in volo, si vedrebbe il cielo */
     const wl = len + 2 * R + 10;
     const wall = new THREE.Mesh(new THREE.BoxGeometry(wl, roofY, 1.5), concrete); wall.rotation.y = yaw;
     const d = Math.sign(pos) * (Math.abs(pos) + R); if (isSide) wall.position.set(d, roofY / 2, 0); else wall.position.set(0, roofY / 2, d); gr.add(wall); if (isSide && pos > 0) wall.userData.near = true; if (isSide && pos < 0) wall.userData.nearL = true;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(wl, 0.8, R - 9), lam(0xa9b0b8)); roof.rotation.y = yaw;
-    const rd = Math.sign(pos) * (Math.abs(pos) + 9 + (R - 9) / 2); if (isSide) roof.position.set(rd, roofY, 0); else roof.position.set(0, roofY, rd); roof.userData.top = true; if (isSide) roof.userData[pos > 0 ? 'near' : 'nearL'] = true; /* v103: il tetto sparisce con la sua tribuna */ gr.add(roof);
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(wl, 6, 3), red); beam.rotation.y = yaw;
-    const bd = Math.sign(pos) * (Math.abs(pos) + 30); if (isSide) beam.position.set(bd, roofY + 3.4, 0); else beam.position.set(0, roofY + 3.4, bd); beam.userData.top = true; if (isSide) beam.userData[pos > 0 ? 'near' : 'nearL'] = true; /* v103: il tetto sparisce con la sua tribuna */ gr.add(beam);
-    for (let k = -2; k <= 2; k++) { // travi trasversali
-      const cb = new THREE.Mesh(new THREE.BoxGeometry(2, 2.5, R - 9), red); cb.rotation.y = yaw;
-      const t = k * len / 4; const cd = Math.sign(pos) * (Math.abs(pos) + 9 + (R - 9) / 2);
-      if (isSide) cb.position.set(cd, roofY + 1.6, t); else cb.position.set(t, roofY + 1.6, cd); cb.userData.top = true; if (isSide) cb.userData[pos > 0 ? 'near' : 'nearL'] = true; /* v103: il tetto sparisce con la sua tribuna */ gr.add(cb);
-    }
-    // fari sotto il bordo del tetto
+    // fari in cima al muro
     const lm = new THREE.MeshBasicMaterial({ color: 0x777777 }); lampMats.push(lm);
     const strip = new THREE.Mesh(new THREE.BoxGeometry(len * 0.8, 0.7, 0.9), lm); strip.rotation.y = yaw;
-    const sd = Math.sign(pos) * (Math.abs(pos) + 10); if (isSide) strip.position.set(sd, roofY - 0.9, 0); else strip.position.set(0, roofY - 0.9, sd); strip.userData.top = true; if (isSide) strip.userData[pos > 0 ? 'near' : 'nearL'] = true; /* v103: il tetto sparisce con la sua tribuna */ gr.add(strip);
-    for (let k = -3; k <= 3; k++) { const t = k * len * 0.8 / 7; if (isSide) addGlow(gr, sd, roofY - 1.2, t, 16); else addGlow(gr, t, roofY - 1.2, sd, 16); bigLamps.push(glows[glows.length - 1]); }
+    const sd = Math.sign(pos) * (Math.abs(pos) + R - 1.2); if (isSide) strip.position.set(sd, roofY + 0.4, 0); else strip.position.set(0, roofY + 0.4, sd); if (isSide) strip.userData[pos > 0 ? 'near' : 'nearL'] = true; gr.add(strip); /* v109: i fari stanno in cima al muro esterno (prima sotto il tetto) */
+    for (let k = -3; k <= 3; k++) { const t = k * len * 0.8 / 7; if (isSide) addGlow(gr, sd, roofY + 0.2, t, 16); else addGlow(gr, t, roofY + 0.2, sd, 16); bigLamps.push(glows[glows.length - 1]); }
   }
   // le torri cilindriche con le rampe a spirale agli angoli
   const sp = spiralTexture();
@@ -1036,35 +1026,15 @@ function setSky(top, mid, low) {
   for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 820, c = y > 0.25 ? M.clone().lerp(T, Math.min(1, (y - 0.25) / 0.75)) : Lo.clone().lerp(M, Math.max(0, (y + 0.1) / 0.35)); col.setXYZ(i, c.r, c.g, c.b); }
   col.needsUpdate = true;
 }
-const _rv = new THREE.Vector3();
-function roofGone(rc) { // v108: true se la telecamera e' sopra il tetto oppure se senza tetto il bordo alto dell'immagine non arriverebbe al cielo (niente lampo del cielo a inizio volo)
-  const u = bigStad.userData, Y = u.roofY || 34, wx = u.wx || HW + 42, wz = u.wz || HL + 42, P = rc.position; if (P.y > Y - 1) return true;
-  rc.updateMatrixWorld();
-  for (const nx of [-1, 0, 1]) { _rv.set(nx, 1, 0.5).unproject(rc).sub(P).normalize(); const r = _rv; if (r.y >= 0) return false;
-    const tx = Math.abs(r.x) > 1e-6 ? ((r.x > 0 ? wx : -wx) - P.x) / r.x : 1e9, tz = Math.abs(r.z) > 1e-6 ? ((r.z > 0 ? wz : -wz) - P.z) / r.z : 1e9, tt = Math.min(tx, tz);
-    if (P.y + r.y * tt > Y) return false; }
-  return true;
-}
 // la telecamera TV sta in tribuna dal lato x+: lassu' i due anelli alti e il muro le starebbero davanti
 function stadiumCull(rc, force) {
   smallLights.visible = !bigStad && !rc.isOrthographicCamera; // v64: dall'alto le torri faro (alte 40 m) finivano sopra il campo come quadrati chiari
   if (!bigStad || !bigStad.visible) return;
   const hide = rc.isPerspectiveCamera && rc.position.x > HW + 20, hideL = rc.isPerspectiveCamera && rc.position.x < -(HW + 12), top = !!force || !!rc.isOrthographicCamera, key = hide + '/' + hideL + '/' + top; // v96: tribune vicine nascoste solo se la telecamera e' oltre (come per la laterale)
-  const roofOff = rc.isOrthographicCamera || (!!force && (roofOp < 1 || roofGone(rc))); // v108: in volo il tetto resta finche' togliendolo non si vedrebbe il cielo
-  roofTarget = roofOff ? 0 : 1;
-  if (roofOff && roofOp > 0 && roofList.length) { roofOp = 0; for (const o of roofList) o.visible = false; } // v106: quando la telecamera si alza il tetto sparisce subito (sfumando si vedeva un lampo bianco)
-  if (bigStad.userData.key === key) return; const first = bigStad.userData.key == null; bigStad.userData.key = key;
-  if (first || bigStad !== roofStad) { roofStad = bigStad; roofList = []; roofOp = roofTarget; } // v105: il tetto appare e sparisce sfumando (prima di colpo: lo 'scatto' negli stadi a 3 anelli)
+  if (bigStad.userData.key === key) return; bigStad.userData.key = key;
   bigStad.traverse(o => { const u = o.userData; if (!(u.near || u.nearL || u.top)) return; u.baseVis = !(u.near && hide) && !(u.nearL && hideL);
-    if (u.top) { if (!u.roofReg) { u.roofReg = true; if (o.material && !Array.isArray(o.material)) o.material = o.material.clone(); } if (!roofList.includes(o)) roofList.push(o); o.visible = u.baseVis && roofOp > 0.01; }
-    else o.visible = u.baseVis; }); if (tunnelGr) tunnelGr.visible = !hideL; // dall'alto niente tetto
+    o.visible = u.baseVis && !(u.top && top); }); if (tunnelGr) tunnelGr.visible = !hideL; // v109: niente piu' tetto; dall'alto (e in volo) si nascondono solo le torri agli angoli
   for (const g of bigLamps) g.visible = !top && curTod() !== 'day';
-}
-let roofOp = 1, roofTarget = 1, roofList = [], roofStad = null;
-function updateRoofFade(dt) {
-  if (!roofList.length || roofOp === roofTarget) return;
-  roofOp = roofTarget > roofOp ? Math.min(roofTarget, roofOp + dt * 1.0) : Math.max(roofTarget, roofOp - dt * 3); // v106: ricompare piu' lentamente (circa 1 s)
-  for (const o of roofList) { const m = o.material; if (m) { m.transparent = roofOp < 1; m.opacity = roofOp; m.depthWrite = roofOp >= 1; } o.visible = o.userData.baseVis !== false && roofOp > 0.01; }
 }
 const stadGroups = {}; // v95: stadio grande (3 anelli) e medio (2 anelli)
 function applyStadium() {
@@ -1196,7 +1166,8 @@ function coachColors(t) { // v90: allenatore in giacca e pantaloni, cravatta e s
   const jc = [0x1f2d52, 0x3b3f47, 0x8f7150][(h >> 9) % 3], tr = [0x15171c, 0x1c1e24, 0x2c2a2a][(h >> 9) % 3];
   return { shirt: jc, shorts: tr, socks: 0x151515, tie: main, badgeA: main, badgeB, lapel: new THREE.Color(jc).lerp(new THREE.Color(0xffffff), 0.22).getHex() };
 }
-function makePlayerMesh(p, forceColors) {
+const JK_STRIPE = new THREE.BoxGeometry(0.022, 0.24, 0.03);
+function makePlayerMesh(p, forceColors, opts = {}) {
   const coach = p.role === 'COACH';
   const c = forceColors || (p.role === 'GK' ? GK_COLORS[p.team] : TEAM_COLORS[p.team]);
   const lk = p.id + (p.look || 0);
@@ -1264,6 +1235,16 @@ function makePlayerMesh(p, forceColors) {
     mesh(GEO.hand, p.role === 'GK' ? (c.gloves || 0xf0f0f0) : skin, el, 0, -0.26); // v90: mani (si vedono nelle esultanze e nel batti 5)
     shoulders.push(sh); elbows.push(el);
   }
+  let jkt = null; // v109: giacca della tuta per chi sta in panchina (colore della maglia piu' scuro, strisce bianche, cerniera, collo alto)
+  if (opts.jacket && !coach) { const jc = new THREE.Color(c.shirt).multiplyScalar(0.5).getHex(); jkt = { all: [], side: [[], []] };
+    const add = (o, sd) => { jkt.all.push(o); if (sd != null) jkt.side[sd].push(o); return o; };
+    add(mesh(GEO.torsoL, jc, body, 0, 1.3, 0)).scale.set(1.18, 1.04, 0.86);
+    const zp = add(new THREE.Mesh(GEO.tie, lam(0xffffff))); zp.scale.set(0.25, 1.7, 1); zp.position.set(0, 1.36, 0.236); body.add(zp);
+    add(mesh(GEO.waist, jc, body, 0, 1.57)).scale.set(0.58, 0.55, 0.55);
+    shoulders.forEach((sh, k) => { const sx = k ? 1 : -1, el = elbows[k];
+      add(mesh(GEO.upper, jc, sh, 0, -0.13), k).scale.set(1.15, 1.03, 1.15); add(mesh(GEO.fore, jc, el, 0, -0.11), k).scale.set(1.13, 1.0, 1.13);
+      const s1 = add(new THREE.Mesh(JK_STRIPE, lam(0xffffff)), k); s1.position.set(sx * 0.088, -0.13, 0); sh.add(s1);
+      const s2 = add(new THREE.Mesh(JK_STRIPE, lam(0xffffff)), k); s2.position.set(sx * 0.078, -0.1, 0); s2.scale.y = 0.85; el.add(s2); }); }
   mesh(GEO.neck, skin, body, 0, 1.59);
   const headG = new THREE.Group(); headG.position.y = 1.8; headG.scale.setScalar(1.3); body.add(headG); // testa grande come negli omini di SWOS
   const head = mesh(GEO.head, skin, headG); head.scale.set(1, 1.08, 1);
@@ -1302,7 +1283,7 @@ function makePlayerMesh(p, forceColors) {
   root.scale.setScalar(playerScale * (settings.playerScale || 1));
   scene.add(root);
   root.traverse(o => { if (o.isMesh && o.material && o.material.isMeshToonMaterial) o.castShadow = true; }); // v54: ombra vera
-  return { root, body, hips, knees, shoulders, elbows, blob };
+  return { root, body, hips, knees, shoulders, elbows, blob, jk: jkt };
 }
 function applyPlayerScale() {
   const s = playerScale * (settings.playerScale || 1);
@@ -1385,8 +1366,8 @@ function poseTarget(m, o) {
     if ((o.speed || 0) >= 1) { // v94: correndo esultano alzando le braccia una alla volta, a tempo con la corsa
       const ph = (o.anim || 0) * 2.2, up = Math.sin(ph) > 0 ? 0 : 1;
       const pump = Math.abs(Math.sin(ph)); // v105: pugni chiusi che vanno su e giu', gomiti sempre piegati (niente braccio dritto)
-      m.shoulders[up].rotation.set(-1.2 - pump * 0.9, 0, up ? -0.55 : 0.55); m.elbows[up].rotation.x = -1.7 + pump * 0.4;
-      m.shoulders[1 - up].rotation.set(0.4, 0, up ? 0.1 : -0.1); m.elbows[1 - up].rotation.x = -1.0;
+      m.shoulders[up].rotation.set(-1.1 - pump * 0.8, 0, up ? -1.0 : 1.0); m.elbows[up].rotation.x = -0.95 + pump * 0.35; // v109: braccio aperto di lato e gomito meno piegato: le braccia si vedono (prima finivano davanti al petto e al viso)
+      m.shoulders[1 - up].rotation.set(0.35, 0, up ? 0.4 : -0.4); m.elbows[1 - up].rotation.x = -0.6;
     } else { const w = Math.sin(t * 1.3) * 0.35; m.shoulders[0].rotation.set(-2.5, 0, 0.95 + w); m.shoulders[1].rotation.set(-2.5, 0, -0.95 + w); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.55 - Math.abs(w); } // v90b: braccia a V che si agitano (v105: sempre in movimento, gomiti piegati)
     if ((o.speed || 0) < 1) { m.body.position.y = Math.abs(Math.sin(t)) * 0.28; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.3 + Math.abs(Math.cos(t)) * 0.3; }
   } else if (o.mood === 'sad') {
@@ -1423,11 +1404,18 @@ function poseTarget(m, o) {
 
 // ---------- pallone ----------
 // v70: pallone classico bianco con le pezze nere (si vede anche sulla neve) e un po' luminoso: al tramonto non diventa arancione
-const ballTex = (() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const c = cv.getContext('2d');
-  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 64); c.fillStyle = '#151515';
+// v109: palloni di colori diversi (scelta prima della partita, anche a caso); con la neve solo quello arancione
+const BALL_STYLES = { classico: ['#ffffff', '#151515'], blu: ['#ffffff', '#1f48c8'], rosso: ['#ffffff', '#d0202a'], oro: ['#ffffff', '#c9a227'], arancione: ['#ff7a12', '#151515'] };
+function paintBall(cv, st) { const c = cv.getContext('2d'), [bg, fg] = BALL_STYLES[st] || BALL_STYLES.classico;
+  c.fillStyle = bg; c.fillRect(0, 0, 128, 64); c.fillStyle = fg;
   const pent = (x, y, r) => { c.beginPath(); for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; c.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); } c.fill(); };
-  for (const [x, y] of [[16, 14], [48, 14], [80, 14], [112, 14], [0, 40], [32, 40], [64, 40], [96, 40], [128, 40], [16, 62], [48, 62], [80, 62], [112, 62]]) pent(x, y, 7);
+  for (const [x, y] of [[16, 14], [48, 14], [80, 14], [112, 14], [0, 40], [32, 40], [64, 40], [96, 40], [128, 40], [16, 62], [48, 62], [80, 62], [112, 62]]) pent(x, y, 7); }
+const ballTex = (() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; paintBall(cv, 'classico');
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+let ballStyleNow = 'classico';
+function applyBall() { const pt = game && game.cfg && game.cfg.pitchType, want = settings.ball || 'classico';
+  const st = pt === 'GHIACCIATO' ? 'arancione' : want === 'CASUALE' ? ['classico', 'blu', 'rosso', 'oro'][Math.floor(Math.random() * 4)] : want;
+  if (st === ballStyleNow) return; ballStyleNow = st; paintBall(ballTex.image, st); ballTex.needsUpdate = true; }
 const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), new THREE.MeshLambertMaterial({ map: ballTex, color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.35 }));
 ballMesh.castShadow = true;
 scene.add(ballMesh);
@@ -1524,7 +1512,7 @@ function buildBenchFigures() {
     benchFig[t] = [];
     if (!game.bench) continue;
     game.bench[t].forEach((b, i) => {
-      const m = makePlayerMesh({ id: 0, look: b.lk, role: b.role === 'GK' ? 'GK' : 'MF', team: t, num: b.num, skin: b.skin, name: b.name });
+      const m = makePlayerMesh({ id: 0, look: b.lk, role: b.role === 'GK' ? 'GK' : 'MF', team: t, num: b.num, skin: b.skin, name: b.name }, undefined, { jacket: true });
       m.num = b.num; m.blob.visible = false; benchFig[t].push(m);
     });
     if (benchCoach[t]) { scene.remove(benchCoach[t].root); scene.remove(benchCoach[t].blob); benchCoach[t] = null; } // v90: colori della squadra di questa partita
@@ -1715,13 +1703,13 @@ function buildPlayers() {
   for (const o of sprites) scene.remove(o.spr);
   meshes = game.players.map(p => makePlayerMesh(p)); // attenzione: map passa anche l'indice, che finiva al posto dei colori
   sprites = game.players.map(p => makeSprite(playerSpriteColors(p)));
-  applyPitchLook(); setupWeather(); buildBenchFigures(); paintBenches(); applyStadium(); audioApply();
+  applyPitchLook(); applyBall(); setupWeather(); buildBenchFigures(); paintBenches(); applyStadium(); audioApply();
 }
 // v51: un giocatore e' cambiato (sostituzione): si ridisegna solo lui
 function rebuildPlayer(id) {
   const p = game.players[id], m = meshes[id];
   if (m) { scene.remove(m.root); scene.remove(m.blob); }
-  meshes[id] = makePlayerMesh(p);
+  meshes[id] = makePlayerMesh(p, undefined, { jacket: true }); /* v109: chi entra ha ancora la giacca della tuta */
   if (sprites[id]) scene.remove(sprites[id].spr);
   sprites[id] = makeSprite(playerSpriteColors(p));
 }
@@ -2242,7 +2230,7 @@ window.addEventListener('keydown', e => {
     if (menuName === 'stats' && e.code === 'KeyS') { menuAction('back'); return; }
     if (menuName === 'stats' && e.code === 'KeyH' && statsReturn === 'final') { $('sthl').click(); return; }
     if ((e.code === 'KeyQ' || e.code === 'Backspace') && e.target && e.target.tagName === 'INPUT' && e.target.type === 'text') return;
-    if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') && menuName === 'lineup' && !e.repeat) { const f = document.querySelector('#lineup .lrow.focus'); holdOk = f ? { i: +f.dataset.i, t0: performance.now() / 1000 } : null; }
+    if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter' || isFire) && menuName === 'lineup' && !e.repeat) { /* v109: anche il tasto di tiro (Ctrl o Alt) tenuto premuto segna il giocatore */ const f = document.querySelector('#lineup .lrow.focus'); holdOk = f ? { i: +f.dataset.i, t0: performance.now() / 1000 } : null; }
     if (e.repeat && menuName === 'lineup') return;
     if (map[e.code]) menuAction(map[e.code]);
     else if (isFire) menuAction('ok');
@@ -2266,7 +2254,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyS' && !e.repeat) { if (ballOutOfPlay()) openStats(false); else message('STATISTICHE: A PALLA FERMA (O DAL MENÙ PAUSA)', 1.4); }
 });
 window.addEventListener('keyup', e => {
-  if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') holdOk = null; // v105
+  if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter' || e.key === 'Control' || e.key === 'Alt') holdOk = null; // v105 (v109: anche Ctrl e Alt)
   keys.delete(e.code);
   if (e.key === 'Control') keys.delete('Ctrl');
   if (e.key === 'Alt') { keys.delete('Alt'); e.preventDefault(); }
@@ -2478,11 +2466,13 @@ function menuMusic(on) {
 // il browser fa partire l'audio solo dopo un tocco o un tasto
 ['keydown', 'pointerdown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { if (musWant && menuMus && menuMus.paused) menuMusic(true); }, { passive: true }));
 function showMenu(name) {
+  const prevMenu = menuName;
   for (const o of OVERLAYS) $(o).classList.toggle('show', o === name);
   menuName = name;
   const env = !!name && (MENU_ENV.includes(name) || (name === 'options' && !matchLive()));
   document.body.classList.toggle('menuenv', env);
-  if (env !== musWant && !(name === 'present' && !musWant)) menuMusic(env);
+  const mus = env || (!!name && started && !!game && (name === 'pause' || name === 'stats' || ((name === 'bench' || name === 'options') && (prevMenu === 'pause' || prevMenu === 'stats')))); // v109: musica anche in pausa, all'intervallo e a fine partita
+  if (mus !== musWant && !(name === 'present' && !musWant)) menuMusic(mus);
   if (name === 'platform') renderPlatform();
   if (name === 'menu') renderMenu();
   if (name === 'options') { renderOptions(); if (typeof openOptSub === 'function') { optSub = null; $('optlist').classList.remove('hidden'); document.querySelectorAll('#options .sub').forEach(d => d.classList.add('hidden')); $('optclose').textContent = 'Chiudi'; $('optback').classList.add('hidden'); $('optfoot').classList.remove('hidden'); $('opttitle').textContent = 'OPZIONI'; } }
@@ -2842,8 +2832,12 @@ function youthOf(key) { return youthCache[key] || (youthCache[key] = Y.makeYouth
 const SK_IT = { spd: 'VELOCITA\'', ctl: 'CONTROLLO', pas: 'PASSAGGIO', sho: 'TIRO', fin: 'FINALIZZAZIONE', pow: 'POTENZA', tac: 'CONTRASTO', hea: 'TESTA' };
 const withYouth = (squad, key, src) => { const have = new Set(squad.map(p => p.name)); return squad.concat((src || youthOf(key)).filter(p => !have.has(p.name)).map(p => ({ ...p, sk: { ...p.sk } }))); };
 let LU = null;   // v77: formazione per la coppa e per l'amichevole
+// v109: rigorista e tiratore di punizioni scelti, ricordati per squadra
+function spSave(team, k, name) { settings.spk = settings.spk || {}; const o = settings.spk[team] = settings.spk[team] || {}; o[k] = name || null; saveSettings(); }
+const spOf = team => (settings.spk && settings.spk[team]) || {};
+let luSP = null;
 function openLineup() {
-  luPick = -1;
+  luPick = -1; luSP = null; { const o = spOf(teamByKey(LU.me).name); LU.pk = o.pk || null; LU.fk = o.fk || null; }
   if (LU.league) $('lutitle').textContent = `FORMAZIONE · ${teamByKey(LU.me).name} - ${teamByKey(LU.opp).name} · ${compName(league.comp || teamByKey(league.me).league)}, GIORNATA ${league.round + 1}`;
   else if (LU.friendly) $('lutitle').textContent = `FORMAZIONE · ${teamByKey(LU.me).name} - ${teamByKey(LU.opp).name} · AMICHEVOLE`;
   else { const { mine, opp } = cup.next; $('lutitle').textContent = `FORMAZIONE · ${teamByKey(cup.me).name} - ${teamByKey(opp).name}${cup.final === mine ? ' · FINALE' : ' · SEMIFINALE'}`; }
@@ -2854,9 +2848,14 @@ function luRender() { // v81: tutti i moduli a vista e il campetto con i giocato
   const shape = S.tacticShape(LU.tactic);
   const slotRole = i => i === 0 ? 'GK' : i < 11 ? zoneOf(shape[i - 1].y) : null;
   $('lutacs').innerHTML = TAC_KEYS.map(k => `<button class="nav tacb${k === LU.tactic ? ' sel' : ''}" data-k="${k}">${S.TACTICS[k].name}</button>`).join('');
+  { const XI = LU.squad.slice(1, 11), best = XI.slice().sort((a, b) => (b.sk.sho || 0) - (a.sk.sho || 0))[0], lab = (k, L) => { const p = LU[k] && XI.find(q => q.name === LU[k]);
+      return `<button class="nav spb${luSP === k ? ' sel' : ''}" data-k="${k}">${L}: ${p ? `${p.name.toUpperCase()} <b>T${p.sk.sho}</b>` : `AUTO${best ? ` (${best.name.toUpperCase()} T${best.sk.sho})` : ''}`}</button>`; };
+    $('lutacs').innerHTML += `<div class="spbar">${lab('pk', 'RIGORISTA')}${lab('fk', 'PUNIZIONI')}</div>`; } // v109: calci piazzati
   document.querySelectorAll('.tacb').forEach(b => b.addEventListener('click', () => { LU.tactic = b.dataset.k; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); }));
+  document.querySelectorAll('.spb').forEach(b => b.addEventListener('click', () => { luSP = luSP === b.dataset.k ? null : b.dataset.k; luPick = -1; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); }));
+  $('lineup').classList.toggle('spmode', !!luSP);
   const row = (p, i) => { const inj = !!LU.inj[p.name], s = p.sk, sr = slotRole(i), oop = sr && sr !== p.role;
-    return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${sr && sr !== p.role ? ROLE_IT[sr] : roleTxt(p)}</span><span class="nm">${isTagged(teamByKey(LU.me).name, p.name) ? '<span class="tagm">◆</span>' : ''}${p.name}${p.primavera ? `<span class="yt">PRIM.${Y.talentStars(p) ? ' ' + Y.talentStars(p) : ''}</span>${p.grown && p.grown.length ? `<span class="up">${SK_IT[p.grown[0]].slice(0, 4)} ↑</span>` : ''}` : ''}${oop ? `<span class="oop" title="fuori ruolo: e' un ${roleTxt(p)}">! ${roleTxt(p)}</span>` : ''}${inj ? ` <span class="ij">✚ ${LU.inj[p.name] === 1 ? '' : LU.inj[p.name]}</span>` : ''}</span><span class="sk">${p.role === 'GK' ? '' : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span>${leagueBadge(p)}</button>`; };
+    return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${sr && sr !== p.role ? ROLE_IT[sr] : roleTxt(p)}</span><span class="nm">${isTagged(teamByKey(LU.me).name, p.name) ? '<span class="tagm">◆</span>' : ''}${p.name}${LU.pk === p.name ? '<i class="spt">RIG</i>' : ''}${LU.fk === p.name ? '<i class="spt">PUN</i>' : ''}${p.primavera ? `<span class="yt">PRIM.${Y.talentStars(p) ? ' ' + Y.talentStars(p) : ''}</span>${p.grown && p.grown.length ? `<span class="up">${SK_IT[p.grown[0]].slice(0, 4)} ↑</span>` : ''}` : ''}${oop ? `<span class="oop" title="fuori ruolo: e' un ${roleTxt(p)}">! ${roleTxt(p)}</span>` : ''}${inj ? ` <span class="ij">✚ ${LU.inj[p.name] === 1 ? '' : LU.inj[p.name]}</span>` : ''}</span><span class="sk">${p.role === 'GK' ? '' : luSP ? `<b class="bigt">T${s.sho}</b>` : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span>${leagueBadge(p)}</button>`; };
   $('lustart').innerHTML = '<div class="cap">TITOLARI</div>' + LU.squad.slice(0, 11).map((p, i) => row(p, i)).join('');
   $('lubench').innerHTML = '<div class="cap">PANCHINA</div>' + LU.squad.slice(11, 16).map((p, i) => row(p, i + 11)).join('');
   $('luyouth').innerHTML = '<div class="cap">PRIMAVERA E FUORI ROSA</div>' + LU.squad.slice(16).map((p, i) => row(p, i + 16)).join('');
@@ -2890,6 +2889,7 @@ function holdTick() {
   message(k >= 0 ? `${p.name.toUpperCase()}: NON PIU' MARCATO` : `${p.name.toUpperCase()} MARCATO ◆`, 1.4);
 }
 function luTap(i) {
+  if (luSP) { const p = LU.squad[i]; if (!p || i === 0 || i > 10 || p.role === 'GK') { message('SCEGLI UN TITOLARE DI MOVIMENTO', 1.4); return; } const k = luSP; LU[k] = LU[k] === p.name ? null : p.name; spSave(teamByKey(LU.me).name, k, LU[k]); luSP = null; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); return; } // v109
   if (luPick < 0) luPick = i;
   else { if (luPick !== i) { const q = LU.squad; [q[luPick], q[i]] = [q[i], q[luPick]]; } luPick = -1; }
   const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus();
@@ -2900,15 +2900,15 @@ $('lugo').addEventListener('click', () => {
     if (LU.squad.slice(0, 11).some(p => LU.inj[p.name])) { message('IN CAMPO C\'E\' UN INFORTUNATO O UNO SQUALIFICATO', 1.8); return; }
     const L = league, T = teamByKey(L.me), O = teamByKey(LU.opp);
     L.squadOrder = LU.squad.map(p => p.name); L.tactic = LU.tactic; LG.save(L);
-    match = { t0: L.me, t1: LU.opp, cup: false, league: true, td0: { ...T, tactic: LU.tactic, players: LU.squad.slice(0, 16).map(p => ({ ...p })) }, td1: { ...O, players: LG.cpuEleven(L, O).map(p => ({ ...p, sk: { ...p.sk } })) } };
+    match = { t0: L.me, t1: LU.opp, cup: false, league: true, td0: { ...T, tactic: LU.tactic, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, 16).map(p => ({ ...p })) }, td1: { ...O, players: LG.cpuEleven(L, O).map(p => ({ ...p, sk: { ...p.sk } })) } };
     const home = LG.myFixture(L).h, ST = stadOf(home);
     cup = null; MO = { ...compConditions(leagueMonth(L)), stadium: ST[1], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
     freshMatch(); applyLeagueToGame(); showPresentation(() => { if (started) { resumeGame(); whistle('short', 0.3); } else startGame(); message(`STADIO ${ST[0].toUpperCase()} · ${tName(L.me)} - ${tName(LU.opp)}`, 3); }, { stadium: ST[0] }); return;
   }
-  if (LU.friendly) { const T = teamByKey(LU.me); match = { t0: LU.me, t1: LU.opp, cup: false, td0: { ...T, tactic: LU.tactic, players: LU.squad.slice(0, 16).map(p => ({ ...p })) } }; friendlySquad[LU.me] = LU; openPitchSel(() => { freshMatch(); showPresentation(() => startGame()); }); return; }
+  if (LU.friendly) { const T = teamByKey(LU.me); match = { t0: LU.me, t1: LU.opp, cup: false, td0: { ...T, tactic: LU.tactic, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, 16).map(p => ({ ...p })) } }; friendlySquad[LU.me] = LU; openPitchSel(() => { freshMatch(); showPresentation(() => startGame()); }); return; }
   const { mine, opp } = cup.next, me = cup.me;
   const T = teamByKey(me);
-  match = { t0: me, t1: opp, cup: true, td0: { ...T, tactic: LU.tactic, players: LU.squad.slice(0, 16).map(p => ({ ...p, injured: !!LU.inj[p.name] })) } }; cup.playing = mine; cup.injNow = new Set();
+  match = { t0: me, t1: opp, cup: true, td0: { ...T, tactic: LU.tactic, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, 16).map(p => ({ ...p, injured: !!LU.inj[p.name] })) } }; cup.playing = mine; cup.injNow = new Set();
   // condizioni a sorpresa (niente lava: solo amichevoli)
   const ST = cup.final === mine ? ['Olimpico', 'big'] : stadOf(mine.a); // v95: semifinali nello stadio di chi e' in casa, finale all'Olimpico
   MO = { ...compConditions(new Date().getMonth()), stadium: ST[1], stadiumName: ST[0], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
@@ -2934,19 +2934,22 @@ function startIntro(go, info) {
   for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null;
   const ord = t => g.players.filter(p => p.team === t && !p.off).sort((a, b) => (a.role === 'GK' ? -1 : b.role === 'GK' ? 1 : (a.slot ?? 0) - (b.slot ?? 0)));
   const rows = [ord(0), ord(1)], kp = g.players.map(p => ({ x: p.x, z: p.z, fx: p.fx, fz: p.fz }));
-  const F = g.fref, fk = F ? { x: F.x, z: F.z } : null;
+  const F = g.fref, kt = g.restart ? g.restart.team : 0, fk = F ? { x: 12, z: -g.teams[kt].attack * 2.5 } : null; // v109: alla fine l'arbitro e' gia' al suo posto per il calcio d'inizio
   const sg = rows.map((r, t) => { const gk = r.find(p => p.role === 'GK') || r[0]; return Math.sign(kp[gk.id].z) || (t ? 1 : -1); });
   const balls = []; for (let i = 0; i < 6; i++) { const b = ballMesh.clone(); b.scale.setScalar(0.69); b.visible = false; scene.add(b); balls.push(b); }
-  intro = { t: 0, go, rows, kp, fk, sg, balls, plan: warmPlan(rows, kp, sg), tC: 1.0, tEnd: IT.END, skip: -1, fire: true, prev: {}, snap: null, gp: {} };
+  const kind = window.__introKind ?? Math.floor(Math.random() * 4); let coin = null; // v109: uno dei quattro ingressi, a caso
+  if (kind === 2) { coin = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.025, 16), new THREE.MeshLambertMaterial({ color: 0xe0b040, emissive: 0x3a2a00 })); coin.visible = false; scene.add(coin); }
+  intro = { t: 0, go, rows, kp, fk, sg, balls, kind, coin, win: Math.random() < 0.5 ? 0 : 1, plan: warmPlan(rows, kp, sg, kind), tC: 1.0, tEnd: IT.END, skip: -1, fire: true, prev: {}, snap: null, gp: {} };
   let box = $('intro'); if (!box) { box = document.createElement('div'); box.id = 'intro'; document.body.appendChild(box); }
   const crest = t => { const k = TEAM_COLORS[t] || {}, a = k.shirt ?? 0xffffff, b2 = k.stripes != null && k.stripes !== a ? k.stripes : k.shorts !== a ? k.shorts : 0xffffff; badgeTexture(a, b2); return badgeCv[a + '_' + b2]; };
   const nm = t => (teamByKey(t === 0 ? match.t0 : match.t1) || { name: g.teams[t].name }).name;
   const stad = info.stadium || (MO && MO.stadiumName) || stadOf(match.t0)[0] || '';
   const form = t => { // formazione: stemma, nome, modulo, allenatore e campetto con le posizioni
     const T0 = g.teams[t], coach = (teamByKey(t ? match.t1 : match.t0) || {}).coach || '', k = TEAM_COLORS[t] || {}, nc = nameColors(k);
-    const dots = rows[t].map(p => { const q = kp[p.id], v = Math.max(0, Math.min(1, Math.abs(q.z) / HL)), u = Math.max(0.06, Math.min(0.94, 0.5 + q.x * sg[t] / (2 * HW) * -1));
+    const shp = S.tacticShape(T0.tactic); // v109: posizioni del modulo (prima quelle del calcio d'inizio, tutte ammassate)
+    const dots = rows[t].map(p => { const q0 = p.slot >= 0 && shp[p.slot], u = q0 ? Math.max(0.07, Math.min(0.93, q0.x)) : 0.5, v = q0 ? Math.max(0.1, 1 - q0.y / 0.8) : 1.05;
       const c = p.role === 'GK' ? GK_COLORS[t] : k, fg = lumOf(c.shirt || 0xffffff) > 150 ? '#111' : '#fff', sn = p.name.split(' ').pop().toUpperCase().slice(0, 10);
-      return `<div class="ifd" style="left:${(u * 100).toFixed(1)}%;top:${(8 + v * 84).toFixed(1)}%"><i style="background:${hexc(c.shirt || 0xffffff)};color:${fg}">${p.num}</i><s>${sn}</s></div>`; }).join('');
+      return `<div class="ifd" style="left:${(u * 100).toFixed(1)}%;top:${(4 + v * 84).toFixed(1)}%"><i style="background:${hexc(c.shirt || 0xffffff)};color:${fg}">${p.num}</i><s>${sn}</s></div>`; }).join('');
     return `<div class="iform ${t ? 'r' : 'l'}"><div class="ifh"><canvas class="icr" width="72" height="80"></canvas><div><div class="ifn" style="color:${nc.fg};${nameOutline(nc.ol, 2)}">${nm(t)}</div><div class="ifm">${TAC_NAMES[T0.tactic] || T0.tactic || ''}${coach ? ' · ALL. ' + coach.toUpperCase() : ''}</div></div></div><div class="ifp"><div class="ifl"></div>${dots}</div></div>`; };
   box.innerHTML = `<div class="ititle"><canvas class="icr" width="72" height="80"></canvas><div><div class="ivs">${nm(0)} <span>-</span> ${nm(1)}</div><div class="ist">${stad ? 'STADIO ' + stad.toUpperCase() : ''}</div></div><canvas class="icr" width="72" height="80"></canvas></div>
     ${form(0)}${form(1)}<div class="iskip">FUOCO PER SALTARE</div><div class="iblack"></div>`;
@@ -2955,7 +2958,7 @@ function startIntro(go, info) {
   box.onclick = () => introSkip();
   document.body.classList.add('intro');
 }
-function introClean() { if (intro && intro.balls) for (const b of intro.balls) scene.remove(b); }
+function introClean() { if (intro && intro.balls) for (const b of intro.balls) scene.remove(b); if (intro && intro.coin) scene.remove(intro.coin); for (const m of [fourth, ...benchFig.flat(), ...benchCoach]) if (m) m.iPrev = null; }
 function introSkip() { if (intro && intro.skip < 0) { intro.skip = intro.t; $('intro').classList.add('fading'); } }
 function introFinish() {
   const I = intro, g = game; introClean(); intro = null; document.body.classList.remove('intro'); const box = $('intro'); if (box) { box.classList.remove('fading', 'showtitle', 'f0', 'f1'); box.innerHTML = ''; }
@@ -2966,39 +2969,100 @@ function introFinish() {
 }
 const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
 const tri = (t, P) => { const u = ((t % P) + P) % P / P; return u < 0.5 ? u * 2 : 2 - u * 2; }; // 0..1..0
-// riscaldamento: dove sta ogni giocatore all'istante t (coordinate della sua meta' campo: u = larghezza, v = distanza dalla meta' campo)
-function warmPlan(rows, kp, sg) { // v108: chi fa cosa nel riscaldamento, vicino al proprio posto (cosi' poi la corsa al posto e' breve)
+// v109: quattro ingressi diversi, uno a caso: riscaldamento (v108), ultimi consigli, sorteggio, ultima fila
+const kfAt = (t, L) => { // posizione lungo una serie di tappe [tempo, x, z, fx, fz]: tra due tappe si va con partenza e arrivo dolci
+  if (t <= L[0][0]) return { x: L[0][1], z: L[0][2], fx: L[0][3] ?? 1, fz: L[0][4] ?? 0 };
+  for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i]; if (t <= b[0]) { const k = ease((t - a[0]) / Math.max(1e-3, b[0] - a[0])), dx = b[1] - a[1], dz = b[2] - a[2], d = Math.hypot(dx, dz);
+    if (d > 0.05) return { x: a[1] + dx * k, z: a[2] + dz * k, fx: dx / d, fz: dz / d };
+    const fx = (a[3] ?? 1) + ((b[3] ?? a[3] ?? 1) - (a[3] ?? 1)) * k, fz = (a[4] ?? 0) + ((b[4] ?? a[4] ?? 0) - (a[4] ?? 0)) * k; return { x: a[1], z: a[2], fx, fz }; } }
+  const e = L[L.length - 1]; return { x: e[1], z: e[2], fx: e[3] ?? 1, fz: e[4] ?? 0 }; };
+const greedy = (anc, rest, SP) => { const free = rest.slice(), out = []; SP = SP.slice(0, rest.length); // ognuno nel posto piu' vicino al suo
+  while (free.length && out.filter(x => x != null).length < SP.length) { let bd = 1e9, bk = -1, bj = -1; SP.forEach((z, k) => { if (out[k] != null) return; free.forEach((j, jj) => { const d = Math.hypot(anc[j].u - z[0], anc[j].v - z[1]); if (d < bd) { bd = d; bk = k; bj = jj; } }); }); out[bk] = free[bj]; free.splice(bj, 1); }
+  return [...out, ...free]; };
+function warmPlan(rows, kp, sg, kind) { // chi fa cosa, vicino al proprio posto (cosi' poi la corsa al posto e' breve)
   return rows.map((row, tm) => { const s = sg[tm], anc = row.map(p => ({ u: -kp[p.id].x * s, v: Math.max(3, kp[p.id].z * s) })), n = row.length;
-    const P = row.map(() => ({ role: 'jog' })); P[0] = { role: 'gk' }; if (n < 2) return { P, pairs: [], shoot: -1 };
+    const P = row.map(() => ({ role: 'jog', cu: 0, cv: 10 })); P[0] = { role: kind === 2 ? 'gk2' : 'gk' }; if (n < 2) return { P, pairs: [], shoot: -1, anc };
+    const cl = (x, a, b) => Math.max(a, Math.min(b, x));
+    if (kind === 2) { const cap = Math.max(1, Math.floor(n / 2)); P[cap] = { role: 'capt2' }; let k = 0; for (let i = 1; i < n; i++) if (i !== cap) P[i] = { role: 'file', k: k++ }; P[cap].k = k; return { P, pairs: [], shoot: -1, anc, cap }; }
+    if (kind === 3) { for (let i = 0; i < n; i++) P[i] = { role: 'row', k: i, ju: cl(anc[i].u, -HW + 6, HW - 6), jv: i === 0 ? HL - 6 : cl(anc[i].v + 4, 6, HL - 8) }; return { P, pairs: [], shoot: -1, anc }; }
     let sh = 1; for (let i = 2; i < n; i++) if (anc[i].v > anc[sh].v) sh = i; P[sh] = { role: 'shoot' };
-    const rest = []; for (let i = 1; i < n; i++) if (i !== sh) rest.push(i);
-    { const SP = [[-18.5, 13], [-7.5, 13], [7.5, 19], [18.5, 19], [0, 7], [0, 7], [-27, 17], [21, 28], [23, 28]].slice(0, rest.length), free = rest.slice(), out = []; // ognuno nel posto del riscaldamento piu' vicino al suo
-      while (free.length && out.filter(x => x != null).length < SP.length) { let bd = 1e9, bk = -1, bj = -1; SP.forEach((z, k) => { if (out[k] != null) return; free.forEach((j, jj) => { const d = Math.hypot(anc[j].u - z[0], anc[j].v - z[1]); if (d < bd) { bd = d; bk = k; bj = jj; } }); }); out[bk] = free[bj]; free.splice(bj, 1); }
-      rest.length = 0; rest.push(...out, ...free); }
-    const R = ['pass', 'pass', 'pass', 'pass', 'jog', 'jog', 'sprint', 'talk', 'talk'], pairs = [], cl = (x, a, b) => Math.max(a, Math.min(b, x));
+    const rest0 = []; for (let i = 1; i < n; i++) if (i !== sh) rest0.push(i);
+    if (kind === 1) { const C = { u: -8, v: 15 }, rg = k => ({ u: C.u + 4.5 * Math.cos(k * 1.2566 + 0.3), v: C.v + 4.5 * Math.sin(k * 1.2566 + 0.3) });
+      const SP = [0, 1, 2, 3, 4].map(k => [rg(k).u, rg(k).v]).concat([[C.u, C.v], [10, 8], [10, 8], [27 * s, 17]]), rest = greedy(anc, rest0, SP);
+      const ring = [];
+      rest.forEach((i, k) => { if (k < 5) { P[i] = { role: 'ring', j: k, C, R: 4.5 }; ring.push(i); } else if (k === 5) P[i] = { role: 'mid', C };
+        else if (k === 6 || k === 7) P[i] = { role: tm === 0 && k === 7 ? 'ctalk' : 'jog', cu: 10, cv: 8, first: k === 6 };
+        else if (k === 8) P[i] = { role: tm === 1 ? 'capt' : 'sprint', cu: 27 * s, cv: 8 };
+        else P[i] = { role: 'solo', cu: cl(anc[i].u, -HW + 13, HW - 13), cv: cl(anc[i].v, 30, HL - 22) }; });
+      return { P, pairs: [], shoot: sh, anc, ring, C }; }
+    const rest = greedy(anc, rest0, [[-18.5, 13], [-7.5, 13], [7.5, 19], [18.5, 19], [0, 7], [0, 7], [-27, 17], [21, 28], [23, 28]]);
+    const R = ['pass', 'pass', 'pass', 'pass', 'jog', 'jog', 'sprint', 'talk', 'talk'], pairs = [];
     for (let k = 0; k < rest.length; k++) { const i = rest[k], role = R[k] || 'solo', grp = role === 'sprint' || role === 'solo' ? [i] : [rest[k - (k % 2)], rest[k - (k % 2) + 1]].filter(x => x != null);
       const cu = grp.reduce((a2, j) => a2 + anc[j].u, 0) / grp.length, cv = grp.reduce((a2, j) => a2 + anc[j].v, 0) / grp.length;
-      const Z = [[-13, 13], [-13, 13], [13, 19], [13, 19], [0, 7], [0, 7], [-27, 8], [22, 28], [22, 28]][k] || [cl(cu, -HW + 13, HW - 13), cl(cv, 30, HL - 22)]; /* zone separate, vicine ai posti di partenza */
+      const Z = [[-13, 13], [-13, 13], [13, 19], [13, 19], [0, 7], [0, 7], [-27, 8], [22, 28], [22, 28]][k] || [cl(cu, -HW + 13, HW - 13), cl(cv, 30, HL - 22)];
       P[i] = { role: grp.length < 2 && role !== 'sprint' ? 'solo' : role, first: grp[0] === i, cu: Z[0], cv: Z[1], k };
       if (role === 'pass' && grp.length === 2 && grp[0] === i) pairs.push([grp[0], grp[1], pairs.length * 0.8]); }
-    return { P, pairs, shoot: sh }; });
+    return { P, pairs, shoot: sh, anc }; });
 }
+const coachSpot = t => ({ x: S.BENCH.x + 1.3, z: S.BENCH.z[t] + (t ? -4.6 : 4.6) });
+const rowPos = (tm, k) => { const zb = S.BENCH.z[tm], d = Math.sign(zb) || 1; return { x: -HW + 2.4, z: zb + d * (k - 5) * 1.25 }; };
+function ringBall(I, tm, t) { const q = I.plan[tm], s = I.sg[tm], ph = tm * 1.3, n = Math.floor((t + ph) / 0.95), c = (t + ph) - n * 0.95, sq = m => ((m * 2 + Math.floor(m / 3)) % 5 + 5) % 5;
+  const rp = j => { const a = j * 1.2566 + 0.3; return { u: q.C.u + 4.1 * Math.cos(a), v: q.C.v + 4.1 * Math.sin(a) }; }, A = rp(sq(n)), B = rp(sq(n + 1)), k = Math.min(1, c / 0.55);
+  return { u: A.u + (B.u - A.u) * k, v: A.v + (B.v - A.v) * k, x: -(A.u + (B.u - A.u) * k) * s, z: (A.v + (B.v - A.v) * k) * s }; }
+const fileTh = (tm, t) => { const T = t + tm * 2.1, st = Math.floor(T / 5) + ease(((T % 5) - 3) / 1.5); return 0.27 * T + 0.22 * st; };
 // riscaldamento: dove sta ogni giocatore all'istante t (coordinate della sua meta' campo: u = larghezza, v = distanza dalla meta' campo)
 function warmSpot(I, tm, i, n, t) {
   const s = I.sg[tm], ph = tm * 1.7, W = (u, v, fu, fv, x) => ({ x: -u * s, z: v * s, fx: -fu * s, fz: fv * s, ...(x || {}) }), q = I.plan[tm].P[i];
+  const jog = (q2, tt) => { const P = 14, sh2 = q2.role === 'solo' ? i : 0, k = tri(tt + ph + sh2, P), u = q2.cu - 8 + 16 * ease(k), dir = ((tt + ph + sh2) % P) < P / 2 ? 1 : -1, off = q2.first ? 0.7 : -0.7; return W(u, q2.cv + off, dir, 0); };
+  const sprint = (q2, tt) => { const P = 8, c = (tt + ph) % P, v = c < 2.8 ? ease(c / 2.8) * 18 : c < 3.4 ? 18 : c < 7.4 ? 18 - (c - 3.4) / 4 * 18 : 0; return W(q2.cu, q2.cv + v, 0, c < 3.4 ? 1 : -1); };
+  const file = (k, tt) => { const th = fileTh(tm, tt) - k * (2.3 / 12), cu = 0, cv = HL * 0.42, ru = 15, rv = 9; return W(cu + ru * Math.cos(th), cv + rv * Math.sin(th), -ru * Math.sin(th), rv * Math.cos(th)); };
   if (q.role === 'gk') { // portiere: si sposta sulla linea seguendo il tiratore e para
     const c = (t + ph) % 3.6, sd = Math.floor((t + ph) / 3.6) % 2 ? 1 : -1, k = c > 0.7 && c < 1.3 ? ease((c - 0.7) / 0.5) : c >= 1.3 && c < 2.1 ? 1 : c >= 2.1 && c < 2.6 ? 1 - ease((c - 2.1) / 0.5) : 0;
     return W(sd * 1.3 * k, HL - 1.2, 0, -1, { gk: { c, sd, k } }); }
+  if (q.role === 'gk2') { const c = (t + tm * 0.9) % 3.2, cyc = Math.floor((t + tm * 0.9) / 3.2), dv = cyc % 3 === 1, sd = cyc % 2 ? 1 : -1, k = dv && c > 2.0 && c < 2.9 ? Math.sin((c - 2.0) / 0.9 * Math.PI) : 0;
+    return W(sd * 1.0 * k, HL - 1.5, 0, -1, { gk2: { c, sd, k, cyc } }); }
   if (q.role === 'shoot') { const c = (t + ph) % 3.6, v0 = HL - 15.5, v = c < 0.5 ? v0 + ease(c / 0.5) * 2.2 : c < 1.2 ? v0 + 2.2 - (c - 0.5) / 0.7 * 0.8 : c < 2.6 ? v0 + 1.4 - ease((c - 1.2) / 1.4) * 1.4 : v0;
     return W(0.4, v, 0, 1); }
   if (q.role === 'pass') { const du = 5.5, step = Math.sin((t + i) * 3.1) * 0.35;
     return W(q.cu + (q.first ? -du : du) + step, q.cv + Math.cos((t + i) * 2.3) * 0.3, q.first ? 1 : -1, 0); }
-  if (q.role === 'jog' || q.role === 'solo') { const P = 14, k = tri(t + ph + (q.role === 'solo' ? i : 0), P), u = q.cu - 8 + 16 * ease(k), dir = ((t + ph + (q.role === 'solo' ? i : 0)) % P) < P / 2 ? 1 : -1, off = q.first ? 0.7 : -0.7;
-    return W(u, q.cv + off, dir, 0); }
-  if (q.role === 'sprint') { const P = 8, c = (t + ph) % P, v = c < 2.8 ? ease(c / 2.8) * 18 : c < 3.4 ? 18 : c < 7.4 ? 18 - (c - 3.4) / 4 * 18 : 0;
-    return W(q.cu, q.cv + v, 0, c < 3.4 ? 1 : -1); }
+  if (q.role === 'jog' || q.role === 'solo') return jog(q, t);
+  if (q.role === 'sprint') return sprint(q, t);
+  if (q.role === 'ring') { const a = q.j * 1.2566 + 0.3, sw = Math.sin(t * 2.6 + q.j) * 0.3; return W(q.C.u + (q.R + sw) * Math.cos(a), q.C.v + (q.R + sw) * Math.sin(a), -Math.cos(a), -Math.sin(a)); }
+  if (q.role === 'mid') { const b = ringBall(I, tm, t), u = q.C.u + (b.u - q.C.u) * 0.55, v = q.C.v + (b.v - q.C.v) * 0.55, d = Math.hypot(b.u - u, b.v - v) || 1; return W(u, v, (b.u - u) / d, (b.v - v) / d); }
+  if (q.role === 'ctalk') { const c = coachSpot(0); if (t < 15) { const j = jog(q, 15), P = kfAt(t, [[0, -HW + 0.9, c.z, -1, 0], [9.4, -HW + 0.9, c.z, -1, 0], [15, j.x, j.z]]); return { ...P, ...(t < 9.4 ? { nod: true } : {}) }; } return jog(q, t); }
+  if (q.role === 'capt') { if (t < 9 || t > 19) return sprint(q, t); const a = sprint(q, 9), b = sprint(q, 19), P = kfAt(t, [[9, a.x, a.z], [12, -HW + 1.9, 1.3, -0.6, -0.8], [16, -HW + 1.9, 1.3, -0.6, -0.8], [19, b.x, b.z]]); return { ...P, ...(t > 13 && t < 14.2 ? { shake: true } : {}) }; }
+  if (q.role === 'file') return file(q.k, t);
+  if (q.role === 'capt2') { if (t > 15) return file(q.k, t); const f = file(q.k, 15), z0 = 1.4 * s, P = kfAt(t, [[2.5, 0, 9 * s, 0, -s], [5.5, 0.4, z0, 0, -s], [8.4, 0.4, z0, 0, -s], [8.6, 0.4, z0, 0, s], [9.4, 0.4, z0, 0, s], [15, f.x, f.z]]);
+    return { ...P, ...(t > 5.8 && t < 6.8 ? { shake: true } : {}), ...(t > 8.7 && t < 9.3 && tm === I.win ? { point: true } : {}) }; }
+  if (q.role === 'row') { const r0 = rowPos(tm, q.k), oA = tt => { const c2 = (tt + q.k * 0.75) % 7.5; return c2 < 1.6 ? 4 * tri(c2, 1.6) : 0; }, c = (t + q.k * 0.75) % 7.5, out = oA(t), r = { x: r0.x + (t < 12 ? 0 : oA(12)), z: r0.z };
+    if (t < 12) return { x: r.x + out, z: r.z, fx: c < 0.8 || c >= 1.6 ? 1 : -1, fz: 0, hop: c >= 1.6 };
+    const lp = tt => { const w = tt * 1.1 + q.k; return W(q.ju + 2.2 * Math.cos(w), q.jv + 1.5 * Math.sin(w), -Math.sin(w), Math.cos(w)); }, L = lp(t), d = Math.max(2, Math.hypot(L.x - r.x, L.z - r.z) / 6), k = ease((t - 12) / d);
+    return k >= 1 ? L : { x: r.x + (L.x - r.x) * k, z: r.z + (L.z - r.z) * k, fx: L.x - r.x, fz: L.z - r.z }; }
   // gruppetto che parla: uno di fronte all'altro, qualche passo
   const o = q.first ? 1 : -1; return W(q.cu + o * 0.9 + Math.sin(t * 0.7 + i) * 0.25, q.cv + Math.sin(t * 0.5) * 0.4, -o, 0, { talk: true });
+}
+function refSpot(I, t) { // dove sta l'arbitro durante il riscaldamento
+  if (I.kind === 1) return kfAt(t, [[0, -6, 1.5, -1, 0], [3, -10, 1.5], [6.5, -HW + 1.0, 0.3, -1, 0], [12.4, -HW + 1.0, 0.3, -1, 0], [12.9, -HW + 1.0, 0.3, 0.6, 0.8], [14.6, -HW + 1.0, 0.3, 0.6, 0.8], [15.2, -HW + 1.0, 0.3, -1, 0], [17, -HW + 1.0, 0.3, -1, 0], [19.6, -5, 1.5, 1, 0]]);
+  if (I.kind === 2) return kfAt(t, [[0, -8, 1.5, 1, 0], [2.5, -3, 0.5], [5, -0.7, 0, 1, 0], [9.6, -0.7, 0, 1, 0], [12.5, -8, 1.5], [16, 8, 1.5], [19.6, -4, 1.5, 1, 0]]);
+  const P = 16, k = tri(t, P); return { x: -12 + 24 * ease(k), z: 1.5, fx: ((t % P) < P / 2) ? 1 : -1, fz: 0 };
+}
+function introShot(I, t) { // inquadrature del riscaldamento: [posizione, punto guardato, fov]
+  const sg = I.sg, half = (hs, k0, k) => { const s = sg[hs]; // le tre inquadrature del v108 per una meta' campo
+    if (k0 === 0) { const v = HL * 0.25 + k * HL * 0.4; return [[HW - 3, 2.3, v * s], [-6, 1.1, (v + 6) * s], 44]; }
+    if (k0 === 1) return [[6 - k * 4, 1.7, (HL - 23) * s], [0, 1.2, (HL - 1) * s], 38];
+    return [[42 - k * 6, 7 + k * 16, (HL * 0.2 + k * 8) * s], [0, 0, HL * 0.5 * s], 44]; };
+  const seg = (L) => { for (const [t0, t1, f] of L) if (t < t1 || t1 >= IT.R) return f(Math.min(1, Math.max(0, (t - t0) / (t1 - t0)))); return L[L.length - 1][2](1); };
+  const ring = (hs, k) => { const q = I.plan[hs], s = sg[hs], cx = -q.C.u * s, cz = q.C.v * s, a = 0.4 + k * 1.1; return [[cx + Math.cos(a) * 10, 3.4, cz + Math.sin(a) * 10], [cx, 0.6, cz], 42]; };
+  if (I.kind === 1) { const c = coachSpot(0); return seg([[IT.A, 5.5, k => [[-HW + 6.5, 1.8, c.z + 4 - k * 1.5], [-HW + 0.2, 1.4, c.z], 38]], [5.5, 8.5, k => ring(0, k)], [8.5, IT.F2, k => half(0, 2, k)],
+    [IT.F2, 14.6, k => [[-HW + 9 - k * 2, 2.1, 5.5 - k], [-HW + 0.4, 1.3, 0.8], 38]], [14.6, 17.6, k => ring(1, k)], [17.6, IT.R, k => half(1, 2, k)]]); }
+  if (I.kind === 2) return seg([[IT.A, 5.5, k => [[7, 26 - k * 8, 11], [0, 0, 0], 40]], [5.5, 9.5, k => { const a = 0.3 + k * 0.5; return [[Math.cos(a) * 6, 1.7, Math.sin(a) * 6], [-0.2, 1.4, 0], 40]; }],
+    [9.5, IT.F2, k => [[HW - 2, 3, sg[0] * HL * 0.3], [0, 0.5, sg[0] * HL * (0.42 + k * 0.05)], 46]], [IT.F2, 14.6, k => [[HW - 2, 3, sg[1] * HL * 0.3], [0, 0.5, sg[1] * HL * (0.42 + k * 0.05)], 46]],
+    [14.6, 17.6, k => [[4 - k * 2, 1.8, sg[1] * (HL - 21)], [0, 1.2, sg[1] * (HL - 2)], 40]], [17.6, IT.R, k => half(1, 2, k)]]);
+  if (I.kind === 3) { const r0 = rowPos(0, 0), r1 = rowPos(0, 10), c = coachSpot(0);
+    return seg([[IT.A, 6.5, k => { const z = r0.z + (r1.z - r0.z) * k; return [[-HW + 8, 1.9, z], [-HW + 1.5, 1.3, z + (r1.z - r0.z) * 0.15], 40]; }], [6.5, 9.5, k => [[-HW + 5.5, 1.7, c.z - 4 + k * 2], [-HW + 1.5, 1.2, (r0.z + r1.z) / 2], 42]],
+      [9.5, 12, k => [[-HW + 2.6, 1.3, 3.6 - k * 0.6], [-HW - 1.3, 0.6, 0.6], 40]], [12, 15.5, k => [[-HW - 2 + k * 12, 4 + k * 22, 18], [0, 0, 0], 46]], [15.5, IT.R, k => half(1, 0, k)]]); }
+  const hs = t < IT.F2 ? 0 : 1, t0 = hs ? IT.F2 : IT.A, len = hs ? (IT.R - IT.F2) / 3 : (IT.F2 - IT.A) / 3, sh = Math.min(2, Math.floor((t - t0) / len)), k = Math.min(1, (t - t0 - sh * len) / len);
+  return half(hs, sh, k);
 }
 function introStep(dt, input) {
   const I = intro, g = game, t = (I.t += dt);
@@ -3007,6 +3071,8 @@ function introStep(dt, input) {
   if (I.skip >= 0 && t - I.skip > 0.45) { introFinish(); return; }
   if (t >= I.tEnd) { introFinish(); return; }
   const box = $('intro'); box.classList.toggle('showtitle', t < IT.F0 - 0.2); box.classList.toggle('f0', t >= IT.F0 && t < IT.F1); box.classList.toggle('f1', t >= IT.F2 && t < IT.F3);
+  { const au = I.au || (I.au = {}), once = (k, tt, f) => { if (!au[k] && t >= tt) { au[k] = true; try { f(); } catch (e) {} } }; // v109: caciara del pubblico
+    once('c1', 4.2, () => A.crowdChant()); once('h0', IT.F0, () => A.crowdIntro('cheer', 1)); once('h1', IT.F2, () => A.crowdIntro('cheer', 0.7)); once('r', IT.R, () => A.crowdIntro('roar', 0.9, Math.max(2, I.tEnd - IT.R - 0.3))); }
   const run = t >= IT.R; if (run && !I.snap) { // v108: ognuno corre al suo posto a passo di corsa (al massimo circa 7,5 m/s)
     I.snap = g.players.map(p => ({ x: p.x, z: p.z, d: Math.max(1.2, Math.hypot(I.kp[p.id].x - p.x, I.kp[p.id].z - p.z) / 5) }));
     if (g.fref && I.fk) I.fs = { x: g.fref.x, z: g.fref.z, d: Math.max(1.2, Math.hypot(I.fk.x - g.fref.x, I.fk.z - g.fref.z) / 5) };
@@ -3014,7 +3080,7 @@ function introStep(dt, input) {
   I.gp = {};
   I.rows.forEach((row, tm) => row.forEach((p, i) => {
     let x, z, fx, fz;
-    if (!run) { const w = warmSpot(I, tm, i, row.length, t); x = w.x; z = w.z; fx = w.fx; fz = w.fz; if (w.gk) I.gp[p.id] = w.gk; if (w.talk) I.gp[p.id] = { talk: true }; }
+    if (!run) { const w = warmSpot(I, tm, i, row.length, t); x = w.x; z = w.z; fx = w.fx; fz = w.fz; I.gp[p.id] = w; }
     else { const a = I.snap[p.id], k = ease((t - IT.R) / a.d), kp = I.kp[p.id]; x = a.x + (kp.x - a.x) * k; z = a.z + (kp.z - a.z) * k; fx = kp.fx; fz = kp.fz; }
     const pv = I.prev[p.id], vx = pv ? (x - pv.x) / Math.max(dt, 1e-3) : 0, vz = pv ? (z - pv.z) / Math.max(dt, 1e-3) : 0, sp = Math.min(9, Math.hypot(vx, vz));
     if (run && sp > 0.4) { fx = vx / sp; fz = vz / sp; }
@@ -3023,9 +3089,9 @@ function introStep(dt, input) {
   }));
   g.ball.x = 0; g.ball.z = 0; g.ball.y = 0; g.ball.vx = g.ball.vz = g.ball.vy = 0;
   const F = g.fref;
-  if (F) { // v108: l'arbitro cammina davvero (gambe col tempo del filmato) lungo la meta' campo, poi va al suo posto
+  if (F) { // l'arbitro cammina davvero (gambe col tempo del filmato), poi va al suo posto
     const ox = F.x, oz = F.z;
-    if (!run) { const P = 16, k = tri(t, P); F.x = -12 + 24 * ease(k); F.z = 1.5; F.fx = ((t % P) < P / 2) ? 1 : -1; F.fz = 0; }
+    if (!run) { const P = refSpot(I, t); F.x = P.x; F.z = P.z; F.fx = P.fx; F.fz = P.fz; }
     else { const k = I.fs ? ease((t - IT.R) / I.fs.d) : 1; F.x = I.fs.x + (I.fk.x - I.fs.x) * k; F.z = I.fs.z + (I.fk.z - I.fs.z) * k; const L = Math.hypot(I.fk.x - I.fs.x, I.fk.z - I.fs.z) || 1; F.fx = k < 1 ? (I.fk.x - I.fs.x) / L : -1; F.fz = k < 1 ? (I.fk.z - I.fs.z) / L : 0; }
     const v = Math.hypot(F.x - ox, F.z - oz) / Math.max(dt, 1e-3); F.v = v; F.anim = (F.anim || 0) + dt * Math.max(2, v) * 1.6;
   }
@@ -3033,38 +3099,82 @@ function introStep(dt, input) {
   const W2 = renderer.domElement.clientWidth || 1, H2 = renderer.domElement.clientHeight || 1; introCam.aspect = W2 / H2;
   const C = introCam; let fov = 42;
   if (t < IT.A) { const a = 0.35 + t / IT.A * 0.4; C.position.set(Math.cos(a) * 115, 55 - t * 4, Math.sin(a) * 115); C.lookAt(0, 0, 0); fov = 40; }
-  else if (!run) {
-    const hs = t < IT.F2 ? 0 : 1, s = I.sg[hs], t0 = hs ? IT.F2 : IT.A, len = hs ? (IT.R - IT.F2) / 3 : (IT.F2 - IT.A) / 3, sh = Math.min(2, Math.floor((t - t0) / len)), k = Math.min(1, (t - t0 - sh * len) / len);
-    if (sh === 0) { const v = HL * 0.25 + k * HL * 0.4; C.position.set(HW - 3, 2.3, v * s); C.lookAt(-6, 1.1, (v + 6) * s); fov = 44; } // carrellata bassa tra i gruppi
-    else if (sh === 1) { C.position.set(6 - k * 4, 1.7, (HL - 23) * s); C.lookAt(0, 1.2, (HL - 1) * s); fov = 38; } // dietro al tiratore, il portiere in porta
-    else { C.position.set(42 - k * 6, 7 + k * 16, (HL * 0.2 + k * 8) * s); C.lookAt(0, 0, HL * 0.5 * s); fov = 44; } // gru sopra la meta' campo
-  } else { const k = Math.min(1, (t - IT.R) / (I.tEnd - IT.R)); C.position.set(52 - k * 6, 30 + k * 4, -8 + k * 8); C.lookAt(-4, 0, 0); }
+  else if (!run) { const [p, l, f] = introShot(I, t); C.position.set(p[0], p[1], p[2]); C.lookAt(l[0], l[1], l[2]); fov = f; }
+  else { const k = Math.min(1, (t - IT.R) / (I.tEnd - IT.R)); C.position.set(52 - k * 6, 30 + k * 4, -8 + k * 8); C.lookAt(-4, 0, 0); }
   C.fov = fov; C.updateProjectionMatrix();
 }
-// v108: dopo le pose normali: palloni del riscaldamento, parate del portiere, gesti bassi di chi parla
+// v109: attori mossi dal filmato (allenatore, quarto uomo, riserve): posizione, verso e gambe dalla velocita'
+function introAct(m, P, opts = {}) {
+  const dt = Math.max(poseDt, 1e-3), pv = m.iPrev, sp = pv ? Math.min(9, Math.hypot(P.x - pv.x, P.z - pv.z) / dt) : 0; m.iPrev = { x: P.x, z: P.z };
+  m.iAnim = (m.iAnim || 0) + dt * sp * 1.6; m.root.visible = settings.sprites !== 'swos';
+  m.root.position.set(P.x, 0, P.z); m.root.rotation.set(0, Math.atan2(P.fx, P.fz), 0);
+  pose(m, { state: 'run', speed: sp > 0.3 ? sp : 0, anim: m.iAnim, coach: opts.coach });
+  if (opts.coach && sp <= 0.3) { m.shoulders[1].rotation.set(0.02, 0, -0.2); m.elbows[1].rotation.x = -0.08; m.shoulders[0].rotation.set(0.02, 0, 0.2); m.elbows[0].rotation.x = -0.08; }
+  return sp;
+}
+const talkArm = (m, r, t, ph = 0) => { const w = Math.sin(t * 3.3 + ph); m.shoulders[r].rotation.set(-0.45 - 0.2 * w, 0, r ? -0.15 : 0.15); m.elbows[r].rotation.x = -1.25 - 0.2 * w; }; // braccio piegato, mano sotto la spalla
+const shakeArm = (m, t) => { m.shoulders[1].rotation.set(-0.75 + Math.sin(t * 14) * 0.06, 0, 0.12); m.elbows[1].rotation.x = -0.55; }; // stretta di mano bassa
+const holdArms = (m, k = 1) => { m.shoulders[0].rotation.set(-1.2 * k, 0, 0.1); m.shoulders[1].rotation.set(-1.2 * k, 0, -0.1); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.7 * k; };
+const diveBody = (m, side, k) => { m.body.rotation.z = side * 0.9 * k; m.body.position.y = 0.25 * k; m.shoulders[0].rotation.set(-2.4 * k, 0, 0.2); m.shoulders[1].rotation.set(-2.4 * k, 0, -0.2); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.3 * k; };
+// dopo le pose normali: palloni del riscaldamento, parate, gesti bassi, attori a bordo campo
 function introPost() {
   const I = intro, g = game; if (!I) return; const t = I.t, run = t >= IT.R, sw = settings.sprites === 'swos';
-  ballMesh.visible = run; for (const b of I.balls) b.visible = false; if (run || sw) return;
+  ballMesh.visible = run; for (const b of I.balls) b.visible = false; if (I.coin) I.coin.visible = false; if (sw) return;
   const by = 0.26 * 0.69; let bi = 0; const put = (x, y, z) => { const b = I.balls[bi++]; if (b) { b.visible = true; b.position.set(x, by + y, z); } };
-  I.rows.forEach((row, tm) => {
-    const n = row.length, ph = tm * 1.7, P = i => row[i];
+  const fl = (G, k) => G && G[k];
+  if (!run) I.rows.forEach((row, tm) => {
+    const n = row.length, ph = tm * 1.7, P = i => row[i], s = I.sg[tm];
     for (const [a, b2, off] of I.plan[tm].pairs) { // passaggi a coppie: la palla va e torna rasoterra
-      const c = (t + ph + off) % 2.4, A = c < 1.2 ? P(a) : P(b2), B = c < 1.2 ? P(b2) : P(a), k = Math.min(1, (c % 1.2) / 0.85), ax = A.x + A.fx * 0.5, az = A.z + A.fz * 0.5, bx = B.x + B.fx * 0.5, bz = B.z + B.fz * 0.5;
+      const c = (t + ph + off) % 2.4, A2 = c < 1.2 ? P(a) : P(b2), B = c < 1.2 ? P(b2) : P(a), k = Math.min(1, (c % 1.2) / 0.85), ax = A2.x + A2.fx * 0.5, az = A2.z + A2.fz * 0.5, bx = B.x + B.fx * 0.5, bz = B.z + B.fz * 0.5;
       put(ax + (bx - ax) * k, 0, az + (bz - az) * k); }
-    const gk = P(0), sh = I.plan[tm].shoot > 0 ? P(I.plan[tm].shoot) : null, G = I.gp[gk.id]; if (G && sh) { // tiro al portiere e palla rimandata al tiratore
-      const s = I.sg[tm], spot = { x: 0, z: (HL - 13.5) * s }, c = G.c, hx = gk.x + G.sd * 0.5 * -s, hz = gk.z - s * 0.6;
+    if (I.kind === 1 && I.plan[tm].ring) { const b = ringBall(I, tm, t); put(b.x, 0, b.z); } // torello
+    const gk = P(0), sh = I.plan[tm].shoot > 0 ? P(I.plan[tm].shoot) : null, G = fl(I.gp[gk.id], 'gk'); if (G && sh) { // tiro al portiere e palla rimandata al tiratore
+      const spot = { x: 0, z: (HL - 13.5) * s }, c = G.c, hx = gk.x + G.sd * 0.5 * -s, hz = gk.z - s * 0.6;
       if (c < 0.5) put(spot.x, 0, spot.z);
       else if (c < 1.25) { const k = (c - 0.5) / 0.75; put(spot.x + (hx - spot.x) * k, Math.sin(k * Math.PI) * 0.9 + k * (G.sd > 0 ? 0.6 : 0.2), spot.z + (hz - spot.z) * k); }
       else if (c < 2.6) put(hx, G.sd > 0 ? 0.8 : 0.4, hz);
       else { const k = Math.min(1, (c - 2.6) / 0.9); put(hx + (spot.x - hx) * k, 0, hz + (spot.z - hz) * k); }
       const m = meshes[gk.id]; if (m && G.k > 0) { // piccolo tuffo (una volta) o presa a mezza altezza (l'altra)
-        const dive = Math.floor((t + ph) / 7.2) % 2 === 0, k = G.k;
-        if (dive) { m.body.rotation.z = -G.sd * s * 0.9 * k; m.body.position.y = 0.25 * k; m.shoulders[0].rotation.set(-2.4 * k, 0, 0.2); m.shoulders[1].rotation.set(-2.4 * k, 0, -0.2); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.3 * k; }
-        else { m.shoulders[0].rotation.set(-1.2 * k, 0, 0.1); m.shoulders[1].rotation.set(-1.2 * k, 0, -0.1); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.7 * k; }
-      } }
-    row.forEach(p => { const q = I.gp[p.id], m = meshes[p.id]; if (!q || !q.talk || !m) return; // parlano: un braccio piegato che accompagna le parole, mani sotto le spalle
-      const w = Math.sin(t * 3.3 + p.id * 1.9), r = p.id % 2; m.shoulders[r].rotation.set(-0.45 - 0.2 * w, 0, r ? -0.15 : 0.15); m.elbows[r].rotation.x = -1.25 - 0.2 * w; });
+        if (Math.floor((t + ph) / 7.2) % 2 === 0) diveBody(m, -G.sd * s, G.k); else holdArms(m, G.k); } }
+    const G2 = fl(I.gp[gk.id], 'gk2'); if (G2) { // sorteggio: il portiere e la riserva si passano la palla con le mani
+      const ri = g.bench[tm] ? g.bench[tm].findIndex(b => b.role === 'GK') : -1, rm = ri >= 0 ? benchFig[tm][ri] : null, mg = meshes[gk.id];
+      const seat = { x: S.BENCH.x - 0.4, z: S.BENCH.z[tm] + (ri - 2) * 1.3 }, w1 = { x: -HW + 1.2, z: S.BENCH.z[tm] }, spot = { x: -0.5 * s, z: (HL - 11) * s };
+      const d1 = Math.hypot(w1.x - seat.x, w1.z - seat.z) / 6.5, d2 = Math.hypot(spot.x - w1.x, spot.z - w1.z) / 6.5, tA = 0.3 + d1 + d2, tB = 18.5;
+      const th = { x: gk.x, y: 1.1, z: gk.z - s * 0.45 };
+      if (rm) { const R0 = kfAt(t, [[0.3, seat.x, seat.z, 1, 0], [0.3 + d1, w1.x, w1.z], [tA, spot.x, spot.z, 0, s], [tB, spot.x, spot.z, 0, s], [tB + d2, w1.x, w1.z], [tB + d2 + d1, seat.x, seat.z, 1, 0]]);
+        introAct(rm, R0); const rh = { x: R0.x, y: 1.1, z: R0.z + s * 0.45 }, live = t > tA + 0.2 && t < tB - 0.2, c = G2.c;
+        if (!live) { put(th.x, th.y, th.z); if (mg) holdArms(mg); }
+        else { const arc = (A2, B, k) => put(A2.x + (B.x - A2.x) * k, A2.y + (B.y - A2.y) * k + Math.sin(k * Math.PI) * 2.2, A2.z + (B.z - A2.z) * k);
+          if (c < 0.8) arc(th, rh, c / 0.8); else if (c < 1.6) { put(rh.x, rh.y, rh.z); holdArms(rm); } else if (c < 2.4) arc(rh, th, (c - 1.6) / 0.8); else { put(th.x, th.y, th.z); if (mg) holdArms(mg); }
+          if (mg && G2.k > 0) diveBody(mg, -G2.sd * s, G2.k); else if (mg && c >= 2.2) holdArms(mg); } }
+      else { put(th.x, th.y, th.z); if (mg) holdArms(mg); } }
+    row.forEach(p => { const q = I.gp[p.id], m = meshes[p.id]; if (!q || !m) return;
+      if (q.talk) talkArm(m, p.id % 2, t, p.id * 1.9); // parlano: un braccio piegato che accompagna le parole
+      if (q.nod) { m.body.rotation.x = 0.12 + 0.07 * Math.sin(t * 5); } // annuisce ai consigli dell'allenatore
+      if (q.shake) shakeArm(m, t);
+      if (q.point) { m.shoulders[1].rotation.set(-0.85, 0, -0.1); m.elbows[1].rotation.x = -0.25; } // indica la meta' campo, braccio verso il basso
+      if (q.hop) m.root.position.y = Math.abs(Math.sin(t * 6 + p.id)) * 0.15; });
   });
+  if (run) return;
+  const F = g.fref;
+  if (I.kind === 1) { // ultimi consigli: l'allenatore parla con un giocatore; l'arbitro col quarto uomo e un capitano
+    const c = coachSpot(0), cm = benchCoach[0]; if (cm) { const sp = introAct(cm, kfAt(t, [[0, -HW - 0.4, c.z, 1, 0], [9.6, -HW - 0.4, c.z, 1, 0], [11, c.x, c.z, 1, 0]]), { coach: true }); if (sp < 0.3 && t < 9.4) talkArm(cm, 1, t); }
+    if (F && t > 6.6 && t < 17) { if (t > 13 && t < 14.2) shakeArm(refMesh, t); else talkArm(refMesh, 0, t, 1); }
+    if (t > 7 && t < 17 && Math.abs(fourth.root.position.x - (-HW - 1.9)) < 0.3) talkArm(fourth, 1, t, 2.5);
+  }
+  if (I.kind === 2 && I.coin && t > 7.1 && t < 9.4) { // sorteggio: la moneta sale dalla mano dell'arbitro e ricade a terra
+    const k = Math.min(1, (t - 7.1) / 1.2), y = 1.3 * (1 - k) + 0.02 * k + 3.0 * Math.sin(Math.PI * k);
+    I.coin.visible = true; I.coin.position.set(-0.3, Math.max(0.02, y), 0); I.coin.rotation.x = k < 1 ? t * 22 : Math.PI / 2; if (t < 7.3) { refMesh.shoulders[1].rotation.set(-0.6, 0, -0.1); refMesh.elbows[1].rotation.x = -0.9; } }
+  if (I.kind === 3) { // ultima fila: l'allenatore passa dietro la fila e da' pacche sulla spalla; il quarto uomo controlla i tacchetti
+    const c = coachSpot(0), cm = benchCoach[0], x = -HW + 1.1, L = [[0, c.x, c.z, 1, 0]];
+    for (let k = 0; k <= 10; k++) { const z = rowPos(0, k).z, ta = 2.6 + k * 0.8; L.push([ta, x, z, 1, 0], [ta + 0.5, x, z, 1, 0]); }
+    L.push([13.4, c.x, c.z, 1, 0]);
+    if (cm) { const sp = introAct(cm, kfAt(t, L), { coach: true }); if (sp < 0.3 && t > 2.6 && t < 11.4) { cm.shoulders[1].rotation.set(-1.0 + 0.15 * Math.sin(t * 9), 0, -0.1); cm.elbows[1].rotation.x = -1.0; } }
+    const j = g.bench[0] ? Math.max(0, g.bench[0].findIndex(b => b.role !== 'GK')) : -1, bm = j >= 0 ? benchFig[0][j] : null;
+    if (bm) { const seat = { x: S.BENCH.x - 0.4, z: S.BENCH.z[0] + (j - 2) * 1.3 }; introAct(bm, kfAt(t, [[0.5, seat.x, seat.z, 1, 0], [3, -HW - 0.6, 0.9, 1, 0], [11.5, -HW - 0.6, 0.9, 1, 0], [14, seat.x, seat.z, 1, 0]]));
+      const lg = t > 4 && t < 6.5 ? 0 : t > 7 && t < 9.5 ? 1 : -1; if (lg >= 0) { bm.hips[lg].rotation.x = 0.7; bm.knees[lg].rotation.x = 1.7; } }
+    if (g.cfg.refOn !== false) { introAct(fourth, { x: -HW - 1.7, z: 0.9, fx: 1, fz: 0 }); if (t > 3 && t < 11.5) { fourth.body.rotation.x = 0.45; fourth.shoulders[0].rotation.set(-0.5, 0, 0.15); fourth.shoulders[1].rotation.set(-0.5, 0, -0.15); fourth.elbows[0].rotation.x = fourth.elbows[1].rotation.x = -0.3; } }
+  }
 }
 function showPresentationList(go, info = {}) {
   presentGo = go; const g = game;
@@ -3113,9 +3223,9 @@ $('optback').addEventListener('click', () => openOptSub(null));
 $('optclose').addEventListener('click', () => { if (optSub) { openOptSub(null); return; } if (optionsReturn === 'pause') showMenu('pause'); else showMenu('menu'); });
 
 // pausa
-function openPause() { if (!started || menuName) return; focusIdx.pause = 0; $('pause').classList.remove('exitmode'); startPauseBg(); showMenu('pause'); }
+function openPause() { if (!started || menuName) return; focusIdx.pause = 0; $('pause').classList.remove('exitmode', 'ht'); $('pause').querySelector('h2').textContent = 'PAUSA'; $('resume').textContent = 'Riprendi'; startPauseBg(); showMenu('pause'); }
 let resumeT = 0; // v104: uscendo dagli highlights della pausa si vede la scena vera ferma un attimo prima di ripartire
-function resumeGame() { if (menuName === 'pause' && pauseBg) { resumeT = 1.5; message('PRONTI…', 1.4); } for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; pauseBg = null; rc.init = false; document.body.classList.remove('menuenv'); if (musWant) menuMusic(false); if (game) game.prevFire = true; keys.clear(); }
+function resumeGame() { const ht = !!(game && game.htFlow && game.htFlow.ph === 'menu'); if (menuName === 'pause' && pauseBg && !ht) { resumeT = 1.5; message('PRONTI…', 1.4); } for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; pauseBg = null; rc.init = false; document.body.classList.remove('menuenv'); if (musWant) menuMusic(false); if (game) game.prevFire = true; keys.clear(); if (ht) { $('pause').classList.remove('ht'); htFastForward(); } }
 $('pausebtn').addEventListener('click', openPause);
 // v72: cambio inquadratura anche col dito (icona della telecamera in alto)
 // v90: volo tipo drone tra un'inquadratura e l'altra (0,7 s), con fermo immagine opzionale
@@ -3300,7 +3410,7 @@ function hud() {
 const label = $('label');
 const v3 = new THREE.Vector3();
 function updateLabel() {
-  label.style.display = replay || (menuName === 'pause' && pauseBg) ? 'none' : ''; // v104: niente numero sospeso sugli highlights della pausa
+  label.style.display = replay || (hlMenu() && pauseBg) ? 'none' : ''; // v104: niente numero sospeso sugli highlights della pausa
   if (replay) return;
   const p = game.players[game.controlled];
   v3.set(p.x, 3.25, p.z).project(camera);
@@ -3386,6 +3496,7 @@ function drawStretcher(g) {
     pose(m, { state: 'run', speed: moving ? 3.5 : 0, anim: t * 7 + i }); m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -0.35; m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.4; });
   if ((loaded || S.phase === 'load') && meshes[S.id]) { const vm = meshes[S.id]; if (loaded) { vm.root.position.set(S.x, 0.62 * sc, S.z); } vm.root.rotation.y = ang; } // v105: centrato sulla barella // sdraiato lungo la barella
 }
+let jkToss = null; const jkBundle = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.32), new THREE.MeshLambertMaterial({ color: 0x333333 })); jkBundle.visible = false; scene.add(jkBundle);
 function drawFrame(g = game) {
   updatePuffs(g);
   g.players.forEach((p, i) => {
@@ -3414,7 +3525,14 @@ function drawFrame(g = game) {
     }
     if (sprites[i]) sprites[i].spr.visible = false;
     pose(m, { state: diving ? 'dive' : p.state, anim: p.anim, speed: Math.hypot(p.vx, p.vz), hT: p.hT, ...extra });
+    if (m.jk && !m.jkOff) { // v109: chi entra si toglie la giacca della tuta a bordo campo (una manica alla volta, braccia basse) e la lancia in panchina
+      const sq = g.subSeq, it = sq && sq.list[sq.i], ent = it && it.pid === i && (sq.phase === 'start' || sq.phase === 'walk'), k = ent && sq.phase === 'walk' ? sq.t / 0.8 : 0;
+      if (!ent && !(sq && sq.list.some((o, j) => j > sq.i && o.pid === i)) || k >= 1) { m.jkOff = true; for (const o of m.jk.all) o.visible = false; if (ent || k >= 1) jkToss = { t0: performance.now() / 1000, x: p.x, z: p.z, team: p.team }; }
+      else if (k > 0) { if (k < 0.45) { m.shoulders[0].rotation.set(0.7 * Math.sin(k / 0.45 * Math.PI), 0, 0.3); m.elbows[0].rotation.x = -0.3; } else { m.shoulders[1].rotation.set(0.7 * Math.sin((k - 0.45) / 0.55 * Math.PI), 0, -0.3); m.elbows[1].rotation.x = -0.3; }
+        for (const o of m.jk.side[0]) o.visible = k < 0.45; } }
   });
+  { const J = jkToss, tt = J ? performance.now() / 1000 - J.t0 : 9; jkBundle.visible = tt < 0.55 && settings.sprites !== 'swos'; // la giacca vola sulla panchina
+    if (jkBundle.visible) { const k = tt / 0.55, bx = S.BENCH.x - 0.4, bz = S.BENCH.z[J.team]; jkBundle.position.set(J.x + (bx - J.x) * k, 1.2 + Math.sin(k * Math.PI) * 1.2 - k * 0.6, J.z + (bz - J.z) * k); jkBundle.rotation.set(k * 5, k * 3, 0); jkBundle.material.color.setHex(new THREE.Color((TEAM_COLORS[J.team] || {}).shirt ?? 0x333333).multiplyScalar(0.5).getHex()); } }
   // v103: a fine tempo l'arbitro entra a prendere il pallone (g.bref)
   const F = g.fref, r = g.ref || (g.bref ? { ...g.bref, state: g.bref.state === 'wait' || g.bref.state === 'pick' ? 'stand' : 'walk' } : F && !g.so && (g.mode !== 'halftime' || g.htBack) && g.mode !== 'fulltime' && F.x > -(HW + 6.2) ? { ...F, state: F.v > 0.4 ? 'walk' : 'stand', field: true } : null); // v106: al rientro esce dal tunnel
   refMesh.root.visible = !!r; refMesh.blob.visible = false;
@@ -3477,11 +3595,11 @@ function drawFrame(g = game) {
   { const fat = !!(g.cfg && g.cfg.fatigue), en = fat ? (cp.en ?? 1) : 1, col = en > 0.6 ? 0x6fe36f : en > 0.35 ? 0xffd23a : 0xff3b30;
     marker.material.color.setHex(fat ? col : 0xffffff);
     marker.material.opacity = 1; if (fat && en < 0.12 && Math.floor(performance.now() / 180) % 2) marker.material.color.setHex(0x661010); }
-  marker.visible = g.mode !== 'fulltime' && g.mode !== 'replay';
+  marker.visible = g.mode !== 'fulltime' && g.mode !== 'replay' && !intro; // v109: niente rombo durante l'ingresso in campo
   marker.position.set(cp.x, 2.75 + Math.sin(performance.now() / 180) * 0.08, cp.z);
   marker.rotation.y = performance.now() / 400;
-  { const tk = tagKey(); markerShell.visible = cp.team === 0 && isTagged(tk, cp.name); let k = 0; // v105: rombo con cornice blu sui giocatori marcati
-    for (const p of g.players) if (p.team === 0 && !p.off && p !== cp && k < tagMarks.length && isTagged(tk, p.name) && Math.abs(p.x) < HW + 4) { const m = tagMarks[k++];
+  { const tk = tagKey(); const hasB = q => g.dribbler === q.id || !!(g.gkHold && g.gkHold.id === q.id); markerShell.visible = cp.team === 0 && isTagged(tk, cp.name) && hasB(cp); let k = 0; /* v109: la cornice blu solo quando il giocatore marcato ha la palla */ // v105: rombo con cornice blu sui giocatori marcati
+    for (const p of g.players) if (p.team === 0 && !p.off && p !== cp && k < tagMarks.length && isTagged(tk, p.name) && hasB(p) && Math.abs(p.x) < HW + 4) { const m = tagMarks[k++];
       m.visible = marker.visible && settings.sprites !== 'swos'; m.position.set(p.x, 2.75, p.z); m.rotation.y = performance.now() / 400; }
     for (; k < tagMarks.length; k++) tagMarks[k].visible = false; }
 }
@@ -3660,6 +3778,26 @@ function recordFrame() {
 }
 // v103: highlights automatici (gol, parate, pali, cartellini, rovesciate) in ordine cronologico, per lo sfondo della pausa
 let autoHL = [], pendHL = [], pauseBg = null;
+const hlMenu = () => menuName === 'pause' || (menuName === 'stats' && statsReturn === 'final'); // menu' con gli highlights sotto
+// v109: intervallo: a meta' dell'uscita dissolvenza e menu' dell'intervallo (highlights e musica); alla ripresa si riparte dal rientro gia' a meta'
+let htSnap = false;
+const fadeEl = (() => { const d = document.createElement('div'); d.id = 'htfade'; document.body.appendChild(d); return d; })();
+function fadeBlack(on, instant) { if (instant) { fadeEl.style.transition = 'none'; fadeEl.classList.toggle('on', on); void fadeEl.offsetWidth; fadeEl.style.transition = ''; } else fadeEl.classList.toggle('on', on); }
+function breakTick(dt) {
+  const g = game; if (!g || replay || g.so || !started || menuName || noteOpen) return;
+  if (g.mode === 'halftime' && !g.htBack && !g.htFlow && g.modeT >= 3) { g.htFlow = { ph: 'fo', t: 0 }; fadeBlack(true); }
+  const F = g.htFlow; if (F && F.ph === 'fo') { F.t += dt; if (F.t >= 0.5) { F.ph = 'menu'; openHalftime(); fadeBlack(false); } }
+}
+function openHalftime() {
+  const g = game; $('pause').classList.remove('exitmode'); $('pause').classList.add('ht');
+  $('pause').querySelector('h2').textContent = `INTERVALLO · ${g.score[0]} - ${g.score[1]}`; $('resume').textContent = g.half >= 2 ? 'Riprendi' : 'Secondo tempo';
+  focusIdx.pause = 0; startPauseBg(); showMenu('pause');
+}
+function htFastForward() { // la partita va avanti senza disegnarla: fine dell'uscita, poi rientro fin quasi ai posti
+  const g = game, inp = { dx: 0, dz: 0, fire: false }; let n = 0;
+  while (n++ < 60 * 45 && g.mode === 'halftime' && !(g.htBack && g.modeT >= 3.5)) { S.step(g, inp, STEP); recStep(inp); handleEvents(); recordFrame(); }
+  g.htFlow = null; htSnap = true; fadeBlack(true, true); setTimeout(() => fadeBlack(false), 60);
+}
 function markHL(kind, label, prio) {
   if (!game || game.so) return;
   const q = pendHL[pendHL.length - 1];
@@ -3919,6 +4057,11 @@ function renderBench() {
   for (const k of TAC_KEYS) { const b = document.createElement('button'); b.textContent = TAC_NAMES[k]; b.classList.toggle('sel', t.tactic === k);
     b.addEventListener('click', () => { S.setTactic(g, 0, k); settings.tactic = k; saveSettings(); message(`TATTICA ${TAC_NAMES[k]}`, 1.2); renderBench(); }); tb.appendChild(b); }
   const sk = p => Math.round((p.sk.spd + p.sk.ctl + p.sk.pas + p.sk.sho + p.sk.tac + p.sk.hea) / 6 * 10) / 10;
+  { const sp = $('bnsp'); if (sp) { sp.innerHTML = ''; // v109: rigorista e tiratore di punizioni (se non si sceglie: il miglior tiro in campo)
+      for (const [k, lab] of [['pk', 'RIGORISTA'], ['fk', 'PUNIZIONI']]) { const b = document.createElement('button'), nm = t[k], q = nm && g.players.find(x => x.team === 0 && !x.off && x.name === nm);
+        b.innerHTML = `${lab}: ${q ? `${q.name.toUpperCase()} <b>T${q.sk.sho}</b>` : 'AUTOMATICO'}`; b.classList.toggle('sel', bn.sp === k);
+        b.addEventListener('click', () => { bn.sp = bn.sp === k ? null : k; bn.out = null; renderBench(); }); sp.appendChild(b); } }
+    $('bench').classList.toggle('spmode', bn.stage === 'coach' && !!bn.sp); }
   const on = $('bnon'); on.innerHTML = '';
   // v92: titolari in ordine di posizione (portiere, poi i posti del modulo): dopo uno scambio si vedono invertiti
   const onField = g.players.filter(p => p.team === 0 && (!p.off || p.injOut)).sort((p, q) => (p.slot ?? -1) - (q.slot ?? -1));
@@ -3929,8 +4072,10 @@ function renderBench() {
     // v94: stanchezza in % (colore come il rombo) e forma, per capire chi cambiare
     const en = Math.round((p.en ?? 1) * 100), enc = en > 60 ? '#6fe36f' : en > 35 ? '#ffd23a' : '#ff5040';
     const fm = league && match.league && league.ps[league.me] && league.ps[league.me][p.name] ? ' ' + LG.formArrow(league.ps[league.me][p.name].f) : '';
-    b.innerHTML = `<span>${p.num} ${p.name}${p.injOut ? ' ✚ FUORI' : p.injured || p.hurt > 0 ? ' ✚' : ''}${q ? ' ⇄' : ''}</span><span>${g.cfg.fatigue ? `<b style="color:${enc}">${en}%</b>${fm} · ` : ''}${roleTxt(p)} ${sk(p)}</span>`;
+    const spTag = (t.pk === p.name ? '<i class="spt">RIG</i>' : '') + (t.fk === p.name ? '<i class="spt">PUN</i>' : '');
+    b.innerHTML = `<span>${p.num} ${p.name}${spTag}${p.injOut ? ' ✚ FUORI' : p.injured || p.hurt > 0 ? ' ✚' : ''}${q ? ' ⇄' : ''}</span><span>${bn.stage === 'coach' && bn.sp ? `<b class="bigt">T${p.sk.sho}</b>` : `${g.cfg.fatigue ? `<b style="color:${enc}">${en}%</b>${fm} · ` : ''}${roleTxt(p)} ${sk(p)}`}</span>`;
     b.addEventListener('click', () => {
+      if (bn.stage === 'coach' && bn.sp) { if (p.role === 'GK' || p.off) { message('NON IL PORTIERE', 1.2); return; } const k = bn.sp; t[k] = t[k] === p.name ? null : p.name; spSave(t.name, k, t[k]); message(`${k === 'pk' ? 'RIGORISTA' : 'PUNIZIONI'}: ${t[k] ? p.name.toUpperCase() : 'AUTOMATICO'}`, 1.4); bn.sp = null; renderBench(); return; } // v109
       // v90: scegliendo due giocatori in campo si scambiano di posizione (es. centrocampista con attaccante, o uno in porta)
       if (bn.stage === 'out' && bn.in != null) { bn.out = p.id; $('bngo').click(); return; }
       if (bn.out != null && bn.out !== p.id && bn.in == null) { const A0 = game.players[bn.out]; if (S.swapPlayers(game, 0, bn.out, p.id)) message(`${A0.name.toUpperCase()} ⇄ ${p.name.toUpperCase()}`, 1.6); bn.out = null; renderBench(); return; }
@@ -3951,7 +4096,8 @@ $('exitno').addEventListener('click', () => { $('pause').classList.remove('exitm
 $('bnclose').addEventListener('click', () => { if (bn.stage && bn.stage !== 'pick') { bn.stage = 'pick'; bn.in = bn.out = null; focusIdx.bench = 0; renderBench(); return; } if (started) resumeGame(); });
 $('bngo').addEventListener('click', () => {
   if (bn.out == null || bn.in == null) { message('SCEGLI CHI ESCE E CHI ENTRA', 1.4); return; }
-  const ok = S.requestSub(game, 0, bn.out, bn.in);
+  const n0 = game.events.length, ok = S.requestSub(game, 0, bn.out, bn.in);
+  { const nw = game.events.splice(n0); if (nw.length) { const sv = game.events; game.events = nw; handleEvents(); game.events = sv; } } // v109: a palla ferma il cambio e' immediato: il suo avviso va gestito subito (prima si perdeva e chi entrava non veniva ridisegnato)
   message(ok ? (game.mode === 'play' ? 'CAMBIO ALLA PROSSIMA PALLA FERMA' : 'CAMBIO FATTO') : 'CAMBIO NON POSSIBILE', 1.6);
   bn.out = bn.in = null; bn.stage = 'pick'; renderBench();
   if (ok && started) resumeGame(); // v90: "Fai il cambio" chiude subito la schermata
@@ -4095,7 +4241,7 @@ function frameBody(now) {
   benchTaps();
   if (menuName === 'teamsel') tsAnim(dt);
   if (replay) { acc = 0; advanceReplay(dt); if (menuName) pollMenuPad(dt); }
-  else if (menuName) { acc = 0; pollMenuPad(dt); if (menuName === 'pause' && pauseBg) advancePauseBg(dt); }
+  else if (menuName) { acc = 0; pollMenuPad(dt); if (hlMenu() && pauseBg) advancePauseBg(dt); }
   else if (intro) { acc = 0; introStep(dt, input); }
   else if (noteOpen) { acc = 0; }
   else if (!document.body.classList.contains('portrait')) {
@@ -4117,14 +4263,17 @@ function frameBody(now) {
   // v70: dopo il fischio si festeggia (o si piange) e si esce dal campo; le statistiche arrivano dopo (fire per vederle subito)
   if (game && game.mode === 'fulltime' && !menuName && !replay && !noteOpen) {
     const inF = input.fire; if (inF && !ftFirePrev && game.modeT > 1.2) game.ftSkip = true; ftFirePrev = inF;
+    if (!game.ftFlow && game.modeT >= 4 && !game.statsShown) { game.ftFlow = { t: 0 }; fadeBlack(true); } // v109: dopo qualche secondo di esultanza dissolvenza sul menu' finale con gli highlights
+    if (game.ftFlow && !game.statsShown) { game.ftFlow.t += dt; if (game.ftFlow.t >= 0.5) game.ftSkip = true; }
     if (game.ftIn || game.modeT > 31 || game.ftSkip) { // v94: le statistiche (e il registro) quando sono tutti nel tunnel
       // v90: registro e video si salvano solo adesso: salvarli al fischio bloccava il gioco per qualche secondo (giocatori immobili)
       if (!game.statsShown) { game.statsShown = true; try { if (rec && !rec.saved) recDownload(true); } catch (e) { console.error(e); } }
-      openStats(true);
+      startPauseBg(); openStats(true); fadeBlack(false);
     }
   }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show'); placeMessage(); }
-  const RP = replay || (menuName === 'pause' && pauseBg ? pauseBg : null); /* v103: sfondo della pausa con gli highlights */
+  breakTick(dt); // v109: intervallo con dissolvenza e highlights
+  const RP = replay || (hlMenu() && pauseBg ? pauseBg : null); /* v103: sfondo della pausa con gli highlights (v109: anche all'intervallo e nel menu' finale) */
   const view = RP ? replayView(RP) : game;
   // v86: fluidita': il gioco si calcola 60 volte al secondo, ma si disegna a meta' strada tra gli ultimi due calcoli
   // (sugli schermi a 120 Hz prima un fotogramma si ripeteva e uno saltava: movimento a scatti)
@@ -4132,7 +4281,7 @@ function frameBody(now) {
   { const wb = RP ? view.ball : game.ball; updateWeather((menuName || noteOpen) ? 0 : dt, wb.x, wb.z); }
   outlineMat.visible = !camBehind(); // v56: niente contorno scuro nella vista da dietro (da vicino si vedeva a pezzi)
   drawFrame(view); if (intro) introPost();
-  updateRoofFade(dt); xfadeTick(dt);
+  xfadeTick(dt);
   if (menuName === 'bench' && !replay) { benchCamera(dt); stadiumCull(tvCam); renderer.render(scene, tvCam); }
   else if (RP && RP.cam !== 'swos') { updateReplayCam(view, dt, RP); stadiumCull(pcam); renderer.render(scene, pcam); }
   else if (intro) { stadiumCull(introCam); renderer.render(scene, introCam); } // v107: ingresso in campo
@@ -4142,7 +4291,7 @@ function frameBody(now) {
     if (!replay && (game.mode === 'fulltime' || (game.mode === 'halftime' && !game.htBack))) { // v95: all'uscita la telecamera va verso il centro, dove c'e' il tunnel
       const k = Math.min(1, game.modeT / 3); tgt = { x: -HW * 0.45 * k, y: 0, z: game.ball.z * (1 - k), vx: 0, vz: 0 };
     }
-    updateCamera(dt, fadeLevel() > 0.95, tgt);
+    updateCamera(dt, fadeLevel() > 0.95 || htSnap, tgt); htSnap = false;
     const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine
     if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); stadiumCull(rcam, rcam !== camera); /* v101: durante il volo tetto e tribune vicine sempre nascosti (lo sfarfallio era il doppio controllo, gia' tolto) */ /* v97: una sola volta per fotogramma (prima due: tribune e tetto accesi e spenti di continuo durante la gru) */ /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); /* v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) */ if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
     if (xfadeSnap) { xfadeSnap = false; xfadeStart(); } // v106: fine del volo: l'ultima immagine del volo sfuma su quella nuova (niente scatto)
@@ -4155,7 +4304,7 @@ function frameBody(now) {
     }
   }
   if (game) { const b = game.ball, ex0 = Math.max(0, Math.min(1, 1 - (S.PITCH.L / 2 - Math.abs(b.z)) / 32)); updateCrowd(menuName || noteOpen ? 0 : dt, game.mode === 'goal' ? 1 : game.mode === 'fulltime' ? 0.9 : 0); void ex0; }
-  if (audio && game) { const b = game.ball, ex = Math.max(0, Math.min(1, 1 - (S.PITCH.L / 2 - Math.abs(b.z)) / 32)); A.crowdTick(dt, game.mode === 'play' ? ex * ex : 0.1, !!menuName || !!replay || !started); }
+  if (audio && game) { const b = game.ball, ex = Math.max(0, Math.min(1, 1 - (S.PITCH.L / 2 - Math.abs(b.z)) / 32)); A.crowdTick(dt, intro ? 0.55 : game.mode === 'play' ? ex * ex : 0.1, intro ? false : !!menuName || !!replay || !started); } /* v109: nell'ingresso in campo il pubblico e' piu' caldo */
   // v90b: con le telecamere TV e da dietro il radar sta sempre in basso a destra, girato nel verso del gioco
   { const corner = radarOverlay && radarW && (tvMode() || camBehind()) && !replay;
     document.body.classList.toggle('radarcorner', false);

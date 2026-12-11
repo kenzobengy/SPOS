@@ -217,6 +217,12 @@ export function crowdGoal() { // v69: solo brusio: boato di rumore che si gonfia
 }
 export function crowdOoh() { if (!ctx) return; const t = now(); if (clip.uuh) { const c = playClip('uuh', 0.8, 0.95 + Math.random() * 0.1, 0.1); c.g.gain.setTargetAtTime(0.0001, t + 3.2, 0.6); c.s.stop(t + 6); return; } noise(crowd, t, 1.6, 'bandpass', 520, 0.6, 0.35, 0.25); }
 export function crowdBoo() { if (!ctx) return; const t = now(); if (clip.fischi) { const c = playClip('fischi', 0.6, 1, 0.15); c.g.gain.setTargetAtTime(0.0001, t + 3, 0.6); c.s.stop(t + 6); return; } noise(crowd, t, 1.8, 'lowpass', 380, 0.7, 0.3, 0.3); }
+export function crowdIntro(kind, vol = 1, hold = 4) { // v109: ingresso in campo: applausi e fischi all'arrivo delle formazioni, boato che si spegne sul fischio d'inizio
+  if (!ctx) return; const t = now();
+  if (kind === 'cheer') { if (clip.fischi) { const c = playClip('fischi', 0.6 * vol, 1, 0.3); c.g.gain.setTargetAtTime(0.0001, t + 4, 0.8); c.s.stop(t + 8); } else applause(t, 3.5, 0.25 * vol); return; }
+  const k = clip.gol ? 'gol' : clip.gol2 ? 'gol2' : null;
+  if (k) { const c = playClip(k, 0.75 * vol, 1, 1.2); c.g.gain.setTargetAtTime(0.0001, t + hold, 0.25); c.s.stop(t + hold + 2); } else applause(t, hold, 0.3 * vol);
+}
 export function crowdCheer() { if (!ctx) return; if (clip.fischi) { const t = now(), c = playClip('fischi', 0.55, 1, 0.2); c.g.gain.setTargetAtTime(0.0001, t + 6, 1); c.s.stop(t + 11); return; } applause(now(), 3, 0.22); }
 function chant() { // battimani a tempo "clap clap, clap-clap-clap" e un coro di due note
   const t = now(), beat = 0.42, pat = [0, 1, 2, 2.5, 3];

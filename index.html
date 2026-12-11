@@ -226,10 +226,11 @@
   #intro .ifp { position: relative; height: 270px; background: repeating-linear-gradient(180deg, #2f7d32 0 27px, #2a7230 27px 54px); border: 2px solid rgba(255,255,255,.75); border-radius: 3px; }
   #intro .ifl { position: absolute; left: 25%; right: 25%; bottom: 0; height: 15%; border: 2px solid rgba(255,255,255,.75); border-bottom: 0; } #intro .ifp::before { content: ''; position: absolute; left: 50%; top: -30px; width: 60px; height: 60px; margin-left: -30px; border: 2px solid rgba(255,255,255,.75); border-radius: 50%; clip-path: inset(30px 0 0 0); }
   #intro .ifd { position: absolute; transform: translate(-50%, -50%); text-align: center; line-height: 1; }
-  #intro .ifd i { display: inline-block; font-style: normal; width: 22px; height: 22px; line-height: 22px; border-radius: 50%; font-size: 11px; border: 2px solid rgba(0,0,0,.55); }
-  #intro .ifd s { display: block; text-decoration: none; font-size: 9px; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; margin-top: 1px; white-space: nowrap; }
-  @media (max-height: 460px) { #intro .ivs { font-size: 19px; } #intro .il3 { font-size: 15px; } #intro .icr { width: 36px; height: 40px; } #intro .iform { width: 190px; padding: 6px 8px 8px; } #intro .ifp { height: 170px; } #intro .ifn { font-size: 14px; } #intro .ifm { font-size: 10px; } #intro .ifd i { width: 17px; height: 17px; line-height: 17px; font-size: 9px; } #intro .ifd s { font-size: 7px; } }
+  #intro .ifd i { display: inline-block; font-style: normal; width: 17px; height: 17px; line-height: 17px; border-radius: 50%; font-size: 9px; border: 1.5px solid rgba(0,0,0,.6); }
+  #intro .ifd s { display: block; text-decoration: none; font-size: 8px; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; margin-top: 1px; white-space: nowrap; }
+  @media (max-height: 460px) { #intro .ivs { font-size: 19px; } #intro .il3 { font-size: 15px; } #intro .icr { width: 36px; height: 40px; } #intro .iform { width: 190px; padding: 6px 8px 8px; } #intro .ifp { height: 170px; } #intro .ifn { font-size: 14px; } #intro .ifm { font-size: 10px; } #intro .ifd i { width: 14px; height: 14px; line-height: 14px; font-size: 8px; } #intro .ifd s { font-size: 6.5px; } }
   /* v103: pausa: menu a sinistra, dietro scorrono gli highlights della partita in ordine cronologico */
+  #htfade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 19; transition: opacity .45s; } #htfade.on { opacity: 1; }
   #pause.show { background: linear-gradient(90deg, rgba(0,0,0,.6) 0, rgba(0,0,0,.25) 45%, rgba(0,0,0,0) 70%); justify-content: flex-start; }
   #pause .panel { margin-left: 3vw; max-width: 340px; background: rgba(10,30,10,.82); }
   #pause .btns.wrap { flex-direction: column; } #pause .btns.wrap button { flex: 0 0 auto !important; text-align: left; }
@@ -263,6 +264,10 @@
   @keyframes blink { 50% { opacity: .2; } }
   #bench.pickmode .panel { position: fixed; left: 50%; bottom: 14px; top: auto; transform: translateX(-50%); width: min(96vw, 980px); max-height: 40vh; background: rgba(0,0,0,.7); }
   #bench.pickmode #bntac, #bench.pickmode .bncols, #bench.pickmode #bngo { display: none; }
+  #bench:not(.coachmode) #bnspr { display: none; } #bnsp button.sel, #lineup .spb.sel { background: #ffe94a; color: #000; }
+  .spt { font-style: normal; font-size: 10px; font-weight: 800; background: #ffe94a; color: #000; border-radius: 3px; padding: 0 3px; margin-left: 5px; }
+  .bigt { font-size: 1.35em; color: #ffe94a; } #lineup .spbar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; } #lineup .spb b, #bnsp b { color: #ffe94a; } #lineup .spb.sel b, #bnsp .sel b { color: #000; }
+  #lineup.spmode #lubench, #lineup.spmode #luyouth { opacity: .35; }
   #bench:not(.pickmode) #bnpick { display: none; } #bench.pickmode button.nav.focus { outline: none; } /* v104 */
   #bench.outmode #bntac, #bench.outmode #bnoff, #bench.outmode .bncols > div:last-child { display: none; }
   #bench.coachmode #bnoff, #bench.coachmode .bncols > div:last-child, #bench.coachmode #bngo { display: none; }
@@ -572,10 +577,11 @@
     <div class="optrow" id="specrow"><div class="t"></div><div class="optbtns"><button id="specbtn" class="nav specchk">☐ Campi speciali</button></div></div>
     <div class="optrow nav choice"><div class="t">Livello del computer</div><div class="optbtns wrapbtns"><button data-opt="difficulty" data-val="MOLTO FACILE">Molto facile</button><button data-opt="difficulty" data-val="FACILE">Facile</button><button data-opt="difficulty" data-val="NORMALE">Normale</button><button data-opt="difficulty" data-val="DIFFICILE">Difficile</button><button data-opt="difficulty" data-val="CAMPIONE">Campione</button></div></div>
     <div class="optrow nav choice"><div class="t">Arbitro</div><div class="optbtns wrapbtns"><button data-opt="referee" data-val="INGLESE">All'inglese</button><button data-opt="referee" data-val="NORMALE">Normale</button><button data-opt="referee" data-val="SEVERO">Severo</button><button data-opt="referee" data-val="CASUALE">Casuale</button></div></div>
+    <div class="optrow nav choice"><div class="t">Pallone</div><div class="optbtns wrapbtns"><button data-opt="ball" data-val="classico">Classico</button><button data-opt="ball" data-val="blu">Blu</button><button data-opt="ball" data-val="rosso">Rosso</button><button data-opt="ball" data-val="oro">Oro</button><button data-opt="ball" data-val="CASUALE">A caso</button></div></div>
     <div class="optrow nav choice"><div class="t">Stadio</div><div class="optbtns"><button data-opt="stadium" data-val="small">Piccolo</button><button data-opt="stadium" data-val="mid">Medio · due anelli</button><button data-opt="stadium" data-val="big">Grande · tre anelli</button></div></div>
     <div class="optrow nav choice"><div class="t">Orario</div><div class="optbtns"><button data-opt="tod" data-val="day">Pranzo</button><button data-opt="tod" data-val="sunset">Tramonto</button><button data-opt="tod" data-val="night">Sera · fari accesi</button></div></div>
     <div class="optrow nav choice"><div class="t">Durata della partita</div><div class="optbtns"><button data-opt="halfSeconds" data-val="90">3 min</button><button data-opt="halfSeconds" data-val="120">4 min</button><button data-opt="halfSeconds" data-val="150">5 min</button><button data-opt="halfSeconds" data-val="210">7 min</button><button data-opt="halfSeconds" data-val="300">10 min</button></div></div>
-    <div class="help">Ghiacciato: la palla scivola e rimbalza tanto, nevica · Fangoso: la palla si ferma, piove forte · Bagnato: piove · Secco e Duro: palla veloce e rimbalzi alti. Vulcano e Spazio: campi speciali, solo in amichevole. Durata: minuti veri di gioco, il cronometro conta sempre fino a 90'.</div>
+    <div class="help">Ghiacciato: la palla scivola e rimbalza tanto, nevica · Fangoso: la palla si ferma, piove forte · Bagnato: piove · Secco e Duro: palla veloce e rimbalzi alti. Vulcano e Spazio: campi speciali, solo in amichevole. Pallone: con la neve (campo ghiacciato) c'e' sempre quello arancione. Durata: minuti veri di gioco, il cronometro conta sempre fino a 90'.</div>
     <div class="btns"><button id="pitchgo" class="nav">GIOCA</button><button id="pitchback" class="nav">Indietro</button></div>
   </div>
 </div>
@@ -615,6 +621,7 @@
     <div class="optrow nav choice"><div class="t">Livello del computer</div><div class="optbtns wrapbtns"><button data-opt="compDiff" data-val="MOLTO FACILE">Molto facile</button><button data-opt="compDiff" data-val="FACILE">Facile</button><button data-opt="compDiff" data-val="NORMALE">Normale</button><button data-opt="compDiff" data-val="DIFFICILE">Difficile</button><button data-opt="compDiff" data-val="CAMPIONE">Campione</button></div></div>
     <div class="optrow nav choice"><div class="t">Arbitro</div><div class="optbtns wrapbtns"><button data-opt="compRef" data-val="INGLESE">All'inglese</button><button data-opt="compRef" data-val="NORMALE">Normale</button><button data-opt="compRef" data-val="SEVERO">Severo</button><button data-opt="compRef" data-val="CASUALE">Casuale</button></div></div>
     <div class="optrow nav choice"><div class="t">Campo</div><div class="optbtns wrapbtns pitchrow"><button data-opt="compPitch" data-val="STAGIONE">Casuale (stagione)</button><button data-opt="compPitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="compPitch" data-val="FANGOSO">Fangoso</button><button data-opt="compPitch" data-val="BAGNATO">Bagnato</button><button data-opt="compPitch" data-val="MORBIDO">Morbido</button><button data-opt="compPitch" data-val="NORMALE">Normale</button><button data-opt="compPitch" data-val="SECCO">Secco</button><button data-opt="compPitch" data-val="DURO">Duro</button></div></div>
+    <div class="optrow nav choice"><div class="t">Pallone</div><div class="optbtns wrapbtns"><button data-opt="ball" data-val="classico">Classico</button><button data-opt="ball" data-val="blu">Blu</button><button data-opt="ball" data-val="rosso">Rosso</button><button data-opt="ball" data-val="oro">Oro</button><button data-opt="ball" data-val="CASUALE">A caso</button></div></div>
     <div class="help">Arbitro all'inglese: lascia correre e tira fuori meno cartellini · Severo: fischia tutto. Casuale: a ogni partita un arbitro diverso. Campo casuale (stagione): dipende dal mese della giornata (agosto-maggio): d'inverno piu' spesso ghiaccio, fango e pioggia, d'estate campi asciutti, ma ogni tanto la sorpresa. In coppa conta il mese di oggi.</div>
     <div class="btns"><button id="compok" class="nav">OK</button></div>
   </div>
@@ -631,6 +638,7 @@
   <div class="panel">
     <h2 id="bnhead">PANCHINA <small id="bnsubs"></small></h2>
     <div id="bnpick" class="bnpick"></div>
+    <div class="optrow nav choice" id="bnspr"><div class="t">Calci piazzati</div><div class="optbtns wrapbtns" id="bnsp"></div></div>
     <div class="optrow nav choice" id="bntac"><div class="t">Tattica</div><div class="optbtns wrapbtns" id="bntacbtns"></div></div>
     <div class="bncols"><div><div class="sect">In campo · esce</div><div id="bnon"></div></div><div id="bnpw" class="bnpw"><canvas id="bnpitch" width="200" height="270"></canvas></div><div><div class="sect">In panchina · entra</div><div id="bnoff"></div></div></div>
     <div class="help" id="bnhelp" data-x="">Scegli chi esce e chi entra: il cambio si fa alla prossima palla ferma (il portiere solo col portiere). Due giocatori in campo uno dopo l'altro: si scambiano di posizione. Esc o Torna per uscire. A palla ferma la panchina si apre anche con due colpetti rapidi a destra o a sinistra.</div>
