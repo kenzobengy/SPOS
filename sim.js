@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v104';
+export const VERSION = 'v105';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -508,6 +508,7 @@ function checkOffside(g, p) {
 // ---------- calci d'inizio e palle inattive ----------
 function setKickoff(g, team) {
   g.ref = null; g.hero = null;
+  g.fref = g.cfg.refOn === false ? null : { x: -5, z: 3, fx: 1, fz: 0, v: 0 }; // v105: arbitro in campo (fantasma: palla e giocatori gli passano attraverso)
   for (const p of g.players) p.mood = null;
   const pos = {};
   for (const p of g.players) {
@@ -732,10 +733,27 @@ function foul(g, off, vic, behind) {
   }
 }
 
+// v105: l'arbitro segue il gioco come un arbitro vero: sistema diagonale, 12-20 m dall'azione, un po' di lato
+function stepFieldRef(g, dt) {
+  const R = g.fref; if (!R || g.ref || g.bref || g.so) return;
+  if (g.mode === 'halftime' || g.mode === 'fulltime' || g.mode === 'walkin' || g.mode === 'walkout') return;
+  const b = g.ball, dz = HL * 0.62, dx = HW * 0.55, k = clamp(b.z / dz, -1, 1);
+  let tx = k * dx * 0.9 + b.x * 0.35, tz = b.z - Math.sign(b.z || 1) * 6; // sulla diagonale, un po' dietro all'azione
+  const d = Math.hypot(tx - b.x, tz - b.z);
+  if (d < 12) { const n = norm(tx - b.x || 0.5, tz - b.z || 0.5); tx = b.x + n.x * 12; tz = b.z + n.z * 12; }
+  if (d > 22) { const n = norm(tx - b.x, tz - b.z); tx = b.x + n.x * 22; tz = b.z + n.z * 22; }
+  tx = clamp(tx, -HW + 2, HW - 2); tz = clamp(tz, -HL + 6, HL - 6);
+  const ex = tx - R.x, ez = tz - R.z, de = Math.hypot(ex, ez), want = de < 1 ? 0 : Math.min(7.2, de * 0.9);
+  R.v += clamp(want - R.v, -6 * dt, 4 * dt);
+  if (de > 0.05) { R.x += ex / de * R.v * dt; R.z += ez / de * R.v * dt; }
+  const lb = norm(b.x - R.x, b.z - R.z); R.fx += (lb.x - R.fx) * Math.min(1, 6 * dt); R.fz += (lb.z - R.fz) * Math.min(1, 6 * dt); // guarda sempre la palla
+}
+
 function startReferee(g) {
   const off = g.players[g.pending.offender];
   const side = off.x >= 0 ? 1 : -1;
-  g.ref = { x: side * (HW + 3), z: off.z, fx: -side, fz: 0, state: 'enter', t: 0, card: g.pending.card, target: off.id, exitX: side * (HW + 6) };
+  const F = g.fref; // v105: con l'arbitro in campo il cartellino lo mostra lui, partendo da dov'e', e poi resta in campo
+  g.ref = { x: F ? F.x : side * (HW + 3), z: F ? F.z : off.z, fx: -side, fz: 0, state: 'enter', t: 0, card: g.pending.card, target: off.id, exitX: side * (HW + 6), field: !!F };
   g.mode = 'card'; g.modeT = 0;
 }
 
@@ -756,6 +774,9 @@ function updateReferee(g, dt) {
       if (r.card !== 'yellow') { off.off = true; off.state = 'run'; }
       r.state = 'leave'; r.t = 0;
     }
+  } else if (r.state === 'leave' && r.field) { // resta in campo: si allontana di qualche passo mentre l'espulso esce
+    if (off.off) { off.x += Math.sign(r.exitX) * 4 * dt; off.fx = Math.sign(r.exitX); off.fz = 0; off.vx = Math.sign(r.exitX) * 4; off.anim += 4 * dt * 1.6; }
+    if (r.t > (off.off ? 3 : 0.6)) { const F = g.fref; F.x = r.x; F.z = r.z; F.fx = r.fx; F.fz = r.fz; F.v = 0; g.ref = null; doPending(g); }
   } else if (r.state === 'leave') {
     const n = norm(r.exitX - r.x, 0); r.x += n.x * 9 * dt; r.fx = n.x; r.fz = 0;
     if (off.off) { off.x += Math.sign(r.exitX) * 4 * dt; off.fx = Math.sign(r.exitX); off.fz = 0; off.vx = Math.sign(r.exitX) * 4; off.anim += 4 * dt * 1.6; } // v46: esce camminando
@@ -1091,8 +1112,10 @@ function updateSubSeq(g, dt, input) {
     // se arriva da lontano (fuori quadro) lo si porta vicino alla linea
     if (S.phase === 'walk' && S.t > 0.6 && d > 14) { const k = 12 / d; L.x = SUB_LINE.x - dx * k; L.z = SUB_LINE.zOut - dz * k; }
   } else if (S.phase === 'five') {
-    L.five = p.five = S.t > 0.15 && S.t < 1.0; L.fx = 0; L.fz = 1; p.fx = 0; p.fz = -1;
-    if (S.t > 1.45 || skip) {
+    const st = L.style || 'hug', on = S.t > 0.15 && S.t < 1.0;
+    L.five = on ? (st === 'hug' ? 'H' : st === 'shake' ? 'S' : st === 'clap' ? 'C' : false) : false; p.five = on && (st === 'hug' || st === 'shake') ? L.five : false;
+    L.fx = 0; L.fz = 1; p.fx = 0; p.fz = -1;
+    if (S.t > (st === 'angry' ? 0.35 : 1.45) || skip) {
       L.five = p.five = false; L.stage = null; L.tx = L.bx; L.tz = L.bz;
       p.x = SUB_LINE.x + 0.4; p.z = SUB_LINE.zIn + 0.6;
       // v90: il gioco riprende solo quando chi entra e' dentro il campo (prima ripartiva con lui ancora sulla linea)
@@ -1119,7 +1142,7 @@ function applySubs(g) {
     // v61: chi esce cammina fino alla sua panchina e si siede; chi entra parte dalla panchina
     const bz = BENCH.z[q.team];
     g.leavers = g.leavers || [];
-    const L = { k: (g.leaverK = (g.leaverK || 0) + 1), team: q.team, role: p.role, num: old.num, name: old.name, lk: old.lk, skin: p.skin, x: p.x, z: p.z, fx: 0, fz: 1, anim: 0, tx: BENCH.x - 0.4, tz: bz + (q.benchIdx - 2) * 1.3, stage: 'wait', bx: BENCH.x - 0.4, bz: bz + (q.benchIdx - 2) * 1.3 };
+    const L = { k: (g.leaverK = (g.leaverK || 0) + 1), team: q.team, role: p.role, num: old.num, name: old.name, lk: old.lk, skin: p.skin, x: p.x, z: p.z, fx: 0, fz: 1, anim: 0, tx: TUNNEL_IN.x - 3, tz: 0, stage: 'wait', bx: TUNNEL_IN.x - 3, bz: 0, style: ['hug', 'shake', 'clap', 'angry'][Math.floor(rnd() * 4)] }; // v105: chi esce va negli spogliatoi (posto in panchina vuoto), salutando in modi diversi
     g.leavers.push(L);
     // v70: prima di uscire si battono il cinque a bordo campo, davanti al quarto uomo con la lavagnetta
     g.subSeq = g.subSeq || { list: [], i: 0, phase: 'start', t: 0 };
@@ -1288,7 +1311,7 @@ export function step(g, input, dtReal) {
     if (L.stage) continue;   // v70: aspetta il suo turno per il cinque
     const dx = L.tx - L.x, dz = L.tz - L.z, d = Math.hypot(dx, dz);
     if (d < 0.2) { L.done = true; continue; }
-    const v = Math.min(d / dt, 4.2); L.x += dx / d * v * dt; L.z += dz / d * v * dt; L.fx = dx / d; L.fz = dz / d; L.anim += dt * 4.2 * 1.6;
+    const v = Math.min(d / dt, L.style === 'angry' ? 5.2 : 4.2); L.x += dx / d * v * dt; L.z += dz / d * v * dt; L.fx = dx / d; L.fz = dz / d; L.anim += dt * 4.2 * 1.6;
   }
   if (g.leavers) g.leavers = g.leavers.filter(L => !L.done);
   if (g.subSeq) { const done = updateSubSeq(g, dt, input); g.modeT -= dt; g.time -= dt; if (!done) { g.prevFire = !!input.fire; return; } }
@@ -1328,7 +1351,7 @@ export function step(g, input, dtReal) {
       g.reentry = {};
       for (const p of g.players) { g.reentry[p.id] = { x: p.x, z: p.z }; if (!p.off) { p.x = TUNNEL_IN.x - 4 - (p.id % 11) * 0.9; p.z = ((p.id % 3) - 1) * 0.7; } } // v90: escono dal sottopassaggio in fila
       g.mode = 'halftime'; g.modeT = 0; g.htBack = true; g.ball.x = 0; g.ball.z = 0; g.wball = null; g.bref = null;
-      g.events.push({ type: 'secondhalf' });
+      g.events.push({ type: 'secondhalf' }); if (g.fref) Object.assign(g.fref, { x: 5, z: -3, v: 0 }); /* v105: l'arbitro rientra a centrocampo */
       for (const q of g.players) { const e = q.en ?? 1; q.en = Math.min(1, e + Math.max(0.2, (1 - e) * 0.5)); } // v103: nell'intervallo si recupera meta' della fatica persa (almeno il 20%)
     } else if (g.modeT < 12 && walkTeams(g, dt, p => p.x < -HW + 1.5 && !p.inField ? { x: -HW + 2.5, z: ((p.id % 3) - 1) * 0.7 } : (p.inField = true, g.reentry[p.id]))) { /* v92: escono al centro, passano la linea laterale e solo dopo si distribuiscono (niente piu' sopra le panchine) */ }
     else {
@@ -1344,6 +1367,7 @@ export function step(g, input, dtReal) {
     if (g.pending.card) startReferee(g); else doPending(g);
   }
   if (g.mode === 'card') updateReferee(g, dt);
+  stepFieldRef(g, dt);
 
   // v99: come in SWOS il tempo scorre solo con la palla in gioco: si ferma a ogni palla ferma (gol, rimesse, angoli, punizioni, rigori) e riparte quando si batte
   if (g.mode === 'play' && !g.so) {
@@ -2619,7 +2643,7 @@ function startWhistleBall(g) {
   const b = g.ball; g.wball = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz };
   // v104: l'arbitro entra dal punto fuori campo piu' vicino alla palla (fuori inquadratura), la raccoglie di corsa ed esce con i giocatori
   const sx = Math.sign(b.x) || -1, sz = Math.sign(b.z) || 1, dSide = HW - Math.abs(b.x), dEnd = HL - Math.abs(b.z);
-  const st = dSide <= dEnd ? { x: sx * (HW + 7), z: b.z } : { x: b.x, z: sz * (HL + 7) };
+  const st = g.fref ? { x: g.fref.x, z: g.fref.z } : dSide <= dEnd ? { x: sx * (HW + 7), z: b.z } : { x: b.x, z: sz * (HL + 7) }; // v105: con l'arbitro in campo parte da dov'e'
   g.bref = { x: st.x, z: st.z, fx: -Math.sign(st.x - b.x) || 0, fz: -Math.sign(st.z - b.z) || 0, state: 'wait', t: 0 };
 }
 function stepWhistleBall(g, dt) {
