@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v114';
+export const VERSION = 'v115';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -869,8 +869,10 @@ function doKick(g, p, kind, power, dirIn, human, target) {
   } else {
     // v44: tiro di SWOS: forza fissa (2208) + abilita' (in area conta la "finalizzazione"); NON dipende da quanto tieni premuto
     // v86: come SWOS due abilita' separate: in area conta la finalizzazione, altrove la potenza di tiro ("velocity")
-    const ss = sk(p, 'sho'), og = oppGoalZ(g, p.team);
-    const pw = (p.sk.pow ?? p.sk.sho) / 7, fi = (p.sk.fin ?? p.sk.sho) / 7;
+    const red = g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && c.fatigue && (p.en ?? 1) < 0.35 ? 1 / 7 : 0; // v115: rigorista sfinito (rosso): un punto di tiro in meno, nascosto
+    const ss = Math.max(0, sk(p, 'sho') - red), og = oppGoalZ(g, p.team);
+    const pw = Math.max(0, (p.sk.pow ?? p.sk.sho) / 7 - red), fi = Math.max(0, (p.sk.fin ?? p.sk.sho) / 7 - red);
+    if (red && human) dir = rotate(dir, gauss() * 0.03);
     const toGoal = Math.abs(og - b.z) < 35 && (dir.z * Math.sign(og - b.z)) > 0.6;
     const close = Math.abs(b.x) < 12.8 && Math.abs(og - b.z) < 12.3;
     speed = (2208 + (toGoal ? (close ? SW_FIN_INC[SW_SKILL(fi)] : SW_KICK_INC[SW_SKILL(pw)]) : 0)) * SW_V;
@@ -1228,7 +1230,10 @@ function startShootout(g) {
   g.mode = 'restart'; g.modeT = 0; g.restart = { type: 'penalty', team: first, taker: active(g).find(p => p.team === first && p.role !== 'GK').id, placed: true, fade: false, readyT: 0 };
   g.events.push({ type: 'shootout', first });
 }
-function soKickers(g, team) { return active(g).filter(p => p.team === team && p.role !== 'GK').sort((a, b) => (b.sk.sho * 2 + b.sk.ctl) - (a.sk.sho * 2 + a.sk.ctl)); }
+function soKickers(g, team) {
+  const O = g.teams[team].soOrder; // v115: ordine scelto prima della serie (portiere compreso, se e' in lista)
+  if (O) { const act = active(g).filter(p => p.team === team), L = O.map(id => act.find(p => p.id === id)).filter(Boolean); for (const p of act) if (!L.includes(p)) L.push(p); if (L.length) return L; }
+  return active(g).filter(p => p.team === team && p.role !== 'GK').sort((a, b) => (b.sk.sho * 2 + b.sk.ctl) - (a.sk.sho * 2 + a.sk.ctl)); }
 function soSetup(g) {
   const S = g.so, t = S.turn;
   g.teams[t].attack = -1; g.teams[1 - t].attack = 1;        // si tira sempre verso la stessa porta
@@ -1410,8 +1415,9 @@ export function step(g, input, dtReal) {
       g.extra = null;
       g.periodStart = { goals: g.score[0] + g.score[1], cards: g.stats[0].yellow + g.stats[1].yellow + g.stats[0].red + g.stats[1].red, fouls: g.stats[0].fouls + g.stats[1].fouls };
       const P = g.cfg.periods, draw = g.score[0] === g.score[1];
-      if (g.half < P || (g.cfg.cup && draw && g.half === P) || (g.cfg.cup && g.half === P + 1)) { g.mode = 'halftime'; g.modeT = 0; startWhistleBall(g); g.events.push({ type: 'halftime', half: g.half, extra: g.half >= P }); }
-      else if (g.cfg.cup && draw && g.half === P + 2) startShootout(g);   // v76: coppa: pari anche dopo i supplementari -> rigori
+      const em = g.cfg.cup ? 'etpens' : (g.cfg.extraMode || 'none'), et = em === 'et' || em === 'etpens'; // v115: anche in amichevole supplementari e/o rigori
+      if (g.half < P || (et && draw && g.half === P) || (et && g.half === P + 1)) { g.mode = 'halftime'; g.modeT = 0; startWhistleBall(g); g.events.push({ type: 'halftime', half: g.half, extra: g.half >= P }); }
+      else if (draw && ((em === 'etpens' && g.half === P + 2) || (em === 'pens' && g.half === P))) startShootout(g);   // v76: coppa: pari anche dopo i supplementari -> rigori
       else { g.winner = draw ? -1 : (g.score[0] > g.score[1] ? 0 : 1); g.mode = 'fulltime'; g.modeT = 0; startWhistleBall(g); g.events.push({ type: 'fulltime' }); }
       g.prevFire = inp.fire; return;
     }
@@ -2084,6 +2090,20 @@ function aiKeeper(g, k, dt) {
     return;
   }
   if (g.mode === 'foul' || g.mode === 'card') { k.dvx = k.dvz = 0; return; }
+  if (k.team === 0 && pkManual(g)) { // v115: rigore contro col portiere manuale: la leva lo sposta solo lungo la linea, il fuoco lo fa tuffare dal lato della leva (senza leva salto al centro)
+    const inp = g.inp || {}, edge = !!inp.fire && !k.pkPrev; k.pkPrev = !!inp.fire;
+    if (k.state !== 'run') { k.dvx = k.dvz = 0; return; }
+    const lim = PITCH.goalW / 2 - 0.4, dx = inp.dx || 0;
+    k.dvz = 0; k.dvx = (dx < 0 && k.x > -lim) || (dx > 0 && k.x < lim) ? Math.sign(dx) * 3.5 : 0;
+    if (k.dvx) k.fx = 0, k.fz = a;
+    if (edge && g.mode === 'play') {
+      const sd = Math.sign(dx);
+      if (sd) { k.state = 'dive'; k.diveTried = false; k.diveHit = false; k.st = 0.3; k.vx = sd * 2048 * SW_V; k.vz = 0; k.fx = sd; k.fz = 0; k.diveDir = sd; k.afterDive = true; k.diveHigh = g.ball.y > 5 * SW_Z; k.diveC = false; }
+      else { k.state = 'dive'; k.diveTried = false; k.diveHit = false; k.st = 0.45; k.vx = k.vz = 0; k.fx = 0; k.fz = a; k.diveDir = 0; k.afterDive = true; k.diveHigh = true; k.diveC = true; }
+      k.dvx = k.dvz = 0; g.events.push({ type: 'dive' });
+    }
+    return;
+  }
   if (g.mode === 'restart') {
     if (g.restart.taker === k.id) {
       if (approachTaker(g, k, dt)) return;
@@ -2140,6 +2160,7 @@ function aiKeeper(g, k, dt) {
 // v48: come in SWOS e' il contatore dei fotogrammi (50 al secondo), con un punto di partenza casuale per partita:
 // cosi' la lunghezza del tuffo cambia ogni 4 fotogrammi e non a ogni controllo
 // v55: rigore in corso (resta vero anche se il tiro viene ricalcolato, finche' la palla non la tocca la difesa)
+const pkManual = g => !!g.cfg.pkGuide && ((g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && g.restart.team === 1) || (g.mode === 'play' && ((g.kick && g.kick.penalty && g.kick.team === 1 && !g.kick.touched) || (g.penLive && g.lastTouch.team === 1)))); // v115
 const penOn = (g, k) => ((g.kick && g.kick.penalty && !g.kick.touched) || g.penLive) && g.lastTouch.team !== k.team && g.kick.team !== k.team;
 const gkTick = g => { if (g.tickOff == null) g.tickOff = Math.floor(rnd() * 65536); return (Math.floor((g.time || 0) * 50) + g.tickOff) & 0xFFFF; };
 // dove la palla attraversa il piano a distanza f dalla linea di porta di questo portiere (come UpdateBallVariables: solo gravita')
@@ -2306,7 +2327,7 @@ function movePlayers(g, dt) {
       // v92: (a) resistenza dalle abilita' di SWOS (velocita' + contrasto); (b) scatti e scivolate stancano molto, da fermi si recupera un po'
       const v = Math.hypot(p.vx, p.vz), k = 240 / (2 * c.halfSeconds), res = clamp((sk(p, 'spd') + sk(p, 'tac')) / 2, 0, 1), mul = 1.25 - 0.5 * res;
       const r = Math.min(1, v / 8.5), use = 0.0006 + 0.0048 * r * r + (p.state === 'slide' ? 0.012 : 0);
-      p.en = clamp((p.en ?? 1) - dt * k * (use * mul - (v < 1.5 ? 0.0009 : 0)), 0, 1);
+      p.en = clamp((p.en ?? 1) - dt * k * (use * mul * 0.95 - (v < 1.5 ? 0.0009 : 0)), 0, 1); // v115: consumo un 5% piu' basso
     }
     p.cool -= dt; p.slideCool -= dt;
     if (p.state === 'slide') {
@@ -2323,7 +2344,7 @@ function movePlayers(g, dt) {
       p.st -= dt;
       const sp = Math.hypot(p.vx, p.vz), ns = Math.max(0, sp - 112 * SW_V * 50 * dt);
       if (sp > 0) { p.vx *= ns / sp; p.vz *= ns / sp; }
-      if (p.st <= 0) { p.state = 'down'; p.st = 0.25; }
+      if (p.st <= 0) { if (p.diveC) { p.state = 'run'; p.diveC = false; p.afterDive = false; } else { p.state = 'down'; p.st = 0.25; } } // v115: dopo il salto al centro resta in piedi
     } else if (p.state === 'dhead') {
       p.st -= dt; p.hT = (p.hT || 0) + dt; const fr = dt * 50;
       const lg = c.pitchType === 'SPAZIO'; // v90: nello spazio il tuffo di testa vola piu' a lungo
@@ -2379,7 +2400,8 @@ function ballTouches(g) {
   const b = g.ball, c = g.cfg;
   if (g.gkHold) {
     const k = g.players[g.gkHold.id];
-    if ((k.state === 'dive' || k.state === 'down') && k.afterDive) { b.x = k.x + (k.diveDir || 1) * 0.6; b.z = k.z; b.y = 0.35; } // v54: in tuffo la palla resta nelle mani, a terra
+    if (k.diveC && k.state === 'dive') { b.x = k.x; b.z = k.z + g.teams[k.team].attack * 0.3; b.y = 1.6; }
+    else if ((k.state === 'dive' || k.state === 'down') && k.afterDive) { b.x = k.x + (k.diveDir || 1) * 0.6; b.z = k.z; b.y = 0.35; } // v54: in tuffo la palla resta nelle mani, a terra
     else { b.x = k.x + k.fx * 0.35; b.z = k.z + k.fz * 0.35; b.y = 1.0; }
     b.vx = b.vy = b.vz = 0;
     return;
@@ -2407,6 +2429,7 @@ function ballTouches(g) {
       if (f50 === k.diveChk || (f50 & 1) !== k.team) continue;
       k.diveChk = f50;
       const lat = b.x - k.x, dir = Math.sign(k.vx) || 1;
+      if (k.diveC) { if (Math.abs(lat) < 1.1 && Math.abs(k.z - b.z) <= 7 * SW_UY && b.y <= 26 * SW_Z) { k.diveDir = Math.sign(lat) || 1; gkDiveContact(g, k); k.diveDir = 0; return; } continue; } // v115: salto al centro: prende i tiri centrali, anche alti
       const okX = dir < 0 ? (lat > -0.7 && lat < 2.3) : (lat < 0.7 && lat > -2.3);
       if (okX && Math.abs(k.z - b.z) <= 7 * SW_UY && b.y <= 20 * SW_Z) { gkDiveContact(g, k); return; }
       continue;

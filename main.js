@@ -64,7 +64,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   tactic: '442',               // v51: tattica della tua squadra
   pkGuide: true,               // v51: rigori contro: scegli tu il lato del tuffo
   camera: 'swos',              // v51: inquadratura: swos, behind (v90), tvnear, tvfar
-  ball: 'classico', camFreeze: true, camTrans: 'drone', spBehindTop: true, freezeGk: true, freezeSet: true, freezeTopDown: true, freezeBehind: false, freezeSide: true, refOn: true, goalReplay: 'full', referee: 'NORMALE', compDiff: 'NORMALE', compRef: 'NORMALE', compPitch: 'STAGIONE', // v90: sottomenu' Telecamere
+  ball: 'classico', extraMode: 'none', camFreeze: true, camTrans: 'drone', spBehindTop: true, freezeGk: true, freezeSet: true, freezeTopDown: true, freezeBehind: false, freezeSide: true, refOn: true, goalReplay: 'full', referee: 'NORMALE', compDiff: 'NORMALE', compRef: 'NORMALE', compPitch: 'STAGIONE', // v90: sottomenu' Telecamere
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
 // v103: durante il collaudo ogni nuova versione azzera campionato in corso e salvataggi (con la squadre nuove i vecchi non valgono).
@@ -135,7 +135,7 @@ function radarCol(t) { const k = TEAM_COLORS[t], c = k.stripes != null && lumC(k
 function newGame() {
   game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: false, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries, fatigue: !!settings.fatigue, maxSubs: settings.maxSubs || 5, refOn: settings.refOn !== false,
     difficulty: MO ? (MO.difficulty || settings.compDiff || 'NORMALE') : settings.difficulty, referee: MO ? (MO.referee || settings.compRef) : settings.referee, pitch: MO ? MO.pitch : settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide,
-    teamsData: [match.td0 || teamByKey(match.t0), match.td1 || teamByKey(match.t1)], cup: !!match.cup, humanTactic: settings.tacticChosen, poolPhysics: !!settings.poolPhysics });
+    teamsData: [match.td0 || teamByKey(match.t0), match.td1 || teamByKey(match.t1)], cup: !!match.cup, extraMode: !match.cup && !match.league ? (settings.extraMode || 'none') : 'none', humanTactic: settings.tacticChosen, poolPhysics: !!settings.poolPhysics });
   setKits();
   applyTap();
   if (typeof recStart === 'function') recStart();
@@ -2435,7 +2435,7 @@ function placeMessage() {
 let menuName = 'platform';        // menu aperto; null durante la partita
 let optionsReturn = 'menu';
 const focusIdx = {};
-const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'lghist', 'replay', 'replayask', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
+const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'soorder', 'lghist', 'replay', 'replayask', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
 const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'frecce + Alt / Option'], touch: ['Touch', 'joystick a schermo'] };
 
 function navItems() {
@@ -2467,9 +2467,12 @@ function renderFocus() {
 // v99: ambiente dei menu separato dalla partita (sfondo proprio) e musica solo li'
 const MENU_ENV = ['platform', 'menu', 'teamsel', 'lineup', 'leagueview', 'lghist', 'cupview', 'compopts', 'pitchsel', 'present'];
 const matchLive = () => !!(started && game && game.mode !== 'fulltime');
-const menuMus = (() => { try { const a = new Audio((window.SPOS_AUDIO_BASE || '') + 'sfx/menu.mp3'); a.loop = true; a.preload = 'auto'; return a; } catch (e) { return null; } })();
-let musWant = false, musFade = null;
-function menuMusic(on) {
+const mkMus = f => { try { const a = new Audio((window.SPOS_AUDIO_BASE || '') + 'sfx/' + f); a.loop = true; a.preload = 'auto'; return a; } catch (e) { return null; } };
+const menuMus0 = mkMus('menu.mp3'); // musica dei menu' principali
+const gameMus = (() => { let ogg = false; try { ogg = !!new Audio().canPlayType('audio/ogg; codecs="vorbis"'); } catch (e) {} return mkMus(ogg ? 'jazz_hole_loop.ogg' : 'jazz_hole_loop.mp3'); })(); // v115: menu' durante la partita (pausa, intervalli, fine, rigori)
+let menuMus = menuMus0, musWant = false, musFade = null;
+function menuMusic(on, trk) {
+  if (on && trk && trk !== menuMus) { clearInterval(musFade); musFade = null; if (menuMus && !menuMus.paused) menuMus.pause(); menuMus = trk; } // v115: cambio di brano
   musWant = on; if (!menuMus) return;
   clearInterval(musFade); musFade = null;
   const target = settings.audioOn === false ? 0 : 0.32 * (settings.sfxVol ?? 0.8) / 0.8;
@@ -2485,8 +2488,9 @@ function showMenu(name) {
   menuName = name;
   const env = !!name && (MENU_ENV.includes(name) || (name === 'options' && !matchLive()));
   document.body.classList.toggle('menuenv', env);
-  const mus = env || (!!name && started && !!game && (name === 'pause' || name === 'stats' || name === 'pagelle' || ((name === 'bench' || name === 'options') && (prevMenu === 'pause' || prevMenu === 'stats')))); // v109: musica anche in pausa, all'intervallo e a fine partita
-  if (mus !== musWant && !(name === 'present' && !musWant)) menuMusic(mus);
+  const mus = env || (!!name && started && !!game && (name === 'pause' || name === 'stats' || name === 'pagelle' || name === 'soorder' || ((name === 'bench' || name === 'options') && (prevMenu === 'pause' || prevMenu === 'stats')))); // v109: musica anche in pausa, all'intervallo e a fine partita
+  const trk = mus ? (env ? menuMus0 : gameMus) : null;
+  if ((mus !== musWant || (trk && trk !== menuMus)) && !(name === 'present' && !musWant)) menuMusic(mus, trk);
   if (name === 'platform') renderPlatform();
   if (name === 'menu') renderMenu();
   if (name === 'options') { renderOptions(); if (typeof openOptSub === 'function') { optSub = null; $('optlist').classList.remove('hidden'); document.querySelectorAll('#options .sub').forEach(d => d.classList.add('hidden')); $('optclose').textContent = 'Chiudi'; $('optback').classList.add('hidden'); $('optfoot').classList.remove('hidden'); $('opttitle').textContent = 'OPZIONI'; } }
@@ -2534,13 +2538,36 @@ function applySpecial() {
   if (!on && (settings.pitch === 'LAVA' || settings.pitch === 'SPAZIO')) settings.pitch = 'NORMALE';
 }
 $('specbtn').addEventListener('click', () => { settings.specialPitch = !settings.specialPitch; applySpecial(); saveSettings(); renderOptions(); });
+// v115: prima della partita: elenco compatto (voce: scelta attuale ›); ogni voce apre il suo sottomenu' con le scelte
+let psOpenK = null, psLast = null;
+function renderPsList() {
+  const box = $('pslist'); box.innerHTML = '';
+  for (const row of document.querySelectorAll('#pitchsel .optrow.choice.psub')) {
+    const k = row.dataset.ps; if (k === 'extraMode' && pitchCup) continue;
+    const sel = row.querySelector('button.sel'), b = document.createElement('button'); b.className = 'nav'; b.dataset.psk = k;
+    b.innerHTML = `<span>${row.querySelector('.t').textContent.replace(/ \(se finisce pari\)/, '')}</span><span class="v">${sel ? sel.textContent : ''}</span>`;
+    b.addEventListener('click', () => psOpen(k)); box.appendChild(b);
+  }
+}
+function psOpen(k) {
+  psOpenK = psLast = k; $('pslist').classList.add('hidden'); $('psmain').classList.add('hidden'); $('pssubb').classList.remove('hidden');
+  document.querySelectorAll('#pitchsel .psub').forEach(el => el.classList.toggle('hidden', el.dataset.ps !== k));
+  renderOptions(); focusIdx.pitchsel = 0; renderFocus();
+}
+function psClose() {
+  psOpenK = null; document.querySelectorAll('#pitchsel .psub').forEach(el => el.classList.add('hidden'));
+  $('pslist').classList.remove('hidden'); $('psmain').classList.remove('hidden'); $('pssubb').classList.add('hidden');
+  renderPsList(); renderOptions(); const it = navItems(), b = psLast && document.querySelector(`#pslist [data-psk="${psLast}"]`);
+  focusIdx.pitchsel = Math.max(0, b ? it.indexOf(b) : it.indexOf($('pitchgo'))); renderFocus();
+}
+$('psback').addEventListener('click', () => psClose());
+document.querySelectorAll('#pitchsel .psub [data-opt]').forEach(b => b.addEventListener('click', e => { if (e.detail > 0) setTimeout(psClose, 120); })); // col dito/mouse la scelta chiude il sottomenu'; con frecce si scorre e si conferma
 function openPitchSel(then, cup) { // v62: schermata unica prima della partita: campo, stadio, orario, durata
   pitchThen = then;
   // v90: Vulcano e Spazio solo nelle amichevoli
   pitchCup = !!cup; applySpecial();
   document.querySelectorAll('#pitchsel [data-opt="pitch"]').forEach(b => b.style.background = PITCH_COL[b.dataset.val]);
-  renderOptions(); showMenu('pitchsel');
-  const it = navItems(); focusIdx.pitchsel = Math.max(0, it.indexOf($('pitchgo'))); renderFocus();
+  renderOptions(); showMenu('pitchsel'); psLast = null; psClose();
 }
 $('pitchgo').addEventListener('click', () => { saveSettings(); const f = pitchThen; pitchThen = null; f && f(); });
 $('pitchback').addEventListener('click', () => showMenu(started ? 'pause' : 'menu'));
@@ -3312,7 +3339,12 @@ function droneRender(dt) { // restituisce la telecamera da usare per disegnare
     // poco a poco fino a coincidere con la visuale 'piatta': si mescolano le due proiezioni (niente scatto all'arrivo, niente dissolvenza)
     const a = to.o && camera.isOrthographicCamera ? ease((k0 - 0.75) / 0.25) : drone.from.o && drone.oProj ? 1 - ease(k0 / 0.25) : 0;
     if (to.o && camera.isOrthographicCamera) drone.oProj = camera.projectionMatrix.clone();
-    if (a > 0 && drone.oProj) { const P = droneCam.projectionMatrix.elements, O = drone.oProj.elements; for (let i = 0; i < 16; i++) P[i] = P[i] * (1 - a) + O[i] * D * a; droneCam.projectionMatrixInverse.copy(droneCam.projectionMatrix).invert(); }
+    if (a > 0 && drone.oProj) { const P = droneCam.projectionMatrix.elements, O = drone.oProj.elements; for (let i = 0; i < 16; i++) P[i] = P[i] * (1 - a) + O[i] * D * a;
+      // v115: la riga della profondita' non si mescola: si ricalcola perche' vicino e lontano restino giusti con la 'w' mescolata
+      // (mescolata tagliava a scatti tribune e cielo dietro la porta: lo sfarfallio chiaro a inizio volo nello stadio grande)
+      const n = droneCam.near, f = droneCam.far, al = -((1 - a) * (f + n) + 2 * a * D) / (f - n), be = al * n - (1 - a) * n - a * D;
+      P[2] = 0; P[6] = 0; P[10] = al; P[14] = be;
+      droneCam.projectionMatrixInverse.copy(droneCam.projectionMatrix).invert(); }
   }
   if (k0 >= 1) drone = null; // v107: niente dissolvenza a fine volo
   return droneCam;
@@ -3393,6 +3425,7 @@ function menuAction(act) {
   }
   if (act === 'ok') {
     if (menuName === 'platform') { $('pfgo').click(); return; }
+    if (menuName === 'pitchsel' && psOpenK && it.classList.contains('choice')) { psClose(); return; } // v115: conferma e torna all'elenco
     if (it.tagName === 'BUTTON') { it.click(); return; }
     if (it.classList.contains('choice')) {
       const bs = [...it.querySelectorAll('button')];
@@ -3411,8 +3444,9 @@ function menuAction(act) {
     else if (menuName === 'leagueview') $('lgquit').click();
     else if (menuName === 'pagelle') $('pgback').click();
     else if (menuName === 'lghist') $('lghback').click();
-    else if (menuName === 'pitchsel') $('pitchback').click();
+    else if (menuName === 'pitchsel') { if (psOpenK) psClose(); else $('pitchback').click(); }
     else if (menuName === 'compopts') $('compok').click();
+    else if (menuName === 'soorder' && soSel >= 0) { soSel = -1; const f = focusIdx.soorder; renderSoOrder(); focusIdx.soorder = f; renderFocus(); }
   }
 }
 
@@ -3680,7 +3714,7 @@ function handleEvents() {
     if (e.type === 'goal') { const p = game.players[e.by]; message(p && p.team !== e.team ? `AUTOGOAL!  ${p.name}` : `GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); if (settings.goalReplay !== 'off') { pendingGoalReplay = 4.2; goalMark = { abs: recTotal, by: e.by }; } } // v57: prima l'esultanza, poi il replay
     else if (e.type === 'bicycle') { message('ROVESCIATA!', 1.2); markHL('bicycle', 'ROVESCIATA', 2); }
     else if (e.type === 'halftime' && e.extra) { message(e.half === game.cfg.periods ? 'PAREGGIO · SI VA AI SUPPLEMENTARI' : 'FINE 1° TEMPO SUPPLEMENTARE', 3); whistle('short'); whistle('long', 0.5); }
-    else if (e.type === 'shootout') { resize(); message(`CALCI DI RIGORE · INIZIA ${game.teams[e.first].name}`, 3); whistleEnd(); }
+    else if (e.type === 'shootout') { resize(); message(`CALCI DI RIGORE · INIZIA ${game.teams[e.first].name}`, 3); whistleEnd(); openSoOrder(); } // v115: prima scegli l'ordine dei rigoristi
     else if (e.type === 'sokick') { message(`RIGORE ${game.teams[e.team].name} · ${e.name}`, 2.2); }
     else if (e.type === 'soresult') { message(e.scored ? `GOL! ${e.goals[0]} - ${e.goals[1]}` : `SBAGLIATO! ${e.goals[0]} - ${e.goals[1]}`, 2); if (e.scored) { A.sNet(); A.crowdGoal(); } else A.crowdOoh(); }
     else if (e.type === 'tornado') { message('ATTENZIONE: TORNADO!', 2); A.sWind(); }
@@ -4059,6 +4093,23 @@ function openPagelle() {
   const best = R.find(r => r.mvp); $('pgmvp').textContent = best ? `MIGLIORE IN CAMPO: ${best.name.toUpperCase()} (${nm(best.team)}) · ${fmt(best.v)}` : '';
   showMenu('pagelle'); focusIdx.pagelle = 0; renderFocus();
 }
+// v115: ordine dei rigori prima della serie: di partenza i migliori tiratori prima e il portiere ultimo; si toccano due nomi per scambiarli
+let soOrd = [], soSel = -1;
+function openSoOrder() {
+  const g = game; if (!g) return;
+  const act = g.players.filter(p => !p.off && p.team === 0), sc = p => p.sk.sho * 2 + p.sk.ctl;
+  soOrd = [...act.filter(p => p.role !== 'GK').sort((a, b) => sc(b) - sc(a)), ...act.filter(p => p.role === 'GK')].map(p => p.id); soSel = -1;
+  renderSoOrder(); showMenu('soorder'); focusIdx.soorder = 0; renderFocus();
+}
+function renderSoOrder() {
+  const g = game, box = $('sorows'); box.innerHTML = '';
+  soOrd.forEach((id, i) => { const p = g.players[id], b = document.createElement('button'); b.className = 'nav' + (i === soSel ? ' sel' : '');
+    const en = p.en ?? 1, ec = !g.cfg.fatigue || en > 0.6 ? '#1f9a2a' : en > 0.35 ? '#c79a00' : '#e02a1a'; // v115: abilita' di tiro colorata con la stanchezza
+    b.innerHTML = `<b>${i + 1}.</b> ${p.num} ${p.name}${p.role === 'GK' ? ' (POR)' : ''}<span class="sotiro" style="background:${ec}">TIRO ${p.sk.sho}</span>`;
+    b.addEventListener('click', () => { if (soSel < 0) soSel = i; else { if (soSel !== i) [soOrd[soSel], soOrd[i]] = [soOrd[i], soOrd[soSel]]; soSel = -1; } const f = focusIdx.soorder; renderSoOrder(); focusIdx.soorder = f; renderFocus(); });
+    box.appendChild(b); });
+}
+$('sogo').addEventListener('click', () => { if (game) game.teams[0].soOrder = soOrd.slice(); soSel = -1; showMenu(null); });
 $('pgback').addEventListener('click', () => { showMenu('stats'); renderFocus(); });
 $('sthl').addEventListener('click', () => { if (highlights.length) startReplay(highlights[0], 'highlights', highlights); else message('NESSUNA AZIONE SALVATA', 1.2); });
 $('stnew').addEventListener('click', () => { $('restart').click(); });
@@ -4092,7 +4143,7 @@ function drawBenchMini(g, list) { // v110: campetto essenziale nella panchina: n
   const r = radarCv.getBoundingClientRect(), ok = r.width > 20 && r.height > 20, pr = $('bench').querySelector('.panel').getBoundingClientRect(); // v112: dall'angolo del radar, piu' grande (fino a poco sopra il riquadro della panchina)
   const top = ok ? r.top : 58, right = ok ? r.right : innerWidth - 12, hMax = (pr.height ? pr.top : innerHeight) - top - 10;
   let w, h;
-  if (touchUI) { h = Math.max(110, Math.min(hMax, innerHeight * 0.55)); w = Math.min(h * 1.65, innerWidth * 0.46); } // v113: su telefono e tablet campetto orizzontale (piu' spazio tra i giocatori)
+  if (touchUI) { h = Math.max(110, Math.min(hMax, innerHeight * 0.55)); w = Math.min(h * 1.65, innerWidth * 0.46); if (!isPhone()) { w = Math.min(w, innerWidth * 0.25); h = w / 1.65; } } // v115: sul tablet al massimo un quarto dello schermo // v113: su telefono e tablet campetto orizzontale (piu' spazio tra i giocatori)
   let k0w = 0; // v113: sul computer campetto un 20% piu' grande, cerchi e numeri della misura di prima
   if (!touchUI) { const h0 = Math.max(120, Math.min((ok ? r.height : 140) * 1.5, hMax, innerHeight * 0.62)); k0w = h0 * 0.72 * dpr; h = Math.max(120, Math.min(h0 * 1.2, hMax, innerHeight * 0.62)); w = h * 0.72; }
   cv.style.left = (right - w) + 'px'; cv.style.top = top + 'px'; cv.style.width = w + 'px'; cv.style.height = h + 'px';
@@ -4446,7 +4497,7 @@ function ipRestore() {
   const b = game.ball; b.x = sv.b[0]; b.y = sv.b[1]; b.z = sv.b[2]; IP.save = null;
 }
 requestAnimationFrame(frame);
-$('ver').textContent = 'SPOS ' + S.VERSION;
+$('ver').textContent = 'SPOS ' + S.VERSION; { const pv = $('pfver'); if (pv) pv.textContent = 'versione ' + S.VERSION.replace(/^v/, ''); } // v115
 // accesso per i collaudi automatici (non usato dal gioco)
 window.__spos = { get rec() { return rec; }, recDownload, get game() { return game; }, get highlights() { return highlights; }, get replay() { return replay; } };
 

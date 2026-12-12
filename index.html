@@ -121,6 +121,21 @@
   #bench .panel { margin-right: 3vw; max-width: min(560px, 58vw); max-height: 92vh; overflow: auto; background: rgba(12,16,24,.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: bnin .35s ease-out; }
   @keyframes bnin { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
   #msg .mcard { display: inline-block; width: .62em; height: .86em; margin-right: .45em; vertical-align: -0.08em; border: 2px solid #000; box-shadow: 2px 2px 0 #000; transform: rotate(-8deg); }
+  body.nolab #ver { display: none; } /* v115: nella versione ufficiale la versione si vede solo nella schermata iniziale */
+  .pfver { margin: -4px 0 8px; font-size: 13px; opacity: .8; letter-spacing: 1px; }
+  .info .credits { margin-top: 8px; font-size: 11px; opacity: .75; }
+  .soord .sohint { font-size: 12px; opacity: .8; margin: 0 0 6px; }
+  .sorows { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(6, auto); grid-auto-flow: column; gap: 4px 10px; max-height: 60vh; overflow: auto; }
+  .sorows button { text-align: left; padding: 6px 10px; font-size: 14px; }
+  .sorows button b { display: inline-block; min-width: 1.6em; color: #1e6423; }
+  .sorows button.sel { background: #ffe94a; color: #000; }
+  .pslist { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; } /* v115: prima della partita: elenco compatto, ogni voce apre il suo sottomenu' */
+  .pslist button { display: flex; justify-content: space-between; align-items: center; text-align: left; padding: 9px 14px; font-size: 15px; }
+  .pslist button .v { margin-left: auto; padding-left: 12px; font-weight: bold; opacity: .85; }
+  .pslist button .v::after { content: ' ›'; }
+  .sorows button { display: flex; align-items: center; }
+  .sorows .sotiro { margin-left: auto; padding: 1px 7px; border-radius: 4px; color: #fff; font-weight: bold; font-size: 12px; white-space: nowrap; }
+  .sorows button.sel b { color: #000; }
   #ver { position: fixed; z-index: 5; right: calc(var(--gr) + 10px); bottom: 6px; font-size: 11px; opacity: .6; }
   #pausebtn { position: fixed; z-index: 5; top: 10px; right: calc(var(--gr) + 12px); width: 40px; height: 40px; border-radius: 6px; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 18px; }
   /* v99: i menu hanno un ambiente loro (sfondo proprio); la pausa resta sul campo fermo */
@@ -421,6 +436,7 @@
   <div class="panel">
     <h1>SPOS</h1>
     <p class="sub">Sensible Peppe of Soccer</p>
+    <p id="pfver" class="pfver"></p>
     <div class="pfhead">Su cosa giochi? <button id="infobtn" title="Differenze tra i tasti">i</button></div>
     <div class="pfs nav choice" id="pfrow">
       <button data-pf="win">Windows<small>tastiera Ctrl o gamepad</small></button>
@@ -433,6 +449,7 @@
       <b>Telefono / Tablet:</b> joystick a sinistra, tasto TIRO a destra.<br>
       <b>Gamepad:</b> si sceglie nelle Opzioni, su ogni piattaforma (levetta o croce + un tasto, Start = pausa). Funziona solo il comando scelto.<br>
       La piattaforma si sceglie qui all'avvio e non cambia durante il gioco. Lo <b>Spazio</b> è tenuto libero per funzioni future.
+      <div class="credits">Musica dei menù in partita: "Jazz Hole" – Blue Wave Theory (bluewavetheory.com), arr. Iori Branford · licenza CC-BY-SA 4.0 · opengameart.org</div>
     </div>
     <p class="startkey">Frecce per scegliere · Invio, Ctrl o Alt per confermare</p>
     <div class="btns"><button id="pfgo" class="nav">CONFERMA</button></div>
@@ -587,16 +604,19 @@
 <div id="pitchsel" class="overlay">
   <div class="panel prematch">
     <h2>PRIMA DELLA PARTITA</h2>
-    <div class="optrow nav choice"><div class="t">Campo</div><div class="optbtns wrapbtns pitchrow"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button><button data-opt="pitch" data-val="LAVA" class="special">🌋 Vulcano!</button><button data-opt="pitch" data-val="SPAZIO" class="special">🌌 Spazio!</button></div></div>
-    <div class="optrow" id="specrow"><div class="t"></div><div class="optbtns"><button id="specbtn" class="nav specchk">☐ Campi speciali</button></div></div>
-    <div class="optrow nav choice"><div class="t">Livello del computer</div><div class="optbtns wrapbtns"><button data-opt="difficulty" data-val="MOLTO FACILE">Molto facile</button><button data-opt="difficulty" data-val="FACILE">Facile</button><button data-opt="difficulty" data-val="NORMALE">Normale</button><button data-opt="difficulty" data-val="DIFFICILE">Difficile</button><button data-opt="difficulty" data-val="CAMPIONE">Campione</button></div></div>
-    <div class="optrow nav choice"><div class="t">Arbitro</div><div class="optbtns wrapbtns"><button data-opt="referee" data-val="INGLESE">All'inglese</button><button data-opt="referee" data-val="NORMALE">Normale</button><button data-opt="referee" data-val="SEVERO">Severo</button><button data-opt="referee" data-val="CASUALE">Casuale</button></div></div>
-    <div class="optrow nav choice"><div class="t">Pallone</div><div class="optbtns wrapbtns"><button data-opt="ball" data-val="classico">Classico</button><button data-opt="ball" data-val="blu">Blu</button><button data-opt="ball" data-val="rosso">Rosso</button><button data-opt="ball" data-val="oro">Oro</button><button data-opt="ball" data-val="CASUALE">A caso</button></div></div>
-    <div class="optrow nav choice"><div class="t">Stadio</div><div class="optbtns"><button data-opt="stadium" data-val="small">Piccolo</button><button data-opt="stadium" data-val="mid">Medio · due anelli</button><button data-opt="stadium" data-val="big">Grande · tre anelli</button></div></div>
-    <div class="optrow nav choice"><div class="t">Orario</div><div class="optbtns"><button data-opt="tod" data-val="day">Pranzo</button><button data-opt="tod" data-val="sunset">Tramonto</button><button data-opt="tod" data-val="night">Sera · fari accesi</button></div></div>
-    <div class="optrow nav choice"><div class="t">Durata della partita</div><div class="optbtns"><button data-opt="halfSeconds" data-val="90">3 min</button><button data-opt="halfSeconds" data-val="120">4 min</button><button data-opt="halfSeconds" data-val="150">5 min</button><button data-opt="halfSeconds" data-val="210">7 min</button><button data-opt="halfSeconds" data-val="300">10 min</button></div></div>
-    <div class="help">Ghiacciato: la palla scivola e rimbalza tanto, nevica · Fangoso: la palla si ferma, piove forte · Bagnato: piove · Secco e Duro: palla veloce e rimbalzi alti. Vulcano e Spazio: campi speciali, solo in amichevole. Pallone: con la neve (campo ghiacciato) c'e' sempre quello arancione. Durata: minuti veri di gioco, il cronometro conta sempre fino a 90'.</div>
-    <div class="btns"><button id="pitchgo" class="nav">GIOCA</button><button id="pitchback" class="nav">Indietro</button></div>
+    <div id="pslist" class="pslist"></div>
+    <div class="optrow nav choice psub hidden" data-ps="pitch"><div class="t">Campo</div><div class="optbtns wrapbtns pitchrow"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button><button data-opt="pitch" data-val="LAVA" class="special">🌋 Vulcano!</button><button data-opt="pitch" data-val="SPAZIO" class="special">🌌 Spazio!</button></div></div>
+    <div class="optrow psub hidden" data-ps="pitch" id="specrow"><div class="t"></div><div class="optbtns"><button id="specbtn" class="nav specchk">☐ Campi speciali</button></div></div>
+    <div class="optrow nav choice psub hidden" data-ps="difficulty"><div class="t">Livello del computer</div><div class="optbtns wrapbtns"><button data-opt="difficulty" data-val="MOLTO FACILE">Molto facile</button><button data-opt="difficulty" data-val="FACILE">Facile</button><button data-opt="difficulty" data-val="NORMALE">Normale</button><button data-opt="difficulty" data-val="DIFFICILE">Difficile</button><button data-opt="difficulty" data-val="CAMPIONE">Campione</button></div></div>
+    <div class="optrow nav choice psub hidden" data-ps="referee"><div class="t">Arbitro</div><div class="optbtns wrapbtns"><button data-opt="referee" data-val="INGLESE">All'inglese</button><button data-opt="referee" data-val="NORMALE">Normale</button><button data-opt="referee" data-val="SEVERO">Severo</button><button data-opt="referee" data-val="CASUALE">Casuale</button></div></div>
+    <div class="optrow nav choice psub hidden" data-ps="ball"><div class="t">Pallone</div><div class="optbtns wrapbtns"><button data-opt="ball" data-val="classico">Classico</button><button data-opt="ball" data-val="blu">Blu</button><button data-opt="ball" data-val="rosso">Rosso</button><button data-opt="ball" data-val="oro">Oro</button><button data-opt="ball" data-val="CASUALE">A caso</button></div></div>
+    <div class="optrow nav choice psub hidden" data-ps="stadium"><div class="t">Stadio</div><div class="optbtns"><button data-opt="stadium" data-val="small">Piccolo</button><button data-opt="stadium" data-val="mid">Medio · due anelli</button><button data-opt="stadium" data-val="big">Grande · tre anelli</button></div></div>
+    <div class="optrow nav choice psub hidden" data-ps="tod"><div class="t">Orario</div><div class="optbtns"><button data-opt="tod" data-val="day">Pranzo</button><button data-opt="tod" data-val="sunset">Tramonto</button><button data-opt="tod" data-val="night">Sera · fari accesi</button></div></div>
+    <div class="optrow nav choice psub hidden" data-ps="halfSeconds"><div class="t">Durata della partita</div><div class="optbtns"><button data-opt="halfSeconds" data-val="90">3 min</button><button data-opt="halfSeconds" data-val="120">4 min</button><button data-opt="halfSeconds" data-val="150">5 min</button><button data-opt="halfSeconds" data-val="210">7 min</button><button data-opt="halfSeconds" data-val="300">10 min</button></div></div>
+    <div class="optrow nav choice psub hidden" data-ps="extraMode" id="extrarow"><div class="t">Supplementari e rigori (se finisce pari)</div><div class="optbtns wrapbtns"><button data-opt="extraMode" data-val="none">No, finisce pari</button><button data-opt="extraMode" data-val="et">Solo supplementari</button><button data-opt="extraMode" data-val="pens">Rigori dopo i 90'</button><button data-opt="extraMode" data-val="etpens">Supplementari e rigori</button></div></div>
+    <div class="help psub hidden" data-ps="pitch">Ghiacciato: la palla scivola e rimbalza tanto, nevica · Fangoso: la palla si ferma, piove forte · Bagnato: piove · Secco e Duro: palla veloce e rimbalzi alti. Vulcano e Spazio: campi speciali, solo in amichevole. Pallone: con la neve (campo ghiacciato) c'e' sempre quello arancione. Durata: minuti veri di gioco, il cronometro conta sempre fino a 90'.</div>
+    <div class="btns" id="psmain"><button id="pitchgo" class="nav">GIOCA</button><button id="pitchback" class="nav">Indietro</button></div>
+    <div class="btns hidden" id="pssubb"><button id="psback" class="nav">‹ Indietro</button></div>
   </div>
 </div>
 <div id="teamsel" class="overlay">
@@ -621,6 +641,14 @@
     <div id="pgmvp" class="pgmvp"></div>
     <div id="pgcols" class="pgcols"></div>
     <div class="btns"><button id="pgback" class="nav">Indietro</button></div>
+  </div>
+</div>
+<div id="soorder" class="overlay">
+  <div class="panel pag soord">
+    <h2>ORDINE DEI RIGORI</h2>
+    <p class="sohint">Tocca un giocatore e poi un altro per scambiarli</p>
+    <div id="sorows" class="sorows"></div>
+    <div class="btns"><button id="sogo" class="nav">OK, AI RIGORI</button></div>
   </div>
 </div>
 <div id="lghist" class="overlay">

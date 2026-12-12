@@ -122,11 +122,13 @@ export function finishRound(L, TEAMS, mine) {
     // e dalla terza partita di fila si perde un altro 3% a partita finche' non si riposa
     // v96: recupero fino al 98%; chi e' entrato dalla panchina recupera quasi tutto: se era fresco torna al 100%,
     // se era gia' stanco quando e' entrato recupera la sua condizione d'ingresso piu' un buon 25%
-    if (s._pl && s._sub) { s.c = clamp((s._cIn ?? 1) + 0.25, 0, 1); }
+    // v115: chi ha chiuso la partita sopra il 35% torna al 100%; sotto recupera a scalare dal 99% (al 35%) al 96% (a zero);
+    // resta il -3% a partita dalla terza di fila (solo per chi parte titolare, come prima)
+    const back = c => c >= 0.35 ? 1 : 0.96 + 0.03 * Math.max(0, c) / 0.35;
+    if (s._pl && s._sub) { s.c = clamp(back(s.c), 0, 1); }
     else if (s._pl) {
       s.streak = (s.streak || 0) + 1;
-      const T = TEAMS.find(t => t.key === k), pl = T && T.players.find(q => q.name === n), res = pl ? ((pl.sk.spd || 0) + (pl.sk.tac || 0)) / 14 : 0.5;
-      s.c = clamp(0.98 - (0.98 - s.c) * 0.3 * (1.15 - 0.3 * res) - (s.streak >= 3 ? 0.03 * (s.streak - 2) : 0), 0.3, 0.98);
+      s.c = clamp(back(s.c) - (s.streak >= 3 ? 0.03 * (s.streak - 2) : 0), 0.3, 1);
     } else { s.c = 1; s.streak = 0; }
     s.f = clamp(s.f + (rnd() < 0.35 ? (rnd() < 0.5 ? -1 : 1) : 0) + (s._pl && rnd() < 0.15 ? 1 : 0), -2, 2);
   }
