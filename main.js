@@ -18,7 +18,8 @@ const leagueTeams = lg => teamsOf(lg).filter(t => t.key !== 'PALERMO'); // il Pa
 let MO = null;
 const stadOf = k => STADI[k] || (T => { if (!T || T.league === 'SA9697') return ['', 'small']; const city = (T.full || T.name).split(' ').slice(-1)[0]; // v103: squadre nuove: stadio inventato secondo la forza
   return ['Comunale di ' + city, T.rating > 29 ? 'big' : T.rating > 24 ? 'mid' : 'small']; })(TEAMS.find(t => t.key === k));
-const curStadium = () => (MO && MO.stadium) || settings.stadium;
+let rndStad = null; // v116: stadio 'A caso' in amichevole: estratto a ogni partita
+const curStadium = () => (MO && MO.stadium) || (settings.stadium === 'CASUALE' ? (rndStad || (rndStad = ['small', 'mid', 'big'][Math.floor(Math.random() * 3)])) : settings.stadium);
 // v95: lo stadio di casa vero di ogni squadra (stagione 1996/97), diviso per grandezza
 const STADI = { MILAN: ['San Siro', 'big'], INTER: ['San Siro', 'big'], JUVENTUS: ['Delle Alpi', 'big'], ROMA: ['Olimpico', 'big'], LAZIO: ['Olimpico', 'big'], NAPOLI: ['San Paolo', 'big'],
   FIORENTINA: ['Franchi', 'mid'], BOLOGNA: ["Dall'Ara", 'mid'], SAMPDORIA: ['Marassi', 'mid'], CAGLIARI: ["Sant'Elia", 'mid'], UDINESE: ['Friuli', 'mid'], VERONA: ['Bentegodi', 'mid'], PALERMO: ['La Favorita', 'mid'],
@@ -97,7 +98,7 @@ let game = null;
 // v56: pagina principale senza debug (da far provare agli amici); la sottopagina /lab/ ha tutto il debug
 const LAB = !!window.SPOS_LAB;
 // v62: stadio, orario, audio
-settings.stadium = curStadium() || 'small'; settings.tod = curTod() || 'day';
+if (!['small', 'mid', 'big', 'CASUALE'].includes(settings.stadium)) settings.stadium = 'small'; settings.tod = curTod() || 'day';
 if (settings.audioOn === undefined) settings.audioOn = true; if (settings.sfxVol === undefined) settings.sfxVol = 0.8; if (settings.crowdVol === undefined) settings.crowdVol = 0.7;
 if (!LAB) { settings.debugRec = false; settings.debugVideo = false; settings.sprites = '3d'; document.body.classList.add('nolab'); } // v114: fuori dal LAB sempre omini 3D (la scelta sprite SWOS e' solo del collaudo)
 // ---------- v76: squadre vere, maglie, amichevole e coppa ----------
@@ -2440,7 +2441,7 @@ const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'fre
 
 function navItems() {
   if (!menuName) return [];
-  return [...document.querySelectorAll('#' + menuName + ' .nav')].filter(el => !el.classList.contains('off') && !el.closest('.hidden') && el.getClientRects().length > 0); // v67: mai il fuoco su un pulsante nascosto
+  return [...document.querySelectorAll('#' + menuName + ' .nav')].filter(el => !el.classList.contains('off') && !el.closest('.hidden') && !el.closest('.under') && el.getClientRects().length > 0); // v67: mai il fuoco su un pulsante nascosto
 }
 // v30: opzioni divise in sottomenu
 let optSub = null;
@@ -2481,8 +2482,12 @@ function menuMusic(on, trk) {
 }
 // il browser fa partire l'audio solo dopo un tocco o un tasto
 ['keydown', 'pointerdown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { if (musWant && menuMus && menuMus.paused) menuMusic(true); }, { passive: true }));
+let pauseUnder = false; // v116: opzioni e statistiche aperte dalla pausa: la pausa resta sotto, scura, con gli highlights che continuano
 function showMenu(name) {
   const prevMenu = menuName;
+  { const sub = ['options', 'stats', 'pagelle'].includes(name); pauseUnder = !!(started && game && sub && (prevMenu === 'pause' || (pauseUnder && ['options', 'stats', 'pagelle'].includes(prevMenu))));
+    $('pause').classList.toggle('under', pauseUnder); document.body.classList.toggle('underpause', pauseUnder); }
+  document.body.classList.toggle('menu-pitchsel', name === 'pitchsel');
   if (name !== 'bench') document.body.classList.remove('benchmini', 'benchpick'); // v111
   for (const o of OVERLAYS) $(o).classList.toggle('show', o === name);
   menuName = name;
@@ -2549,17 +2554,19 @@ function renderPsList() {
     b.addEventListener('click', () => psOpen(k)); box.appendChild(b);
   }
 }
-function psOpen(k) {
-  psOpenK = psLast = k; $('pslist').classList.add('hidden'); $('psmain').classList.add('hidden'); $('pssubb').classList.remove('hidden');
+function psOpen(k) { // v116: il sottomenu' si apre sopra l'elenco, che resta dietro scuro
+  psOpenK = psLast = k; $('pslist').classList.add('under'); $('psmain').classList.add('under'); $('psbox').classList.add('on'); $('pssubb').classList.remove('hidden');
   document.querySelectorAll('#pitchsel .psub').forEach(el => el.classList.toggle('hidden', el.dataset.ps !== k));
   renderOptions(); focusIdx.pitchsel = 0; renderFocus();
 }
 function psClose() {
   psOpenK = null; document.querySelectorAll('#pitchsel .psub').forEach(el => el.classList.add('hidden'));
-  $('pslist').classList.remove('hidden'); $('psmain').classList.remove('hidden'); $('pssubb').classList.add('hidden');
+  $('pslist').classList.remove('under'); $('psmain').classList.remove('under'); $('psbox').classList.remove('on'); $('pssubb').classList.add('hidden');
   renderPsList(); renderOptions(); const it = navItems(), b = psLast && document.querySelector(`#pslist [data-psk="${psLast}"]`);
   focusIdx.pitchsel = Math.max(0, b ? it.indexOf(b) : it.indexOf($('pitchgo'))); renderFocus();
 }
+{ const box = document.createElement('div'); box.id = 'psbox'; const pn = $('pitchsel').querySelector('.panel'); // v116: riquadro sopra l'elenco con le scelte della voce
+  for (const el of [...pn.querySelectorAll('.psub'), $('pssubb')]) box.appendChild(el); pn.appendChild(box); }
 $('psback').addEventListener('click', () => psClose());
 document.querySelectorAll('#pitchsel .psub [data-opt]').forEach(b => b.addEventListener('click', e => { if (e.detail > 0) setTimeout(psClose, 120); })); // col dito/mouse la scelta chiude il sottomenu'; con frecce si scorre e si conferma
 function openPitchSel(then, cup) { // v62: schermata unica prima della partita: campo, stadio, orario, durata
@@ -2569,7 +2576,7 @@ function openPitchSel(then, cup) { // v62: schermata unica prima della partita: 
   document.querySelectorAll('#pitchsel [data-opt="pitch"]').forEach(b => b.style.background = PITCH_COL[b.dataset.val]);
   renderOptions(); showMenu('pitchsel'); psLast = null; psClose();
 }
-$('pitchgo').addEventListener('click', () => { saveSettings(); const f = pitchThen; pitchThen = null; f && f(); });
+$('pitchgo').addEventListener('click', () => { saveSettings(); if (settings.stadium === 'CASUALE') { rndStad = null; applyStadium(); } const f = pitchThen; pitchThen = null; f && f(); });
 $('pitchback').addEventListener('click', () => showMenu(started ? 'pause' : 'menu'));
 function freshMatch() { drone = null; spPrevOn = false; autoHL = []; pendHL = []; pauseBg = null; /* v102: una partita nuova non parte con un volo dalla telecamera della partita prima (si vedeva il tunnel da sotto la tribuna) */ newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); }
 $('play').addEventListener('click', () => openTeamSel('friendly'));
@@ -3317,6 +3324,14 @@ function xfadeStart() { // copia l'ultimo fotogramma del volo su una tela sopra 
 }
 function xfadeTick(dt) { if (xfadeT <= 0 || !xfadeCv) return; xfadeT -= dt; if (xfadeT <= 0) xfadeCv.style.display = 'none'; else xfadeCv.style.opacity = (xfadeT / 0.35).toFixed(3); }
 let transFade = 0; // v94: dissolvenza al nero tra due inquadrature (in alternativa al drone)
+// v116: il piano vicino del volo non deve mai superare la distanza dalle tribune: passando sopra la tribuna dietro la porta
+// (volo verso il portiere, rimesse dal fondo) il piano a 20 m la tagliava via per un fotogramma: il lampo chiaro in basso
+function standGap(P) {
+  const s = Math.max(Math.abs(P.z) - HL, Math.abs(P.x) - HW); // quanto la telecamera e' oltre le linee del campo
+  if (s < 8) return Math.max(0.5, (8 - s) * 0.5 + Math.max(0, P.y - 46) * 0.5);
+  let top = 0; for (const [off, depth, slope, y0] of [[8, 23, 0.5, 0.6], [22, 20, 0.66, 15.5], [35, 18, 0.85, 31]]) if (s >= off) top = Math.max(top, y0 + Math.min(s - off, depth) * slope);
+  return Math.max(0.5, (P.y - top) * 0.5);
+}
 function droneRender(dt) { // restituisce la telecamera da usare per disegnare
   if (drone && !drone.fade && settings.camTrans === 'fade') drone.fade = true;
   if (drone && drone.fade) { drone.t += dt; const k = Math.min(1, drone.t / 0.9); transFade = Math.sin(k * Math.PI); if (k >= 1) { drone = null; transFade = 0; }
@@ -3334,7 +3349,7 @@ function droneRender(dt) { // restituisce la telecamera da usare per disegnare
   droneCam.quaternion.slerpQuaternions(drone.from.q, to.q, k);
   droneCam.position.copy(Lk).addScaledVector(fwd(droneCam.quaternion), -D);
   droneCam.fov = Math.exp(Math.log(drone.from.fov) + (Math.log(to.fov) - Math.log(drone.from.fov)) * k);
-  droneCam.near = Math.min(20, Math.max(0.5, D * 0.06)); droneCam.far = Math.max(1900, D * 5) /* v104: il cielo (sfera di 820 m) non deve uscire dalla vista: diventava grigio */; droneCam.updateProjectionMatrix(); // v97: da lontano piano vicino piu' lontano: niente righe e pozzanghere che 'sfarfallano' (precisione della profondita')
+  droneCam.near = Math.min(20, Math.max(0.5, D * 0.06), standGap(droneCam.position)); droneCam.far = Math.max(1900, D * 5) /* v104: il cielo (sfera di 820 m) non deve uscire dalla vista: diventava grigio */; droneCam.updateProjectionMatrix(); // v97: da lontano piano vicino piu' lontano: niente righe e pozzanghere che 'sfarfallano' (precisione della profondita')
   { // v108: nell'ultimo quarto del volo verso la visuale dall'alto (e nel primo quarto partendo da li') la prospettiva si appiattisce
     // poco a poco fino a coincidere con la visuale 'piatta': si mescolano le due proiezioni (niente scatto all'arrivo, niente dissolvenza)
     const a = to.o && camera.isOrthographicCamera ? ease((k0 - 0.75) / 0.25) : drone.from.o && drone.oProj ? 1 - ease(k0 / 0.25) : 0;
@@ -3841,7 +3856,7 @@ function drawRadar() {
 // ---------- fischio (suono generato dal browser) ----------
 let audio = null;
 function initAudio() { audio = A.audioInit(); audioApply(); } // v62: effetti e pubblico in audio.js
-function audioApply() { A.audioSet({ on: settings.audioOn !== false, sfxVol: settings.sfxVol ?? 0.8, crowdVol: settings.crowdVol ?? 0.7, big: curStadium() !== 'small', night: curTod() === 'night', wet: game && ['BAGNATO', 'FANGOSO'].includes(game.cfg.pitchType) }); }
+function audioApply() { A.audioSet({ on: settings.audioOn !== false, sfxVol: settings.sfxVol ?? 0.8, crowdVol: settings.crowdVol ?? 0.7, big: curStadium() !== 'small', size: ({ small: 1, mid: 2, big: 3 })[curStadium()] || 1, night: curTod() === 'night', wet: game && ['BAGNATO', 'FANGOSO'].includes(game.cfg.pitchType) }); }
 let whistleGT = 0; // v105: quando fischia l'arbitro porta la mano alla bocca (gomito piegato, braccio vicino al corpo)
 function whistle(kind, delay = 0) { A.sWhistle(kind, delay); whistleGT = performance.now() / 1000 + delay; }
 function whistleEnd() { whistle('short', 0); whistle('short', 0.5); whistle('long', 1.0); }
@@ -3865,7 +3880,7 @@ function recordFrame() {
 }
 // v103: highlights automatici (gol, parate, pali, cartellini, rovesciate) in ordine cronologico, per lo sfondo della pausa
 let autoHL = [], pendHL = [], pauseBg = null;
-const hlMenu = () => menuName === 'pause' || ((menuName === 'stats' || menuName === 'pagelle') && statsReturn === 'final'); // menu' con gli highlights sotto
+const hlMenu = () => menuName === 'pause' || pauseUnder || ((menuName === 'stats' || menuName === 'pagelle') && statsReturn === 'final'); // menu' con gli highlights sotto
 // v109: intervallo: a meta' dell'uscita dissolvenza e menu' dell'intervallo (highlights e musica); alla ripresa si riparte dal rientro gia' a meta'
 let htSnap = false;
 const fadeEl = (() => { const d = document.createElement('div'); d.id = 'htfade'; document.body.appendChild(d); return d; })();
@@ -3949,9 +3964,13 @@ function startGoalReplay() {
   saveHighlight(frames); // i gol finiscono da soli negli highlights
   startReplay(frames, 'goal');
   Object.assign(replay, { seq, si: 0, loop: mode === 'loop', hero: m.by, saved: true, asked: true, cam: seq[0].cam, pos: seq[0].from, t0: 0 });
-  document.body.classList.add('goalrp'); $('rpback').textContent = mode === 'loop' ? 'Fuoco per tornare in campo' : 'Salta (fuoco)';
+  document.body.classList.add('goalrp'); $('rpback').textContent = mode === 'loop' ? 'Fuoco per tornare in campo' : 'Salta (fuoco)'; $('firebtn').textContent = 'SALTA'; replay.tapT = performance.now();
   focusIdx.replay = 0; renderFocus(); /* v100: con gli altri pulsanti nascosti l'unico e' Salta: prima il fuoco puntava a un pulsante che non c'era piu' */
 }
+// v116: replay del gol sul telefono: si esce col tasto (che diventa SALTA) o con un tocco qualsiasi sullo schermo (non sui pulsanti della barra)
+document.addEventListener('pointerdown', e => { if (!replay || replay.kind !== 'goal' || !document.body.classList.contains('goalrp') || menuName !== 'replay') return;
+  if (e.target.closest && e.target.closest('.rpbar')) return; if (performance.now() - (replay.tapT || 0) < 600) return;
+  e.preventDefault(); e.stopPropagation(); replayEnd(false); }, { capture: true, passive: false });
 function rpFlash() { const f = $('rpflash'); f.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on'))); }
 function startReplay(frames, kind, clips) {
   if (!frames || frames.length < 10) { message('NIENTE DA RIVEDERE', 1.2); return; }
@@ -3992,7 +4011,7 @@ function replayEnd(natural) {
 }
 function closeReplay() {
   const kind = replay && replay.kind;
-  replay = null; document.body.classList.remove('replaying'); document.body.classList.remove('goalrp');
+  replay = null; document.body.classList.remove('replaying'); document.body.classList.remove('goalrp'); $('firebtn').textContent = 'TIRO';
   if (kind === 'highlights') { openStats(true); return; }
   resumeGame();
 }
@@ -4284,7 +4303,9 @@ let recClockT = 0;
 // v42: video della scheda (opzione): Chrome chiede una volta quale scheda registrare, poi un file per tempo
 async function vidStart() {
   try {
-    if (!vidStream || !vidStream.active) vidStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60 }, audio: false, preferCurrentTab: true });
+    if (!vidStream || !vidStream.active) { // v116: dove non si puo' catturare la scheda (Chrome su Android) si registra il campo di gioco (senza le scritte sopra)
+      const tab = navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && !(settings.platform === 'touch' && /Android/i.test(navigator.userAgent));
+      vidStream = tab ? await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60 }, audio: false, preferCurrentTab: true }) : renderer.domElement.captureStream(30); }
     // v86: ogni registrazione ha i SUOI pezzi (prima la lista veniva svuotata dalla registrazione dopo e il file perdeva l'inizio: illeggibile)
     if (vidRec && vidRec.state !== 'inactive') return;
     const chunks = [];
@@ -4360,12 +4381,12 @@ function recDownload(auto) {
   const file = new File([blob], name, { type: 'application/json' });
   // sul telefono, se possibile, apre la condivisione (WhatsApp, Drive, Claude...); altrimenti scarica il file
   if (!auto && settings.platform === 'touch' && navigator.canShare && navigator.canShare({ files: [file] })) {
-    navigator.share({ files: [file], title: name }).catch(() => {});
+    navigator.share({ files: [file], title: name }).catch(e => { if (!e || e.name !== 'AbortError') dlBlob(blob, name); }); // v116: se la condivisione non parte, si scarica
     return;
   }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  dlBlob(blob, name);
 }
+function dlBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
 $('recdl').addEventListener('click', () => recDownload(false));
 $('recdl2').addEventListener('click', () => recDownload(false));
 

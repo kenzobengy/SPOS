@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v115';
+export const VERSION = 'v116';
 
 export const PITCH = {
   W: 68, L: 105,
@@ -2746,7 +2746,9 @@ function checkBallOut(g) {
       g.mode = 'goal'; g.modeT = 0;
       g.restart = { type: 'kickoff', team: 1 - scorer, taker: -1 };
       g.hold.on = false;
-      g.events.push({ type: 'goal', team: scorer, by: g.lastTouch.id });
+      { const lt = g.players[g.lastTouch.id], lk = g.lastKickBy && g.players[g.lastKickBy.id]; // v116: palla entrata dopo la parata o una deviazione su tiro: gol di chi ha tirato (non autogol)
+        const by = lt && lt.team !== scorer && lk && lk.team === scorer && (lt.role === 'GK' || g.lastKickBy.kind === 'shot') ? lk.id : g.lastTouch.id;
+        g.events.push({ type: 'goal', team: scorer, by }); }
       { const lt = g.players[g.lastTouch.id], lk = g.lastKickBy && g.players[g.lastKickBy.id];
         const hero = lt && lt.team === scorer ? lt : (lk && lk.team === scorer ? lk : active(g).filter(q => q.team === scorer && q.role !== 'GK').sort((a2, b2) => dist2(a2, b) - dist2(b2, b))[0]);
         setMoods(g, scorer, hero); }

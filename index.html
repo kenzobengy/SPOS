@@ -130,8 +130,16 @@
   .sorows button b { display: inline-block; min-width: 1.6em; color: #1e6423; }
   .sorows button.sel { background: #ffe94a; color: #000; }
   .pslist { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; } /* v115: prima della partita: elenco compatto, ogni voce apre il suo sottomenu' */
-  .pslist button { display: flex; justify-content: space-between; align-items: center; text-align: left; padding: 9px 14px; font-size: 15px; }
-  .pslist button .v { margin-left: auto; padding-left: 12px; font-weight: bold; opacity: .85; }
+  .pslist button { display: flex; justify-content: space-between; align-items: center; text-align: left; padding: 9px 14px; font-size: 15px; background: #183a15; color: #fff; border: 2px solid #4c9c40; border-radius: 6px; } /* v116: stile scuro come gli altri menu' */
+  .pslist button .v { margin-left: auto; padding-left: 12px; font-weight: bold; color: #ffe94a; }
+  .pslist button.focus .v { color: #10260e; }
+  .prematch { position: relative; }
+  .pslist.under, #psmain.under { opacity: .3; pointer-events: none; }
+  #psbox { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94%, 820px); max-height: 92%; overflow: auto; z-index: 3; background: #10260e; border: 2px solid #ffe94a; border-radius: 8px; padding: 10px 16px; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
+  #psbox.on { display: block; }
+  body.menu-pitchsel #fsbtn { display: none; } /* v116: l'icona dello schermo intero copriva la prima riga */
+  #pause.overlay.under { display: flex; z-index: 19; pointer-events: none; } #pause.overlay.under .panel { filter: brightness(.4); } /* v116: sottomenu' della pausa sopra la pausa scurita */
+  body.underpause .overlay.show { background: rgba(0,0,0,.25); }
   .pslist button .v::after { content: ' ›'; }
   .sorows button { display: flex; align-items: center; }
   .sorows .sotiro { margin-left: auto; padding: 1px 7px; border-radius: 4px; color: #fff; font-weight: bold; font-size: 12px; white-space: nowrap; }
@@ -323,6 +331,7 @@
   #rpflash.on { opacity: .85; transition: none; }
   body.goalrp #replay .rprow > *:not(#rpback), body.goalrp #replay .rphelp, body.goalrp #replay .rphead { display: none !important; }
   body.goalrp #replay .rpbar { background: none; box-shadow: none; border: none; }
+  body.touch.goalrp #firebtn { visibility: visible; z-index: 22; font-size: 18px; } /* v116: nel replay del gol il tasto diventa SALTA */
   body.replaying #radar, body.replaying #pausebtn, body.replaying #stick, body.replaying #firebtn { visibility: hidden; }
   /* comandi touch */
   #stick, #firebtn { display: none; }
@@ -610,7 +619,7 @@
     <div class="optrow nav choice psub hidden" data-ps="difficulty"><div class="t">Livello del computer</div><div class="optbtns wrapbtns"><button data-opt="difficulty" data-val="MOLTO FACILE">Molto facile</button><button data-opt="difficulty" data-val="FACILE">Facile</button><button data-opt="difficulty" data-val="NORMALE">Normale</button><button data-opt="difficulty" data-val="DIFFICILE">Difficile</button><button data-opt="difficulty" data-val="CAMPIONE">Campione</button></div></div>
     <div class="optrow nav choice psub hidden" data-ps="referee"><div class="t">Arbitro</div><div class="optbtns wrapbtns"><button data-opt="referee" data-val="INGLESE">All'inglese</button><button data-opt="referee" data-val="NORMALE">Normale</button><button data-opt="referee" data-val="SEVERO">Severo</button><button data-opt="referee" data-val="CASUALE">Casuale</button></div></div>
     <div class="optrow nav choice psub hidden" data-ps="ball"><div class="t">Pallone</div><div class="optbtns wrapbtns"><button data-opt="ball" data-val="classico">Classico</button><button data-opt="ball" data-val="blu">Blu</button><button data-opt="ball" data-val="rosso">Rosso</button><button data-opt="ball" data-val="oro">Oro</button><button data-opt="ball" data-val="CASUALE">A caso</button></div></div>
-    <div class="optrow nav choice psub hidden" data-ps="stadium"><div class="t">Stadio</div><div class="optbtns"><button data-opt="stadium" data-val="small">Piccolo</button><button data-opt="stadium" data-val="mid">Medio · due anelli</button><button data-opt="stadium" data-val="big">Grande · tre anelli</button></div></div>
+    <div class="optrow nav choice psub hidden" data-ps="stadium"><div class="t">Stadio</div><div class="optbtns"><button data-opt="stadium" data-val="small">Piccolo</button><button data-opt="stadium" data-val="mid">Medio · due anelli</button><button data-opt="stadium" data-val="big">Grande · tre anelli</button><button data-opt="stadium" data-val="CASUALE">A caso</button></div></div>
     <div class="optrow nav choice psub hidden" data-ps="tod"><div class="t">Orario</div><div class="optbtns"><button data-opt="tod" data-val="day">Pranzo</button><button data-opt="tod" data-val="sunset">Tramonto</button><button data-opt="tod" data-val="night">Sera · fari accesi</button></div></div>
     <div class="optrow nav choice psub hidden" data-ps="halfSeconds"><div class="t">Durata della partita</div><div class="optbtns"><button data-opt="halfSeconds" data-val="90">3 min</button><button data-opt="halfSeconds" data-val="120">4 min</button><button data-opt="halfSeconds" data-val="150">5 min</button><button data-opt="halfSeconds" data-val="210">7 min</button><button data-opt="halfSeconds" data-val="300">10 min</button></div></div>
     <div class="optrow nav choice psub hidden" data-ps="extraMode" id="extrarow"><div class="t">Supplementari e rigori (se finisce pari)</div><div class="optbtns wrapbtns"><button data-opt="extraMode" data-val="none">No, finisce pari</button><button data-opt="extraMode" data-val="et">Solo supplementari</button><button data-opt="extraMode" data-val="pens">Rigori dopo i 90'</button><button data-opt="extraMode" data-val="etpens">Supplementari e rigori</button></div></div>

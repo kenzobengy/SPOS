@@ -55,23 +55,36 @@ function playClip(k, vol = 1, rate = 1, fadeIn = 0.05) {
 }
 function startRealBed() { // brusio vero in loop, sotto quello sintetico (che si abbassa)
   if (st.realBed || !clip.brusio) return;
-  const s = ctx.createBufferSource(); s.buffer = clip.brusio; s.loop = true; s.loopStart = 1; s.loopEnd = 20;
-  const g = ctx.createGain(); g.gain.value = 0.35; s.connect(g); g.connect(crowd); s.start(now(), 1);
-  st.realBed = s; st.realBedGain = g;
+  // v116: piu' lo stadio e' grande piu' strati di brusio (1, 2, 3), sfasati, con tono appena diverso e sparsi a destra e sinistra:
+  // stesso volume totale (ogni strato piu' basso) ma la folla suona piu' fitta
+  const n = Math.max(1, Math.min(3, st.size || 1)), g = ctx.createGain(); g.gain.value = 0.35; g.connect(crowd);
+  const L = [];
+  for (let i = 0; i < n; i++) {
+    const s = ctx.createBufferSource(); s.buffer = clip.brusio; s.loop = true; s.loopStart = 1; s.loopEnd = 20; s.playbackRate.value = 1 + [0, -0.035, 0.03][i];
+    const lg = ctx.createGain(); lg.gain.value = 1 / Math.sqrt(n); s.connect(lg);
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (pan) { pan.pan.value = [0, -0.6, 0.6][i] * (n > 1 ? 1 : 0); lg.connect(pan); pan.connect(g); } else lg.connect(g);
+    s.start(now(), 1 + i * 6.3); L.push(s);
+  }
+  st.realBed = L[0]; st.realLayers = L; st.realN = n; st.realBedGain = g;
+}
+function resizeBed() { // v116: cambia lo stadio: si rifanno gli strati
+  if (!ctx || !st.realLayers || st.realN === Math.max(1, Math.min(3, st.size || 1))) return;
+  const g0 = st.realBedGain, v = g0.gain.value; for (const s of st.realLayers) try { s.stop(); } catch (e) {}
+  g0.disconnect(); st.realBed = null; st.realLayers = null; startRealBed(); if (st.realBedGain) st.realBedGain.gain.value = v;
 }
 let lastChantClip = -99;
 export function crowdChant() { // cori e battimani su punizioni e angoli vicino all'area
-  if (!ctx || now() - lastChantClip < 25) return; lastChantClip = now();
+  if (!ctx || now() - lastChantClip < [25, 25, 20, 15][st.size || 1]) return; lastChantClip = now(); // v116: negli stadi piu' grandi i cori partono piu' spesso
   const c = playClip('cori', 0.55, 1, 0.8); if (c) { const t = now(); c.g.gain.setTargetAtTime(0.0001, t + 9, 1.2); c.s.stop(t + 14); }
 }
-export function audioSet(o) { Object.assign(st, o); applyVol(); }
+export function audioSet(o) { Object.assign(st, o); applyVol(); resizeBed(); }
 function applyVol() {
   if (!ctx) return;
   const t = ctx.currentTime;
   master.gain.setTargetAtTime(st.on ? 1 : 0, t, 0.05);
   sfx.gain.setTargetAtTime(st.sfxVol, t, 0.05);
   crowd.gain.setTargetAtTime(st.crowdVol * (st.big ? 1.15 : 0.8), t, 0.1);
-  revGain.gain.setTargetAtTime(st.big ? 0.32 : 0.12, t, 0.1);
+  revGain.gain.setTargetAtTime([0.12, 0.12, 0.24, 0.36][st.size || (st.big ? 3 : 1)], t, 0.1); // v116: eco secondo lo stadio
 }
 const now = () => ctx.currentTime;
 function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
@@ -208,7 +221,10 @@ function yell(t, peak = 0.12, hi = false) {
 }
 export function crowdGoal() { // v69: solo brusio: boato di rumore che si gonfia e applausi lunghi, niente voci sintetiche
   if (!ctx) return; const t = now();
-  if (clip.gol || clip.gol2) { playClip(clip.gol2 && Math.random() < 0.5 ? 'gol2' : (clip.gol ? 'gol' : 'gol2'), 1.0, 1, 0.08); st.excite = 1.2; return; } // v90: boato vero
+  if (clip.gol || clip.gol2) { const k = clip.gol2 && Math.random() < 0.5 ? 'gol2' : (clip.gol ? 'gol' : 'gol2'); playClip(k, 1.0, 1, 0.08);
+    if ((st.size || 1) >= 2) { const k2 = k === 'gol' && clip.gol2 ? 'gol2' : clip.gol ? 'gol' : k, c = playClip(k2, (st.size >= 3 ? 0.45 : 0.3), 0.97, 0.6); // v116: stadio piu' grande: un secondo boato sfasato, coda piu' lunga
+      if (c) { c.g.gain.setTargetAtTime(0.0001, now() + (st.size >= 3 ? 7 : 5), 1.2); } }
+    st.excite = 1.2; return; } // v90: boato vero
   noise(crowd, t, 6.5, 'bandpass', 700, 0.35, 1.1, 0.25);
   noise(crowd, t + 0.1, 5.5, 'lowpass', 1600, 0.5, 0.6, 0.35);
   noise(crowd, t + 0.2, 4.5, 'highpass', 2000, 0.5, 0.2, 0.4);
