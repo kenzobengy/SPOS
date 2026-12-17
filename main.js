@@ -528,11 +528,11 @@ function applyPitchLook() {
   if (grassMesh.material.emissiveMap) { grassMesh.material.emissiveMap.dispose(); grassMesh.material.emissiveMap = null; grassMesh.material.emissive.setHex(0x000000); }
   if (S.C5) { // v118: calcio a 5: campo da interno in resina (blu dentro le linee, verde fuori), niente erba
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512 * L / W | 0; const c = cv.getContext('2d'), sx = cv.width / (W + 2 * GRASS_M), sz = cv.height / (L + 2 * GRASS_M);
-    c.fillStyle = '#2f7a4a'; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = '#2b62a8'; c.fillRect(GRASS_M * sx, GRASS_M * sz, W * sx, L * sz);
+    c.fillStyle = '#5b5e62'; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = '#2b62a8'; c.fillRect(GRASS_M * sx, GRASS_M * sz, W * sx, L * sz);
     for (let i = 0; i < 9000; i++) { c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.04)'; c.fillRect(Math.random() * cv.width, Math.random() * cv.height, 2, 2); }
     const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
     if (grassMesh.material.map) grassMesh.material.map.dispose(); grassMesh.material.map = tx; grassMesh.material.color.setHex(0xffffff); grassMesh.material.needsUpdate = true;
-    if (outerGrass) { outerGrass.material.color.setHex(0x3c4a3e); outerGrass.material.map = null; outerGrass.material.needsUpdate = true; }
+    if (outerGrass) { outerGrass.material.color.setHex(0x5b5e62); outerGrass.material.map = null; outerGrass.material.needsUpdate = true; }
     return; }
   pitchDesign = Math.floor(Math.random() * SW_DESIGNS.length);
   const g = makeGrassTexture(game.cfg.pitchType, pitchDesign);
@@ -1034,7 +1034,7 @@ function buildFlashes() {
   flashPts.userData.t = new Float32Array(pos.length / 3); scene.add(flashPts);
 }
 function updateFlashes(dt) {
-  if (!flashPts) return; flashPts.visible = curTod() === 'night' && !(camera === orthoCam && !replay);
+  if (!flashPts) return; flashPts.visible = !S.C5 && curTod() === 'night' && !(camera === orthoCam && !replay);
   if (!flashPts.visible || !dt) return;
   const c = flashPts.geometry.attributes.color, T = flashPts.userData.t, n = T.length;
   for (let i = 0; i < n; i++) {
@@ -1050,7 +1050,7 @@ function setSky(top, mid, low) {
 }
 // la telecamera TV sta in tribuna dal lato x+: lassu' i due anelli alti e il muro le starebbero davanti
 function stadiumCull(rc, force) {
-  smallLights.visible = !bigStad && !rc.isOrthographicCamera; // v64: dall'alto le torri faro (alte 40 m) finivano sopra il campo come quadrati chiari
+  smallLights.visible = !S.C5 && !bigStad && !rc.isOrthographicCamera; // v64: dall'alto le torri faro (alte 40 m) finivano sopra il campo come quadrati chiari
   if (!bigStad || !bigStad.visible) return;
   const hide = rc.isPerspectiveCamera && rc.position.x > HW + 20, hideL = rc.isPerspectiveCamera && rc.position.x < -(HW + 12), top = !!force || !!rc.isOrthographicCamera, key = hide + '/' + hideL + '/' + top; // v96: tribune vicine nascoste solo se la telecamera e' oltre (come per la laterale)
   if (bigStad.userData.key === key) return; bigStad.userData.key = key;
@@ -1074,7 +1074,7 @@ let hall = null;
 function buildHall() { // v117: palestra del calcio a 5: pavimento, muri chiari con fascia colorata, panche, niente pubblico
   if (hall) { hall.visible = true; return; }
   hall = new THREE.Group(); scene.add(hall);
-  const flo = new THREE.Mesh(new THREE.PlaneGeometry(W + 400, L + 400), new THREE.MeshLambertMaterial({ color: 0x3c4a3e })); flo.rotation.x = -Math.PI / 2; flo.position.y = -0.02; hall.add(flo);
+  const flo = new THREE.Mesh(new THREE.PlaneGeometry(W + 400, L + 400), new THREE.MeshLambertMaterial({ color: 0x5b5e62 })); // v119: pavimento grigio neutro flo.rotation.x = -Math.PI / 2; flo.position.y = -0.02; hall.add(flo);
   // v118: niente muri: il campo resta aperto su uno spazio largo
   for (const sz of [-1, 1]) { const bench = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 8), new THREE.MeshLambertMaterial({ color: 0x555555 })); bench.position.set(-(HW + 4.5), 0.22, sz * 7); hall.add(bench); }
 }
@@ -1110,6 +1110,15 @@ function applyTod() {
   const clW = { FANGOSO: 0.85, BAGNATO: 0.72, GHIACCIATO: 0.62, MORBIDO: 0.32, NORMALE: 0.12 }[game && game.cfg.pitchType] ?? 0;
   const fl = tod === 'sunset' ? T.flood + clW * 0.3 : T.flood; if (tod === 'sunset') hemi.intensity = T.hemi[2] + clW * 0.3; // v105: campo scuro (fango, pioggia) al tramonto: un po' piu' di luce
   floods.forEach((l, i) => { l.intensity = fl; l.castShadow = fl > 0 && (!phone || i === 0); });
+  if (S.C5) c5Env(); // v118: calcio a 5: palestra neutra
+}
+function c5Env() { // v119: calcio a 5: sfondo neutro da palestra, niente cielo, panorama, fari o lampade; luce uniforme senza oggetti
+  for (const m of [skyMesh, groundMesh]) if (m) m.visible = false;
+  if (panoMat) panoMat.visible = false;
+  smallLights.visible = false; for (const g of bigLamps) g.visible = false; for (const g of glows) g.visible = false;
+  scene.background = new THREE.Color(0x4a4d52); if (scene.fog) scene.fog = null;
+  hemi.color.setHex(0xffffff); hemi.groundColor.setHex(0x55585c); hemi.intensity = 1.9;
+  floods.forEach(l => { l.intensity = 0; l.castShadow = false; });
 }
 
 let cloudGr = null, cloudTex = null;
@@ -1957,7 +1966,7 @@ function updateCamera(dt, snap, ballIn) {
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   // su schermi molto larghi (telefoni) la vista non supera la larghezza del campo + 2.5 m per lato
   // v31: lo zoom vale anche sui telefoni (prima il limite di larghezza lo annullava) e sul cellulare si parte un 20% piu' vicini
-  const touchZoom = settings.platform === 'touch' || (settings.platform == null && matchMedia('(pointer: coarse)').matches) ? (isPhone() ? 1.45 : 1.2) : 1; // v90: sul cellulare piu' vicini, sul tablet come prima
+  const touchZoom = S.C5 ? 1 : settings.platform === 'touch' || (settings.platform == null && matchMedia('(pointer: coarse)').matches) ? (isPhone() ? 1.45 : 1.2) : 1; // v119: nel calcio a 5 il campo e' piccolo: niente zoom in piu' sul telefono // v90: sul cellulare piu' vicini, sul tablet come prima
   const viewH = Math.min(VIEW_H, (W + 5) * h / w) / (settings.zoom * touchZoom), viewW = viewH * w / h;
   const len = viewH / Math.cos(SWOS_TILT); // metri di campo visibili in lunghezza
   camera.left = -viewW / 2; camera.right = viewW / 2; camera.top = viewH / 2; camera.bottom = -viewH / 2;
@@ -2544,7 +2553,7 @@ function showMenu(name) {
     $('pause').classList.toggle('under', pauseUnder); document.body.classList.toggle('underpause', pauseUnder); }
   document.body.classList.toggle('menu-pitchsel', name === 'pitchsel');
   if (name === 'menu' && game && game.train) { game.train = null; started = false; } // v117: uscendo dall'allenamento
-  if (name === 'menu' && S.C5 && c5Played && !/[?&]c5=1/.test(location.search)) { try { sessionStorage.removeItem('spos_c5'); } catch (e) {} location.reload(); return; } // v118: con il link ?c5=1 si resta nel calcio a 5 (prima ricaricava all'infinito) // v117: finito il calcio a 5 si torna al campo normale
+  if (name === 'menu' && S.C5 && c5Played) { try { sessionStorage.removeItem('spos_c5'); } catch (e) {} location.reload(); return; } // v118: con il link ?c5=1 si resta nel calcio a 5 (prima ricaricava all'infinito) // v117: finito il calcio a 5 si torna al campo normale
   if (name !== 'bench') document.body.classList.remove('benchmini', 'benchpick'); // v111
   for (const o of OVERLAYS) $(o).classList.toggle('show', o === name);
   menuName = name;
@@ -2655,7 +2664,8 @@ $('play').addEventListener('click', () => openTeamSel('friendly'));
 // ---------- v117: allenamento (prove e sfide) e campi speciali da sbloccare ----------
 const UNLOCK = { atk1: 'c5', def1: 'lava', atk2: 'space', def2: 'happy' }, UNL_NAME = { c5: 'Calcio a 5 indoor', lava: 'Vulcano', space: 'Spazio', happy: 'Happy Hour' };
 const CH_TXT = { atk1: ['Attacco facile', 'Segna 2 gol in 2 minuti'], def1: ['Difesa facile', 'Non subire gol per 1 minuto e mezzo'], atk2: ['Attacco difficile', 'Segna 4 gol in 2 minuti'], def2: ['Difesa difficile', 'Non subire gol per 2 minuti e mezzo'] };
-const unlocked = k => LAB || !!(settings.unlocked && settings.unlocked[k]);
+const UNLOCK_ALL = true; // v119: per ora campi speciali aperti anche nella versione normale (per provarli a tutto schermo); false per tornare agli sblocchi
+const unlocked = k => LAB || UNLOCK_ALL || !!(settings.unlocked && settings.unlocked[k]);
 function trainTeams() { const L = settings.tsLast || []; const me = L[0] && teamByKey(L[0]) ? L[0] : TEAMS[0].key, opp = L[1] && teamByKey(L[1]) && L[1] !== me ? L[1] : TEAMS.find(t => t.key !== me).key; return [me, opp]; }
 function openTrain() {
   const [me, opp] = trainTeams(); $('trteam').textContent = `${teamByKey(me).name} contro ${teamByKey(opp).name} (le ultime squadre scelte in amichevole)`;
@@ -3087,7 +3097,7 @@ function luTap(i) {
   else { if (luPick !== i) { const q = LU.squad; [q[luPick], q[i]] = [q[i], q[luPick]]; } luPick = -1; }
   const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus();
 }
-$('luback').addEventListener('click', () => { if (LU.c5) { showMenu('menu'); return; } if (LU.league) showLeague(); else if (LU.friendly) { pitchBackTo = 'teamsel'; openPitchSel(() => openLineup()); } else showCup(); }); // v117: dalla formazione si torna alle condizioni
+$('luback').addEventListener('click', () => { if (LU.c5) { try { sessionStorage.removeItem('spos_c5'); } catch (e) {} location.reload(); return; } /* v119: indietro dal calcio a 5 = torna al campo normale */ if (LU.league) showLeague(); else if (LU.friendly) { pitchBackTo = 'teamsel'; openPitchSel(() => openLineup()); } else showCup(); }); // v117: dalla formazione si torna alle condizioni
 $('lugo').addEventListener('click', () => {
   if (LU.league) {
     if (LU.squad.slice(0, 11).some(p => LU.inj[p.name])) { message('IN CAMPO C\'E\' UN INFORTUNATO O UNO SQUALIFICATO', 1.8); return; }
@@ -3467,7 +3477,7 @@ function droneRender(dt) { // restituisce la telecamera da usare per disegnare
   droneCam.quaternion.slerpQuaternions(drone.from.q, to.q, k);
   droneCam.position.copy(Lk).addScaledVector(fwd(droneCam.quaternion), -D);
   { const P = droneCam.position, sb = Math.max(Math.abs(P.z) - HL, Math.abs(P.x) - HW); // v117: il volo non deve mai passare dentro le tribune (era il lampo: per un fotogramma la telecamera era dentro la curva)
-    if (sb >= 7) { const top = standTop(sb + 1) + 2.5, w = 1 - THREE.MathUtils.smoothstep(k0, 0.8, 1); if (P.y < top) P.y += (top - P.y) * w; } } // all'arrivo si lascia la posizione finale
+    if (sb >= 7 && !S.C5) { const top = standTop(sb + 1) + 2.5, w = 1 - THREE.MathUtils.smoothstep(k0, 0.8, 1); if (P.y < top) P.y += (top - P.y) * w; } } // all'arrivo si lascia la posizione finale
   droneCam.fov = Math.exp(Math.log(drone.from.fov) + (Math.log(to.fov) - Math.log(drone.from.fov)) * k);
   droneCam.near = Math.min(20, Math.max(0.5, D * 0.06), standGap(droneCam.position)); droneCam.far = Math.max(1900, D * 5) /* v104: il cielo (sfera di 820 m) non deve uscire dalla vista: diventava grigio */; droneCam.updateProjectionMatrix(); // v97: da lontano piano vicino piu' lontano: niente righe e pozzanghere che 'sfarfallano' (precisione della profondita')
   { // v108: nell'ultimo quarto del volo verso la visuale dall'alto (e nel primo quarto partendo da li') la prospettiva si appiattisce
