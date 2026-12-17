@@ -105,7 +105,7 @@
   /* v70: finestrella del cambio (pixel) */
   #cutbox { position: fixed; left: 50%; top: 9%; transform: translateX(-50%) scale(.9); z-index: 6; display: none; background: #000; border: 3px solid #ffe94a; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s, transform .25s; }
   #cutbox.show { display: block; opacity: 1; transform: translateX(-50%) scale(1); }
-  #cutbox canvas { display: block; width: min(528px, 70vw); aspect-ratio: 176 / 110; image-rendering: pixelated; }
+  #cutbox canvas { display: block; width: min(528px, 70vw); aspect-ratio: 16 / 10; }
   #cutbox .cutcap { display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px; font: bold calc(14px * var(--ui, 1)) monospace; background: #111; }
   #cutbox .out { color: #ff4040; } #cutbox .in { color: #40ff70; }
   /* v62: schermata prima della partita e radar nell'angolo nella vista da dietro */
@@ -129,6 +129,21 @@
   .sorows button { text-align: left; padding: 6px 10px; font-size: 14px; }
   .sorows button b { display: inline-block; min-width: 1.6em; color: #1e6423; }
   .sorows button.sel { background: #ffe94a; color: #000; }
+  .hts .htcols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; } /* v117: cambi all'intervallo stile formazione */
+  .hts .htt { color: #ffe94a; font-weight: bold; font-size: 12px; letter-spacing: 1px; margin: 4px 0; }
+  .hts .htlist { display: flex; flex-direction: column; gap: 3px; max-height: 46vh; overflow: auto; }
+  .hts .htlist button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 10px; font-size: 14px; background: #183a15; color: #fff; border: 2px solid #4c9c40; border-radius: 6px; }
+  .hts .htlist button.sel { background: #ffe94a; color: #10260e; } .hts .htlist button.chg { border-color: #ffe94a; }
+  .hts .htlist button .r { opacity: .75; font-size: 11px; min-width: 2.6em; } .hts .htlist button .e { margin-left: auto; font-weight: bold; font-size: 12px; }
+  .hts .httac { margin-top: 6px; } .hts .httac .optbtns button { padding: 3px 8px; font-size: 13px; }
+  img.face { width: 22px; height: 22px; vertical-align: middle; margin-right: 4px; flex: none; } /* v117: faccine dei giocatori */
+  .trn .htt { color: #ffe94a; font-weight: bold; font-size: 12px; letter-spacing: 1px; margin: 8px 0 4px; } /* v117: allenamento */
+  .trn .trrow { display: flex; gap: 8px; flex-wrap: wrap; } .trn .trrow button { flex: 1; }
+  .trn .trch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .trn .trch button { text-align: left; padding: 6px 10px; } .trn .trch button small { display: block; opacity: .8; font-weight: normal; font-size: 11px; }
+  #trainhud { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 6; display: none; background: rgba(0,0,0,.6); color: #ffe94a; font: bold 15px Arial; padding: 5px 12px; border-radius: 6px; }
+  body.training #trainhud { display: block; }
+  #pitchsel button.special.locked { opacity: .45; }
   .pslist { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; } /* v115: prima della partita: elenco compatto, ogni voce apre il suo sottomenu' */
   .pslist button { display: flex; justify-content: space-between; align-items: center; text-align: left; padding: 9px 14px; font-size: 15px; background: #183a15; color: #fff; border: 2px solid #4c9c40; border-radius: 6px; } /* v116: stile scuro come gli altri menu' */
   .pslist button .v { margin-left: auto; padding-left: 12px; font-weight: bold; color: #ffe94a; }
@@ -154,6 +169,12 @@
   #menubg .mbl { position: absolute; left: 0; right: 0; bottom: 6vh; text-align: center; font: 900 16vmin/1 Arial Black, Impact, sans-serif; color: rgba(255,224,102,.07); letter-spacing: 2vmin; }
   #menubg .mbs { position: absolute; left: 0; right: 0; bottom: 3vh; text-align: center; font: bold 2.2vmin Arial, sans-serif; color: rgba(255,255,255,.18); letter-spacing: .8vmin; }
   body.menuenv #menubg { display: block; }
+  /* v117: sfondi diversi per modalita' */
+  body.bg-league #menubg { background: repeating-linear-gradient(90deg, rgba(255,255,255,.03) 0 60px, rgba(0,0,0,0) 60px 120px), radial-gradient(ellipse at 50% 30%, #23407a 0%, #12224a 55%, #050a1c 100%); }
+  body.bg-cup #menubg { background: repeating-linear-gradient(135deg, rgba(255,215,90,.05) 0 40px, rgba(0,0,0,0) 40px 80px), radial-gradient(ellipse at 50% 35%, #7a1f2c 0%, #3e0c16 55%, #14040a 100%); }
+  body.bg-cup #menubg::before { border-color: rgba(255,215,90,.12); }
+  body.bg-friendly #menubg { background: repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 60px, rgba(0,0,0,0) 60px 120px), radial-gradient(ellipse at 50% 30%, #4f9a35 0%, #2a6a1f 55%, #0e2a0c 100%); }
+  body.bg-train #menubg { background: radial-gradient(circle at 20% 30%, rgba(255,140,0,.18) 0 1.2vmin, rgba(0,0,0,0) 1.3vmin), radial-gradient(circle at 70% 60%, rgba(255,140,0,.18) 0 1.2vmin, rgba(0,0,0,0) 1.3vmin), radial-gradient(circle at 45% 80%, rgba(255,140,0,.18) 0 1.2vmin, rgba(0,0,0,0) 1.3vmin), radial-gradient(ellipse at 50% 35%, #4b5a3a 0%, #2a3320 55%, #0d110a 100%); }
   body.menuenv .overlay.show { background: none; }
   .overlay { z-index: 20; position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
   .overlay.show { display: flex; }
@@ -329,9 +350,12 @@
   body.goalrp #rplabel { display: block; }
   #rpflash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 19; transition: opacity .25s ease-out; }
   #rpflash.on { opacity: .85; transition: none; }
-  body.goalrp #replay .rprow > *:not(#rpback), body.goalrp #replay .rphelp, body.goalrp #replay .rphead { display: none !important; }
+  body.goalrp #replay .rprow > *:not(#rpback):not(#rpsave), body:not(.touch).goalrp #replay #rpsave, body.goalrp #replay .rphelp, body.goalrp #replay .rphead { display: none !important; }
   body.goalrp #replay .rpbar { background: none; box-shadow: none; border: none; }
-  body.touch.goalrp #firebtn { visibility: visible; z-index: 22; font-size: 18px; } /* v116: nel replay del gol il tasto diventa SALTA */
+  body.touch.goalrp #firebtn { visibility: hidden; } /* v117: niente cerchio del fuoco nel replay del gol: a destra la scritta gialla per uscire, a sinistra Salva replay */
+  body.touch.goalrp #replay #rpsave { display: block !important; }
+  body.touch.goalrp #replay #rpsave, body.touch.goalrp #replay #rpback { position: fixed; bottom: calc(9vh + 10px); z-index: 23; background: none; border: none; box-shadow: none; color: #ffe94a; font-weight: bold; font-size: 18px; text-shadow: 0 2px 6px #000; padding: 8px 12px; }
+  body.touch.goalrp #replay #rpsave { left: calc(var(--gx, 0px) + 14px); } body.touch.goalrp #replay #rpback { right: calc(var(--gr, 0px) + 14px); }
   body.replaying #radar, body.replaying #pausebtn, body.replaying #stick, body.replaying #firebtn { visibility: hidden; }
   /* comandi touch */
   #stick, #firebtn { display: none; }
@@ -474,6 +498,7 @@
       <button id="play" class="nav big">AMICHEVOLE</button>
       <button id="cupbtn" class="nav big">COPPA</button>
       <button id="leaguebtn" class="nav big">CAMPIONATO</button>
+      <button id="trainbtn" class="nav big">ALLENAMENTO</button>
       <button id="optmenu" class="nav big">OPZIONI</button>
     </div>
     <p class="small">Due tempi · scegli difficoltà e tattica in Opzioni › Partita</p>
@@ -614,7 +639,7 @@
   <div class="panel prematch">
     <h2>PRIMA DELLA PARTITA</h2>
     <div id="pslist" class="pslist"></div>
-    <div class="optrow nav choice psub hidden" data-ps="pitch"><div class="t">Campo</div><div class="optbtns wrapbtns pitchrow"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button><button data-opt="pitch" data-val="LAVA" class="special">🌋 Vulcano!</button><button data-opt="pitch" data-val="SPAZIO" class="special">🌌 Spazio!</button></div></div>
+    <div class="optrow nav choice psub hidden" data-ps="pitch"><div class="t">Campo</div><div class="optbtns wrapbtns pitchrow"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button><button data-opt="pitch" data-val="LAVA" class="special">🌋 Vulcano!</button><button data-opt="pitch" data-val="SPAZIO" class="special">🌌 Spazio!</button><button data-opt="pitch" data-val="HAPPY" class="special">🍺 Happy Hour!</button><button data-opt="pitch" data-val="CALCETTO" class="special">🏟 Calcio a 5 indoor</button></div></div>
     <div class="optrow psub hidden" data-ps="pitch" id="specrow"><div class="t"></div><div class="optbtns"><button id="specbtn" class="nav specchk">☐ Campi speciali</button></div></div>
     <div class="optrow nav choice psub hidden" data-ps="difficulty"><div class="t">Livello del computer</div><div class="optbtns wrapbtns"><button data-opt="difficulty" data-val="MOLTO FACILE">Molto facile</button><button data-opt="difficulty" data-val="FACILE">Facile</button><button data-opt="difficulty" data-val="NORMALE">Normale</button><button data-opt="difficulty" data-val="DIFFICILE">Difficile</button><button data-opt="difficulty" data-val="CAMPIONE">Campione</button></div></div>
     <div class="optrow nav choice psub hidden" data-ps="referee"><div class="t">Arbitro</div><div class="optbtns wrapbtns"><button data-opt="referee" data-val="INGLESE">All'inglese</button><button data-opt="referee" data-val="NORMALE">Normale</button><button data-opt="referee" data-val="SEVERO">Severo</button><button data-opt="referee" data-val="CASUALE">Casuale</button></div></div>
@@ -652,6 +677,28 @@
     <div class="btns"><button id="pgback" class="nav">Indietro</button></div>
   </div>
 </div>
+<div id="htsubs" class="overlay">
+  <div class="panel pag hts">
+    <h2>INTERVALLO · FORMAZIONE E CAMBI <span id="htsleft"></span></h2>
+    <p class="sohint">Tocca un giocatore in campo e poi un altro per scambiarli di posto, oppure uno della panchina per fare il cambio</p>
+    <div class="htcols"><div><div class="htt">IN CAMPO</div><div id="htsfield" class="htlist"></div></div><div><div class="htt">PANCHINA</div><div id="htsbench" class="htlist"></div></div></div>
+    <div class="httac"><span class="htt">MODULO</span><div id="htstac" class="optbtns wrapbtns"></div></div>
+    <div class="btns"><button id="htsok" class="nav">CONFERMA</button><button id="htsundo" class="nav">ANNULLA</button><button id="htsback" class="nav">Indietro</button></div>
+  </div>
+</div>
+<div id="train" class="overlay">
+  <div class="panel pag trn">
+    <h2>ALLENAMENTO</h2>
+    <p class="sohint" id="trteam"></p>
+    <div class="htt">PROVE LIBERE</div>
+    <div class="trrow"><button class="nav trb" data-k="fk">Tira punizioni</button><button class="nav trb" data-k="pk">Tira rigori</button><button class="nav trb" data-k="pkd">Para rigori</button></div>
+    <div class="htt">SFIDE 3 CONTRO 3 PIU' IL PORTIERE</div>
+    <div id="trch" class="trch"></div>
+    <p class="sohint" id="trbonus"></p>
+    <div class="btns"><button id="trback" class="nav">Indietro</button></div>
+  </div>
+</div>
+<div id="trainhud"></div>
 <div id="soorder" class="overlay">
   <div class="panel pag soord">
     <h2>ORDINE DEI RIGORI</h2>
@@ -749,6 +796,7 @@
   <svg class="ex" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
 </button>
 <script>window.SPOS_LAB = true;</script>
+<script>try { if (sessionStorage.getItem('spos_c5') || /[?&]c5=1/.test(location.search)) window.SPOS_C5 = true; } catch (e) {} /* v117: calcio a 5 indoor (campo piccolo fissato all'avvio) */</script>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

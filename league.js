@@ -82,6 +82,17 @@ function simulate(L, TEAMS, m) {
     const xi = cpuEleven(L, T).slice(0, 11);
     for (let i = 0; i < g; i++) { const att = xi.filter(p => p.role === 'FW' || p.role === 'MF'); const p = att[Math.floor(rnd() * att.length)] || xi[10]; addGoal(L, T.key, p.name); (sc || (sc = [])).push([T.key, p.name]); }
     for (const p of xi) played(L, T.key, p.name, 0.6 + rnd() * 0.2);
+    { // v117: pagelle credibili anche per le partite simulate (medie di tutte le squadre, per un futuro calciomercato)
+      const mineG = T === H ? gh : ga, oppG = T === H ? ga : gh, res = mineG > oppG ? 0.3 : mineG < oppG ? -0.3 : 0, scorers = (sc || []).filter(x => x[0] === T.key).map(x => x[1]);
+      const att = xi.filter(p => p.role !== 'GK');
+      const assists = {}; for (let i = 0; i < mineG; i++) if (rnd() < 0.7) { const a = att[Math.floor(rnd() * att.length)]; if (a) assists[a.name] = (assists[a.name] || 0) + 1; }
+      for (const p of xi) { const s = L.ps[T.key][p.name]; if (!s) continue; const sk = p.sk || {}, q = ((sk.sho || 3) + (sk.pas || 3) + (sk.tac || 3) + (sk.spd || 3)) / 28 - 0.5;
+        let v = 6 + res + q * 0.8 + (rnd() + rnd() + rnd() - 1.5) * 0.6, g0 = scorers.filter(n => n === p.name).length, a0 = assists[p.name] || 0;
+        v += g0 * 1 + a0 * 0.6;
+        if (p.role === 'GK') { v += oppG ? -0.5 * oppG : 0.6; s.gs = (s.gs || 0) + oppG; }
+        else if (p.role === 'DF') v += oppG ? -0.35 * oppG : 0.5; else if (p.role === 'MF') v -= 0.1 * oppG;
+        if ((p.role === 'GK' || p.role === 'DF') && !oppG) s.cs = (s.cs || 0) + 1;
+        v = Math.max(4, Math.min(9.5, Math.round(v * 2) / 2)); s.vt = (s.vt || 0) + v; s.nv = (s.nv || 0) + 1; s.as = (s.as || 0) + a0; } }
     if (rnd() < 0.18) { const p = xi[1 + Math.floor(rnd() * 10)]; L.ps[T.key][p.name].inj = 1 + Math.floor(rnd() * 3); }
     if (rnd() < 0.07) { const p = xi[1 + Math.floor(rnd() * 10)]; L.ps[T.key][p.name].sus = 1; }
     for (let i = 0; i < 2; i++) if (rnd() < 0.5) { const p = xi[1 + Math.floor(rnd() * 10)]; yellow(L, T.key, p.name); }
@@ -125,10 +136,12 @@ export function finishRound(L, TEAMS, mine) {
     // v115: chi ha chiuso la partita sopra il 35% torna al 100%; sotto recupera a scalare dal 99% (al 35%) al 96% (a zero);
     // resta il -3% a partita dalla terza di fila (solo per chi parte titolare, come prima)
     const back = c => c >= 0.35 ? 1 : 0.96 + 0.03 * Math.max(0, c) / 0.35;
-    if (s._pl && s._sub) { s.c = clamp(back(s.c), 0, 1); }
+    // v117: -3% alla terza partita di fila da titolare, poi il contatore riparte da zero; chi entra dalla panchina o resta fuori lo azzera
+    if (s._pl && s._sub) { s.c = clamp(back(s.c), 0, 1); s.streak = 0; }
     else if (s._pl) {
       s.streak = (s.streak || 0) + 1;
-      s.c = clamp(back(s.c) - (s.streak >= 3 ? 0.03 * (s.streak - 2) : 0), 0.3, 1);
+      const pen = s.streak >= 3 ? 0.03 : 0; if (pen) s.streak = 0;
+      s.c = clamp(back(s.c) - pen, 0.3, 1);
     } else { s.c = 1; s.streak = 0; }
     s.f = clamp(s.f + (rnd() < 0.35 ? (rnd() < 0.5 ? -1 : 1) : 0) + (s._pl && rnd() < 0.15 ? 1 : 0), -2, 2);
   }

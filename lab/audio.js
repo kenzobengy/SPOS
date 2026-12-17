@@ -39,7 +39,8 @@ export function audioInit(AC) {
   return ctx;
 }
 // v90: registrazioni del pubblico (si caricano in sottofondo; finche' non ci sono resta il suono sintetico)
-const CLIPS = { gol: 'sfx/gol.mp3', gol2: 'sfx/gol2.mp3', uuh: 'sfx/uuh.mp3', cori: 'sfx/cori.mp3', fischi: 'sfx/fischi.mp3', brusio: 'sfx/brusio.mp3' };
+// v117: gol, gol2 e brusio tolti finche' non si verifica in quale c'e' la musica di 'I Feel Good' (diritti): al loro posto il suono sintetico
+const CLIPS = { uuh: 'sfx/uuh.mp3', cori: 'sfx/cori.mp3', fischi: 'sfx/fischi.mp3' };
 const clip = {};
 let baseUrl = new URL('./', import.meta.url).href; // i file stanno accanto ad audio.js
 export function setAudioBase(u) { baseUrl = u; }
@@ -77,14 +78,15 @@ export function crowdChant() { // cori e battimani su punizioni e angoli vicino 
   if (!ctx || now() - lastChantClip < [25, 25, 20, 15][st.size || 1]) return; lastChantClip = now(); // v116: negli stadi piu' grandi i cori partono piu' spesso
   const c = playClip('cori', 0.55, 1, 0.8); if (c) { const t = now(); c.g.gain.setTargetAtTime(0.0001, t + 9, 1.2); c.s.stop(t + 14); }
 }
-export function audioSet(o) { Object.assign(st, o); applyVol(); resizeBed(); }
+export function audioSet(o) { Object.assign(st, o); applyVol(); resizeBed();
+  if (ctx && st.indoor && !st.sfxWet) { st.sfxWet = ctx.createGain(); st.sfxWet.gain.value = 0.55; sfx.connect(st.sfxWet); st.sfxWet.connect(rev); } } // v117: palestra: i rumori del gioco rimbombano
 function applyVol() {
   if (!ctx) return;
   const t = ctx.currentTime;
   master.gain.setTargetAtTime(st.on ? 1 : 0, t, 0.05);
   sfx.gain.setTargetAtTime(st.sfxVol, t, 0.05);
-  crowd.gain.setTargetAtTime(st.crowdVol * (st.big ? 1.15 : 0.8), t, 0.1);
-  revGain.gain.setTargetAtTime([0.12, 0.12, 0.24, 0.36][st.size || (st.big ? 3 : 1)], t, 0.1); // v116: eco secondo lo stadio
+  crowd.gain.setTargetAtTime(st.indoor ? 0 : st.crowdVol * (st.big ? 1.15 : 0.8), t, 0.1); // v117: calcio a 5 indoor senza pubblico
+  revGain.gain.setTargetAtTime(st.indoor ? 0.6 : [0.12, 0.12, 0.24, 0.36][st.size || (st.big ? 3 : 1)], t, 0.1); // v116: eco secondo lo stadio
 }
 const now = () => ctx.currentTime;
 function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
@@ -173,13 +175,13 @@ function startBed() {
   s.start(); st.bed = s; st.bedGain = g; st.bedLp = lp;
 }
 // 0..1: quanto e' pericolosa l'azione (palla vicino alla porta)
-export function crowdTick(dt, excite, paused) {
+export function crowdTick(dt, excite, paused, mute) { // v117: mute = c'e' la musica dei menu': niente brusio sotto
   if (!ctx || !st.bedGain) return;
   if (!isFinite(excite)) excite = 0; if (!isFinite(st.excite)) st.excite = 0; if (!isFinite(dt)) return; // v76: mai valori non validi (bloccherebbero l'audio)
   st.excite += ((paused ? 0 : excite) - st.excite) * Math.min(1, dt * 1.5);
   const t = ctx.currentTime, base = paused ? 0.03 : 0.055;
-  st.bedGain.gain.setTargetAtTime((base + st.excite * 0.09 + Math.sin(t * 0.37) * 0.008) * (st.realBed ? 0.45 : 1), t, 0.25);
-  if (st.realBedGain) st.realBedGain.gain.setTargetAtTime(paused ? 0.15 : 0.3 + st.excite * 0.35, t, 0.4);
+  st.bedGain.gain.setTargetAtTime(mute ? 0 : (base + st.excite * 0.09 + Math.sin(t * 0.37) * 0.008) * (st.realBed ? 0.45 : 1), t, 0.25);
+  if (st.realBedGain) st.realBedGain.gain.setTargetAtTime(mute ? 0 : paused ? 0.15 : 0.3 + st.excite * 0.35, t, 0.4);
   st.bedLp.frequency.setTargetAtTime(800 + st.excite * 900, t, 0.3);
   // v69: niente urla singole: solo brusio // v65: urletti ogni tanto, di piu' quando l'azione scalda
   if (!paused) { st.nextChant -= dt; if (st.nextChant <= 0) { chant(); st.nextChant = 30 + Math.random() * 35; } }
