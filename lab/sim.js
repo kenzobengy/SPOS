@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v119';
+export const VERSION = 'v121';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -757,7 +757,7 @@ function foul(g, off, vic, behind) {
   if (behind && r < 0.07 * R.red) card = 'red';
   else if (r < ((behind ? 0.4 : 0.1) + (1 - tac) * 0.08) * R.card) card = 'yellow';
   if (card === 'yellow' && off.yellow >= 1) card = 'red2';
-  if (C5 || g.train) card = null; // v118: calcio a 5 tra amici e allenamento: solo il fischio del fallo, niente cartellini
+  if (g.train) card = null; /* v120: allenamento: solo il fischio del fallo, niente cartellini (calcio a 5 amichevole: cartellini normali) */
 
   g.stats[off.team].fouls++; pst(g, off).fo++;
   const vTeam = vic.team, a = g.teams[vTeam].attack, og = oppGoalZ(g, vTeam);

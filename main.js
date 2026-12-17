@@ -134,7 +134,7 @@ function nameColors(k) {
 const nameOutline = (c2, w = 1.5) => `text-shadow:-${w}px -${w}px 0 ${c2},${w}px -${w}px 0 ${c2},-${w}px ${w}px 0 ${c2},${w}px ${w}px 0 ${c2},0 -${w}px 0 ${c2},0 ${w}px 0 ${c2},-${w}px 0 0 ${c2},${w}px 0 0 ${c2}`;
 function radarCol(t) { const k = TEAM_COLORS[t], c = k.stripes != null && lumC(k.shirt) < 60 ? k.stripes : k.shirt; return lumC(c) < 50 ? '#9a9a9a' : hexCss(c); }
 function newGame() {
-  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: false, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries, fatigue: !!settings.fatigue, maxSubs: settings.maxSubs || 5, refOn: S.C5 || match.train ? false : settings.refOn !== false, // v118: calcio a 5 tra amici e allenamento senza arbitro
+  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: false, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries, fatigue: !!settings.fatigue, maxSubs: settings.maxSubs || 5, refOn: match.train ? false : settings.refOn !== false, // v118: calcio a 5 tra amici e allenamento senza arbitro
    
     difficulty: MO ? (MO.difficulty || settings.compDiff || 'NORMALE') : settings.difficulty, referee: MO ? (MO.referee || settings.compRef) : settings.referee, pitch: S.C5 ? 'CALCETTO' : MO ? MO.pitch : settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide,
     teamsData: [match.td0 || teamByKey(match.t0), match.td1 || teamByKey(match.t1)], cup: !!match.cup, extraMode: !match.cup && !match.league ? (settings.extraMode || 'none') : 'none', humanTactic: settings.tacticChosen, poolPhysics: !!settings.poolPhysics });
@@ -191,7 +191,7 @@ scene.background = new THREE.Color(0x8fb8df); const skyBgOld = (() => {
 // il campo appaia schiacciato a 0.80 in altezza (rettangolo perfetto, omini in piedi).
 // Scala come l'originale: in un 4:3 si vedono 46 m di larghezza, quindi l'altezza dello schermo vale 34.5 m.
 const SWOS_TILT = Math.acos(0.80);
-const VIEW_H = S.C5 ? 50 : 43; // v118: nel calcio a 5 un po' piu' larga
+const VIEW_H = S.C5 ? 58 : 43; // v118: nel calcio a 5 un po' piu' larga
 // // v41: misurato sul video di SWOS: in verticale si vedono circa 54 m di campo (prima 46)
 const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
 // v51: telecamera "TV" tipo PES/FIFA: dalla tribuna, il campo in orizzontale (vicina o lontana)
@@ -2165,11 +2165,11 @@ function resize() {
     // 16:9: campo a tutto schermo, radar semitrasparente sopra il campo, in alto a destra
     gameW = w; gameX = 0; radarOverlay = true;
     const RADAR_SIZES = { small: 0.19, normal: 0.26, large: 0.36 }; // ridotto, normale, largo
-    radarH = landscape ? Math.round(h * (RADAR_SIZES[settings.radarSize] || 0.26)) : 0;
+    radarH = landscape ? Math.round(h * (RADAR_SIZES[settings.radarSize] || 0.26) * (S.C5 ? 1.45 : 1)) : 0; // v120: nel calcio a 5 radar piu' grande
     radarW = radarH ? Math.round(radarH * W / L) + 16 : 0;
     radarX = w - radarW - 12; radarTop = 58;
     if (tvMode() && radarH) { // v51: con la telecamera TV il radar sta in basso al centro, in orizzontale, come in PES e FIFA
-      radarH = Math.round(h * (RADAR_SIZES[settings.radarSize] || 0.26) * 0.62);
+      radarH = Math.round(h * (RADAR_SIZES[settings.radarSize] || 0.26) * 0.62 * (S.C5 ? 1.4 : 1));
       radarW = Math.round((radarH - 16) * L / W) + 16;
       radarX = Math.round((w - radarW) / 2); radarTop = h - radarH - 14;
     }
@@ -3734,7 +3734,7 @@ function drawFrame(g = game) {
   updatePuffs(g);
   g.players.forEach((p, i) => {
     const m = meshes[i];
-    const show = !(p.off && Math.abs(p.x) > HW + 4) && !(p.x < -(HW + 6.2)); // v90b: appena entrati nel sottopassaggio non si vedono piu' (il tunnel non e' trasparente)
+    const show = !p.c5out && !(p.off && Math.abs(p.x) > HW + 4) && !(p.x < -(HW + 6.2)); // v120: calcio a 5: i 6 fuori dal campo non si vedono (restavano fermi dietro la porta) // v90b: appena entrati nel sottopassaggio non si vedono piu' (il tunnel non e' trasparente)
     m.root.visible = show; m.blob.visible = show && settings.sprites === 'swos'; // v54: con gli omini 3D l'ombra la fa il sole
     const att = g.teams[p.team].attack;
     // v54: il corpo in tuffo e' centrato dove il gioco "sente" il portiere: mani un po' avanti, gambe dietro
