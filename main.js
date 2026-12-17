@@ -134,8 +134,9 @@ function nameColors(k) {
 const nameOutline = (c2, w = 1.5) => `text-shadow:-${w}px -${w}px 0 ${c2},${w}px -${w}px 0 ${c2},-${w}px ${w}px 0 ${c2},${w}px ${w}px 0 ${c2},0 -${w}px 0 ${c2},0 ${w}px 0 ${c2},-${w}px 0 0 ${c2},${w}px 0 0 ${c2}`;
 function radarCol(t) { const k = TEAM_COLORS[t], c = k.stripes != null && lumC(k.shirt) < 60 ? k.stripes : k.shirt; return lumC(c) < 50 ? '#9a9a9a' : hexCss(c); }
 function newGame() {
-  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: false, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries, fatigue: !!settings.fatigue, maxSubs: settings.maxSubs || 5, refOn: settings.refOn !== false,
-    difficulty: MO ? (MO.difficulty || settings.compDiff || 'NORMALE') : settings.difficulty, referee: MO ? (MO.referee || settings.compRef) : settings.referee, pitch: MO ? MO.pitch : settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide,
+  game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: false, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries, fatigue: !!settings.fatigue, maxSubs: settings.maxSubs || 5, refOn: S.C5 || match.train ? false : settings.refOn !== false, // v118: calcio a 5 tra amici e allenamento senza arbitro
+   
+    difficulty: MO ? (MO.difficulty || settings.compDiff || 'NORMALE') : settings.difficulty, referee: MO ? (MO.referee || settings.compRef) : settings.referee, pitch: S.C5 ? 'CALCETTO' : MO ? MO.pitch : settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide,
     teamsData: [match.td0 || teamByKey(match.t0), match.td1 || teamByKey(match.t1)], cup: !!match.cup, extraMode: !match.cup && !match.league ? (settings.extraMode || 'none') : 'none', humanTactic: settings.tacticChosen, poolPhysics: !!settings.poolPhysics });
   setKits();
   applyTap();
@@ -190,7 +191,8 @@ scene.background = new THREE.Color(0x8fb8df); const skyBgOld = (() => {
 // il campo appaia schiacciato a 0.80 in altezza (rettangolo perfetto, omini in piedi).
 // Scala come l'originale: in un 4:3 si vedono 46 m di larghezza, quindi l'altezza dello schermo vale 34.5 m.
 const SWOS_TILT = Math.acos(0.80);
-const VIEW_H = 43; // v41: misurato sul video di SWOS: in verticale si vedono circa 54 m di campo (prima 46)
+const VIEW_H = S.C5 ? 50 : 43; // v118: nel calcio a 5 un po' piu' larga
+// // v41: misurato sul video di SWOS: in verticale si vedono circa 54 m di campo (prima 46)
 const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
 // v51: telecamera "TV" tipo PES/FIFA: dalla tribuna, il campo in orizzontale (vicina o lontana)
 const tvCam = new THREE.PerspectiveCamera(30, 1, 0.5, 1000);
@@ -524,6 +526,14 @@ function applyPitchLook() {
     if (outerGrass) outerGrass.visible = false; return;
   }
   if (grassMesh.material.emissiveMap) { grassMesh.material.emissiveMap.dispose(); grassMesh.material.emissiveMap = null; grassMesh.material.emissive.setHex(0x000000); }
+  if (S.C5) { // v118: calcio a 5: campo da interno in resina (blu dentro le linee, verde fuori), niente erba
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512 * L / W | 0; const c = cv.getContext('2d'), sx = cv.width / (W + 2 * GRASS_M), sz = cv.height / (L + 2 * GRASS_M);
+    c.fillStyle = '#2f7a4a'; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = '#2b62a8'; c.fillRect(GRASS_M * sx, GRASS_M * sz, W * sx, L * sz);
+    for (let i = 0; i < 9000; i++) { c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.04)'; c.fillRect(Math.random() * cv.width, Math.random() * cv.height, 2, 2); }
+    const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+    if (grassMesh.material.map) grassMesh.material.map.dispose(); grassMesh.material.map = tx; grassMesh.material.color.setHex(0xffffff); grassMesh.material.needsUpdate = true;
+    if (outerGrass) { outerGrass.material.color.setHex(0x3c4a3e); outerGrass.material.map = null; outerGrass.material.needsUpdate = true; }
+    return; }
   pitchDesign = Math.floor(Math.random() * SW_DESIGNS.length);
   const g = makeGrassTexture(game.cfg.pitchType, pitchDesign);
   if (grassMesh.material.map) grassMesh.material.map.dispose();
@@ -546,10 +556,15 @@ function arc(cx, cz, r, a0, a1) {
 }
 rect(-HW, -HL, HW, HL);
 line(-HW, 0, HW, 0);
-arc(0, 0, 9.15, 0, Math.PI * 2);
+arc(0, 0, S.C5 ? 3 : 9.15, 0, Math.PI * 2);
 const spot = (x, z) => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.22, 16), lineMat); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); scene.add(m); };
 spot(0, 0);
-for (const s of [-1, 1]) {
+if (S.C5) for (const s of [-1, 1]) { // v118: linee del calcio a 5: area a 'D' (due quarti di cerchio di 6 m dai pali uniti da un tratto dritto), dischetti a 6 e 10 m
+  const gz = s * HL, R = 6, px = S.PITCH.goalW / 2;
+  if (s < 0) { arc(-px, gz, R, Math.PI, Math.PI * 1.5); arc(px, gz, R, Math.PI * 1.5, Math.PI * 2); } else { arc(-px, gz, R, Math.PI / 2, Math.PI); arc(px, gz, R, 0, Math.PI / 2); }
+  line(-px, gz - s * R, px, gz - s * R); spot(0, gz - s * 6); spot(0, gz - s * 10);
+}
+if (!S.C5) for (const s of [-1, 1]) {
   const gz = s * HL;
   rect(-S.PITCH.boxW / 2, gz, S.PITCH.boxW / 2, gz - s * S.PITCH.boxD);
   rect(-S.PITCH.smallW / 2, gz, S.PITCH.smallW / 2, gz - s * S.PITCH.smallD);
@@ -1059,11 +1074,8 @@ let hall = null;
 function buildHall() { // v117: palestra del calcio a 5: pavimento, muri chiari con fascia colorata, panche, niente pubblico
   if (hall) { hall.visible = true; return; }
   hall = new THREE.Group(); scene.add(hall);
-  const flo = new THREE.Mesh(new THREE.PlaneGeometry(W + 30, L + 30), new THREE.MeshLambertMaterial({ color: 0x7a5a3c })); flo.rotation.x = -Math.PI / 2; flo.position.y = -0.02; hall.add(flo);
-  const wallM = new THREE.MeshLambertMaterial({ color: 0xd9d4c4 }), bandM = new THREE.MeshLambertMaterial({ color: 0x2f5fa8 }), H = 9;
-  for (const [w, d, x, z] of [[W + 14, 0.4, 0, -(HL + 6)], [W + 14, 0.4, 0, HL + 6], [0.4, L + 12, -(HW + 7), 0], [0.4, L + 12, HW + 7, 0]]) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), wallM); m.position.set(x, H / 2, z); hall.add(m);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 1.2, d + 0.02), bandM); b.position.set(x, 1.4, z); hall.add(b); }
+  const flo = new THREE.Mesh(new THREE.PlaneGeometry(W + 400, L + 400), new THREE.MeshLambertMaterial({ color: 0x3c4a3e })); flo.rotation.x = -Math.PI / 2; flo.position.y = -0.02; hall.add(flo);
+  // v118: niente muri: il campo resta aperto su uno spazio largo
   for (const sz of [-1, 1]) { const bench = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 8), new THREE.MeshLambertMaterial({ color: 0x555555 })); bench.position.set(-(HW + 4.5), 0.22, sz * 7); hall.add(bench); }
 }
 function applyTod() {
@@ -2525,14 +2537,14 @@ function menuMusic(on, trk) {
 }
 // il browser fa partire l'audio solo dopo un tocco o un tasto
 ['keydown', 'pointerdown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { if (musWant && menuMus && menuMus.paused) menuMusic(true); }, { passive: true }));
-let pauseUnder = false; const LAB_C5_STAY = false; // v116: opzioni e statistiche aperte dalla pausa: la pausa resta sotto, scura, con gli highlights che continuano
+let pauseUnder = false; var c5Played = false; // v118: si torna al campo normale solo dopo aver giocato la partita di calcio a 5 // v116: opzioni e statistiche aperte dalla pausa: la pausa resta sotto, scura, con gli highlights che continuano
 function showMenu(name) {
   const prevMenu = menuName;
   { const sub = ['options', 'stats', 'pagelle', 'htsubs'].includes(name); pauseUnder = !!(started && game && sub && (prevMenu === 'pause' || (pauseUnder && ['options', 'stats', 'pagelle', 'htsubs'].includes(prevMenu))));
     $('pause').classList.toggle('under', pauseUnder); document.body.classList.toggle('underpause', pauseUnder); }
   document.body.classList.toggle('menu-pitchsel', name === 'pitchsel');
   if (name === 'menu' && game && game.train) { game.train = null; started = false; } // v117: uscendo dall'allenamento
-  if (name === 'menu' && S.C5 && !LAB_C5_STAY) { try { sessionStorage.removeItem('spos_c5'); } catch (e) {} location.reload(); return; } // v117: finito il calcio a 5 si torna al campo normale
+  if (name === 'menu' && S.C5 && c5Played && !/[?&]c5=1/.test(location.search)) { try { sessionStorage.removeItem('spos_c5'); } catch (e) {} location.reload(); return; } // v118: con il link ?c5=1 si resta nel calcio a 5 (prima ricaricava all'infinito) // v117: finito il calcio a 5 si torna al campo normale
   if (name !== 'bench') document.body.classList.remove('benchmini', 'benchpick'); // v111
   for (const o of OVERLAYS) $(o).classList.toggle('show', o === name);
   menuName = name;
@@ -3022,17 +3034,19 @@ function openLineup() {
 }
 const zoneOf = y => y < 0.38 ? 'DF' : y < 0.62 ? 'MF' : 'FW';
 function luRender() { // v81: tutti i moduli a vista e il campetto con i giocatori al loro posto, come in SWOS
-  const shape = S.tacticShape(LU.tactic);
-  const slotRole = i => i === 0 ? 'GK' : i < 11 ? zoneOf(shape[i - 1].y) : null;
-  $('lutacs').innerHTML = TAC_KEYS.map(k => `<button class="nav tacb${k === LU.tactic ? ' sel' : ''}" data-k="${k}">${S.TACTICS[k].name}</button>`).join('');
+  if (S.C5 && !S.C5_TACTICS[LU.c5tac]) LU.c5tac = Object.keys(S.C5_TACTICS)[0];
+  const shape = S.C5 ? S.C5_TACTICS[LU.c5tac].map(q => ({ x: (q[0] + 1) / 2, y: q[1] * 0.95 })) : S.tacticShape(LU.tactic); // v118: moduli del calcio a 5
+  const slotRole = i => i === 0 ? 'GK' : S.C5 ? null : i < 11 ? zoneOf(shape[i - 1].y) : null;
+  $('lutacs').innerHTML = S.C5 ? Object.keys(S.C5_TACTICS).map(k => `<button class="nav tacb${k === LU.c5tac ? ' sel' : ''}" data-k="${k}">${k.toUpperCase()}</button>`).join('')
+    : TAC_KEYS.map(k => `<button class="nav tacb${k === LU.tactic ? ' sel' : ''}" data-k="${k}">${S.TACTICS[k].name}</button>`).join('');
   { const XI = LU.squad.slice(1, 11), best = XI.slice().sort((a, b) => (b.sk.sho || 0) - (a.sk.sho || 0))[0], lab = (k, L) => { const p = LU[k] && XI.find(q => q.name === LU[k]);
       return `<button class="nav spb${luSP === k ? ' sel' : ''}" data-k="${k}">${L}: ${p ? `${p.name.toUpperCase()} <b>T${p.sk.sho}</b>` : `AUTO${best ? ` (${best.name.toUpperCase()} T${best.sk.sho})` : ''}`}</button>`; };
     $('lusp').innerHTML = lab('pk', 'RIGORISTA') + lab('fk', 'PUNIZIONI'); } // v109: calci piazzati (v110: sotto il campetto)
-  document.querySelectorAll('.tacb').forEach(b => b.addEventListener('click', () => { LU.tactic = b.dataset.k; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); }));
+  document.querySelectorAll('.tacb').forEach(b => b.addEventListener('click', () => { if (S.C5) LU.c5tac = b.dataset.k; else LU.tactic = b.dataset.k; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); }));
   document.querySelectorAll('.spb').forEach(b => b.addEventListener('click', () => { luSP = luSP === b.dataset.k ? null : b.dataset.k; luPick = -1; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); }));
   $('lineup').classList.toggle('spmode', !!luSP);
   const row = (p, i) => { const inj = !!LU.inj[p.name], s = p.sk, sr = slotRole(i), oop = sr && sr !== p.role;
-    return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${sr && sr !== p.role ? ROLE_IT[sr] : roleTxt(p)}</span><img class="face" src="${faceIcon(p, teamByKey(LU.me).name)}" alt=""><span class="nm">${isTagged(teamByKey(LU.me).name, p.name) ? '<span class="tagm">◆</span>' : ''}${p.name}${LU.pk === p.name ? '<i class="spt">RIG</i>' : ''}${LU.fk === p.name ? '<i class="spt">PUN</i>' : ''}${p.primavera ? `<span class="yt">PRIM.${Y.talentStars(p) ? ' ' + Y.talentStars(p) : ''}</span>${p.grown && p.grown.length ? `<span class="up">${SK_IT[p.grown[0]].slice(0, 4)} ↑</span>` : ''}` : ''}${oop ? `<span class="oop" title="fuori ruolo: e' un ${roleTxt(p)}">! ${roleTxt(p)}</span>` : ''}${inj ? ` <span class="ij">✚ ${LU.inj[p.name] === 1 ? '' : LU.inj[p.name]}</span>` : ''}</span><span class="sk">${p.role === 'GK' ? '' : luSP ? `<b class="bigt">T${s.sho}</b>` : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span>${leagueBadge(p)}</button>`; };
+    return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${S.C5 && i < 5 ? (i === 0 ? 'POR' : ({ CENTRALE: 'CEN', 'LATERALE SX': 'LAT', 'LATERALE DX': 'LAT', PIVOT: 'PIV' })[S.C5_ROLES[LU.c5tac][i - 1]]) : sr && sr !== p.role ? ROLE_IT[sr] : roleTxt(p)}</span><img class="face" src="${faceIcon(p, teamByKey(LU.me).name)}" alt=""><span class="nm">${isTagged(teamByKey(LU.me).name, p.name) ? '<span class="tagm">◆</span>' : ''}${p.name}${LU.pk === p.name ? '<i class="spt">RIG</i>' : ''}${LU.fk === p.name ? '<i class="spt">PUN</i>' : ''}${p.primavera ? `<span class="yt">PRIM.${Y.talentStars(p) ? ' ' + Y.talentStars(p) : ''}</span>${p.grown && p.grown.length ? `<span class="up">${SK_IT[p.grown[0]].slice(0, 4)} ↑</span>` : ''}` : ''}${oop ? `<span class="oop" title="fuori ruolo: e' un ${roleTxt(p)}">! ${roleTxt(p)}</span>` : ''}${inj ? ` <span class="ij">✚ ${LU.inj[p.name] === 1 ? '' : LU.inj[p.name]}</span>` : ''}</span><span class="sk">${p.role === 'GK' ? '' : luSP ? `<b class="bigt">T${s.sho}</b>` : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span>${leagueBadge(p)}</button>`; };
   const NSU = S.C5 ? 5 : 11, NBU = S.C5 ? 7 : 5; // v117: calcio a 5: 5 titolari e 7 in panchina
   $('lustart').innerHTML = '<div class="cap">TITOLARI</div>' + LU.squad.slice(0, NSU).map((p, i) => row(p, i)).join('');
   $('lubench').innerHTML = '<div class="cap">PANCHINA</div>' + LU.squad.slice(NSU, NSU + NBU).map((p, i) => row(p, i + NSU)).join('');
@@ -3045,9 +3059,10 @@ function luRender() { // v81: tutti i moduli a vista e il campetto con i giocato
   for (let k = 0; k < 8; k++) { c.fillStyle = k % 2 ? '#2a7026' : '#338430'; c.fillRect(mx, my + k * ph / 8, pw, ph / 8); }
   c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.5; c.strokeRect(mx, my, pw, ph); c.beginPath(); c.moveTo(mx, my + ph / 2); c.lineTo(mx + pw, my + ph / 2); c.stroke();
   c.beginPath(); c.arc(mx + pw / 2, my + ph / 2, pw * 0.13, 0, Math.PI * 2); c.stroke();
-  for (const s of [0, 1]) { const y = s ? my + ph : my, d = s ? -1 : 1; c.strokeRect(mx + pw * 0.2, y, pw * 0.6, d * ph * 0.16); c.strokeRect(mx + pw * 0.37, y, pw * 0.26, d * ph * 0.055); }
+  if (S.C5) { c.fillStyle = 'rgba(43,98,168,.55)'; c.fillRect(mx, my, pw, ph); for (const s of [0, 1]) { const y = s ? my + ph : my; c.beginPath(); c.arc(mx + pw / 2, y, pw * 0.28, s ? Math.PI : 0, s ? 2 * Math.PI : Math.PI); c.stroke(); } } // v118: campetto del calcio a 5
+  else   for (const s of [0, 1]) { const y = s ? my + ph : my, d = s ? -1 : 1; c.strokeRect(mx + pw * 0.2, y, pw * 0.6, d * ph * 0.16); c.strokeRect(mx + pw * 0.37, y, pw * 0.26, d * ph * 0.055); }
   const T = teamByKey(LU.me), k0 = T.home;
-  const dot = (x, y, p, i) => { const oop = slotRole(i) !== p.role, inj = !!LU.inj[p.name];
+  const dot = (x, y, p, i) => { const oop = !S.C5 && slotRole(i) !== p.role, inj = !!LU.inj[p.name];
     c.fillStyle = i === 0 ? '#e8d23a' : hexCss(k0.stripes != null && lumC(k0.shirt) < 60 ? k0.stripes : k0.shirt);
     c.beginPath(); c.arc(x, y, 9, 0, Math.PI * 2); c.fill(); c.lineWidth = luPick === i ? 3 : 1.5; c.strokeStyle = luPick === i ? '#ffe94a' : oop ? '#ff3030' : '#000'; c.stroke();
     c.fillStyle = lumC(i === 0 ? 0xe8d23a : (k0.stripes != null && lumC(k0.shirt) < 60 ? k0.stripes : k0.shirt)) > 140 ? '#000' : '#fff'; c.font = 'bold 9px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.num, x, y + 0.5);
@@ -3083,7 +3098,7 @@ $('lugo').addEventListener('click', () => {
     cup = null; MO = { ...compConditions(leagueMonth(L)), stadium: ST[1], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
     freshMatch(); applyLeagueToGame(); showPresentation(() => { if (started) { resumeGame(); whistle('short', 0.3); } else startGame(); message(`STADIO ${ST[0].toUpperCase()} · ${tName(L.me)} - ${tName(LU.opp)}`, 3); }, { stadium: ST[0] }); return;
   }
-  if (LU.friendly) { const T = teamByKey(LU.me); match = { t0: LU.me, t1: LU.opp, cup: false, td0: { ...T, tactic: LU.tactic, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, S.C5 ? 12 : 16).map(p => ({ ...p })) } }; friendlySquad[LU.me] = LU; freshMatch(); showPresentation(() => startGame()); return; } // v117: le condizioni si sono gia' scelte prima della formazione
+  if (LU.friendly) { const T = teamByKey(LU.me); match = { t0: LU.me, t1: LU.opp, cup: false, td0: { ...T, tactic: LU.tactic, c5tac: LU.c5tac, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, S.C5 ? 12 : 16).map(p => ({ ...p })) } }; friendlySquad[LU.me] = LU; freshMatch(); if (S.C5) c5Played = true; showPresentation(() => startGame()); return; } // v117: le condizioni si sono gia' scelte prima della formazione
   const { mine, opp } = cup.next, me = cup.me;
   const T = teamByKey(me);
   match = { t0: me, t1: opp, cup: true, td0: { ...T, tactic: LU.tactic, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, 16).map(p => ({ ...p, injured: !!LU.inj[p.name] })) } }; cup.playing = mine; cup.injNow = new Set();
@@ -4256,7 +4271,7 @@ function renderHtSubs() {
   g.bench[0].forEach((bb, i) => { if (bb.used || H.subs.some(x => x.benchIdx === i)) return; const bt = document.createElement('button'); bt.className = 'nav' + (H.sel && H.sel.k === 'b' && H.sel.i === i ? ' sel' : '');
     bt.innerHTML = `<img class="face" src="${faceIcon(bb, g.teams[0].name)}" alt=""><span class="r">${bb.role === 'GK' ? 'POR' : bb.role === 'DF' ? 'DIF' : bb.role === 'MF' ? 'CEN' : 'ATT'}</span>${bb.num} ${bb.name}${bb.injured ? ' ✚' : ''}<span class="e" style="color:${enC(bb.en ?? 1)}">${Math.round((bb.en ?? 1) * 100)}%</span>`;
     bt.addEventListener('click', () => htTap('b', i)); b.appendChild(bt); });
-  const tb = $('htstac'); tb.innerHTML = ''; for (const k of Object.keys(S.TACTICS)) { const bt = document.createElement('button'); bt.textContent = k; bt.className = k === H.tactic ? 'sel' : ''; bt.addEventListener('click', () => { H.tactic = k; renderHtSubs(); }); tb.appendChild(bt); }
+  const tb = $('htstac'); tb.innerHTML = ''; if (S.C5) { for (const k of Object.keys(S.C5_TACTICS)) { const bt = document.createElement('button'); bt.textContent = k; bt.className = k === (H.c5tac || g.teams[0].c5tac) ? 'sel' : ''; bt.addEventListener('click', () => { H.c5tac = k; renderHtSubs(); }); tb.appendChild(bt); } } else for (const k of Object.keys(S.TACTICS)) { const bt = document.createElement('button'); bt.textContent = k; bt.className = k === H.tactic ? 'sel' : ''; bt.addEventListener('click', () => { H.tactic = k; renderHtSubs(); }); tb.appendChild(bt); }
 }
 function htTap(k, v) {
   const g = game, H = hts, fi = focusIdx.htsubs;
@@ -4272,7 +4287,7 @@ function htTap(k, v) {
 $('htsok').addEventListener('click', () => { const g = game, H = hts; if (!g || !H) return;
   for (const [a, b] of H.swaps) S.swapPlayers(g, 0, a, b);
   for (const x of H.subs) S.requestSub(g, 0, x.outId, x.benchIdx);
-  if (H.tactic !== g.teams[0].tactic) S.setTactic(g, 0, H.tactic);
+  if (H.tactic !== g.teams[0].tactic) S.setTactic(g, 0, H.tactic); if (H.c5tac) g.teams[0].c5tac = H.c5tac;
   hts = null; showMenu('pause'); });
 $('htsundo').addEventListener('click', () => { openHtSubs(); });
 $('htsback').addEventListener('click', () => { hts = null; showMenu('pause'); });
@@ -4370,7 +4385,9 @@ function renderBench() {
     : 'Scegli il modulo, oppure tocca due titolari uno dopo l\'altro per scambiarli di posizione (anche in porta) · Esc per tornare alla panchina';
   $('bnsubs').textContent = `· cambi rimasti ${g.subsLeft[0] - g.subQueue.filter(q => q.team === 0).length}`;
   const tb = $('bntacbtns'); tb.innerHTML = '';
-  for (const k of TAC_KEYS) { const b = document.createElement('button'); b.textContent = TAC_NAMES[k]; b.classList.toggle('sel', t.tactic === k);
+  if (S.C5) for (const k of Object.keys(S.C5_TACTICS)) { const b = document.createElement('button'); b.textContent = k.toUpperCase(); b.classList.toggle('sel', t.c5tac === k); // v118: moduli del calcio a 5 anche dalla panchina
+    b.addEventListener('click', () => { t.c5tac = k; message('MODULO ' + k.toUpperCase(), 1.2); renderBench(); }); tb.appendChild(b); }
+  else   for (const k of TAC_KEYS) { const b = document.createElement('button'); b.textContent = TAC_NAMES[k]; b.classList.toggle('sel', t.tactic === k);
     b.addEventListener('click', () => { S.setTactic(g, 0, k); settings.tactic = k; saveSettings(); message(`TATTICA ${TAC_NAMES[k]}`, 1.2); renderBench(); }); tb.appendChild(b); }
   const sk = p => Math.round((p.sk.spd + p.sk.ctl + p.sk.pas + p.sk.sho + p.sk.tac + p.sk.hea) / 6 * 10) / 10;
   { const sp = $('bnsp'); if (sp) { sp.innerHTML = ''; // v109: rigorista e tiratore di punizioni (se non si sceglie: il miglior tiro in campo)

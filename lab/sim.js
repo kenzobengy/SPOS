@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v117';
+export const VERSION = 'v118';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -250,6 +250,7 @@ export function createGame(cfgOverrides = {}) {
     if (C5) PL.forEach((p, i) => { if (!C5_IDS.includes(i)) { p.off = true; p.c5out = true; p.name = '-'; } });
     g.bench[t] = T.players.slice(NS, NS + (C5 ? 7 : 5)).map((d, i) => ({ name: d.name, num: d.num, role: d.role, pos: d.pos, price: d.price, sk: { ...d.sk }, skin: d.skin, injured: !!d.injured, used: false, lk: 60 + t * 11 + i * 5 }));
     if (T.tactic && TACTICS[T.tactic] && !(t === 0 && cfg.humanTactic)) setTactic(g, t, T.tactic);
+    if (C5) g.teams[t].c5tac = T.c5tac && C5_TACTICS[T.c5tac] ? T.c5tac : Object.keys(C5_TACTICS)[t === 1 ? Math.floor(rnd() * 3) : 0]; // v118: modulo del calcio a 5
   }
   if (C5) for (const t of [0, 1]) g.players.filter(p => p.team === t).forEach((p, i) => { if (!C5_IDS.includes(i)) { p.off = true; p.c5out = true; } });
   setKickoff(g, 0);
@@ -456,9 +457,24 @@ export function tacticShape(key) {
   const T = TACTICS[key]; if (!T) return [];
   return T.p.map(row => { const cell = row[17]; return { x: (SWX[cell >> 4] - 81) / (590 - 81), y: (SWY[cell & 15] - 129) / (769 - 129) }; });
 }
+// v118: moduli del calcio a 5 (portiere piu' 4): per ogni posto [x da -1 a 1 sulla larghezza, profondita' da 0 (propria porta) a 1 (porta avversaria)]
+export const C5_TACTICS = {
+  'Rombo 1-2-1': [[0, 0.22], [-0.62, 0.45], [0.62, 0.45], [0, 0.72]],
+  'Quadrato 2-2': [[-0.45, 0.25], [0.45, 0.25], [-0.45, 0.62], [0.45, 0.62]],
+  '3-1': [[-0.6, 0.24], [0, 0.2], [0.6, 0.24], [0, 0.66]],
+  '4-0': [[-0.7, 0.32], [-0.25, 0.4], [0.25, 0.4], [0.7, 0.32]],
+};
+export const C5_ROLES = { 'Rombo 1-2-1': ['CENTRALE', 'LATERALE SX', 'LATERALE DX', 'PIVOT'], 'Quadrato 2-2': ['CENTRALE', 'CENTRALE', 'LATERALE SX', 'LATERALE DX'], '3-1': ['LATERALE SX', 'CENTRALE', 'LATERALE DX', 'PIVOT'], '4-0': ['LATERALE SX', 'CENTRALE', 'CENTRALE', 'LATERALE DX'] };
+function c5Pos(g, p, a) {
+  const T = C5_TACTICS[g.teams[p.team].c5tac] || C5_TACTICS['Rombo 1-2-1'], k = Math.max(0, C5_IDS.indexOf(p.id - p.team * 11) - 1), q = T[Math.min(3, k)] || [0, 0.4];
+  const own = -a * HL, b = g.ball, bd = Math.min(1, Math.max(0, (b.z - own) * a / L)); // profondita' della palla (0 = mia porta)
+  const d = Math.min(0.9, Math.max(0.08, q[1] + (bd - 0.5) * 0.55)), x = q[0] * HW * 0.8 + b.x * 0.3;
+  return { x: clamp(x, -HW + 1.5, HW - 1.5), z: own + a * d * L };
+}
 function tacticalPos(g, p) {
   const a = g.teams[p.team].attack;
   if (!(p.slot >= 0)) return { x: 0, z: -a * (HL - 2) };
+  if (C5) return c5Pos(g, p, a);
   // v86: come SWOS (§10.8) la squadra si sposta guardando dove sara' la palla al fotogramma dopo, non dove atterra
   const pb = g.tacBall || { x: g.ball.x + (g.ball.vx || 0) / 50, z: g.ball.z + (g.ball.vz || 0) / 50 };
   const q = toSw(g, p.team, pb.x, pb.z);
@@ -741,6 +757,7 @@ function foul(g, off, vic, behind) {
   if (behind && r < 0.07 * R.red) card = 'red';
   else if (r < ((behind ? 0.4 : 0.1) + (1 - tac) * 0.08) * R.card) card = 'yellow';
   if (card === 'yellow' && off.yellow >= 1) card = 'red2';
+  if (C5 || g.train) card = null; // v118: calcio a 5 tra amici e allenamento: solo il fischio del fallo, niente cartellini
 
   g.stats[off.team].fouls++; pst(g, off).fo++;
   const vTeam = vic.team, a = g.teams[vTeam].attack, og = oppGoalZ(g, vTeam);
@@ -751,7 +768,7 @@ function foul(g, off, vic, behind) {
   g.pending = { type: inBox ? 'penalty' : 'freekick', team: vTeam, x: vic.x, z: vic.z, card, offender: off.id };
   g.events.push({ type: 'foul', offender: off.id, victim: vic.id, penalty: inBox }); if (inBox) pst(g, off).pc++;
   // v34: infortunio semplice: piu' probabile sui falli da dietro e su quelli da cartellino; resta fino a fine partita
-  if (g.cfg.injuries && !vic.injured && vic.role !== 'GK' && !g.players.some(q => q.injured && q.team === vic.team) && rnd() < (behind ? 0.1 : 0.04) + (card ? 0.03 : 0) + (g.cfg.fatigue && (vic.en ?? 1) < 0.12 ? 0.08 : 0)) { // v86: piu' rari, come SWOS (~8% per contatto)
+  if (g.cfg.injuries && !g.train && !vic.injured && vic.role !== 'GK' && !g.players.some(q => q.injured && q.team === vic.team) && rnd() < (behind ? 0.1 : 0.04) + (card ? 0.03 : 0) + (g.cfg.fatigue && (vic.en ?? 1) < 0.12 ? 0.08 : 0)) { // v86: piu' rari, come SWOS (~8% per contatto)
     const grave = rnd() < 0.3; // v93: infortunio grave: esce in barella e non puo' continuare
     vic.injured = true; g.events.push({ type: 'injury', player: vic.id, grave });
     vic.state = 'down'; vic.st = 3.5; vic.hurt = 3.5; vic.vx = vic.vz = 0; // v36: resta a terra dolorante per qualche secondo

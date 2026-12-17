@@ -350,7 +350,7 @@
   body.goalrp #rplabel { display: block; }
   #rpflash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 19; transition: opacity .25s ease-out; }
   #rpflash.on { opacity: .85; transition: none; }
-  body.goalrp #replay .rprow > *:not(#rpback):not(#rpsave), body:not(.touch).goalrp #replay #rpsave, body.goalrp #replay .rphelp, body.goalrp #replay .rphead { display: none !important; }
+  body.goalrp #replay .rprow > *:not(#rpback):not(#rpsave), /* v118: Salva replay anche sul computer */ body.goalrp #replay .rphelp, body.goalrp #replay .rphead { display: none !important; }
   body.goalrp #replay .rpbar { background: none; box-shadow: none; border: none; }
   body.touch.goalrp #firebtn { visibility: hidden; } /* v117: niente cerchio del fuoco nel replay del gol: a destra la scritta gialla per uscire, a sinistra Salva replay */
   body.touch.goalrp #replay #rpsave { display: block !important; }
