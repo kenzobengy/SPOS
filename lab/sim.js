@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v121';
+export const VERSION = 'v123';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -572,6 +572,15 @@ function setKickoff(g, team) {
         if (Math.abs(A.x) < 2 && Math.abs(B.x) < 2) { A.x = -4.5; B.x = 4.5; }
         else if (Math.abs(da - db) > 0.05) { const back = da < db ? A : B; back.z = clamp(back.z - at * 9, -HL + 6, HL - 6); }
         else { const sx = Math.sign(A.x) || 1; B.x = clamp(B.x - sx * 6, -HW + 2, HW - 2); } } } }
+  if (C5) { /* v122: calcio a 5: le distanze del campo a 11 finivano dietro la porta; ognuno al posto del suo modulo, nella propria meta' e fuori dal cerchio */
+    for (const p of active(g)) if (p.role !== 'GK' && p.id !== fws[0].id) {
+      const t = p.team, at = g.teams[t].attack, T = C5_TACTICS[g.teams[t].c5tac] || C5_TACTICS['Rombo 1-2-1'];
+      const k = Math.max(0, C5_IDS.indexOf(p.id - t * 11) - 1), q = T[Math.min(3, k)] || [0, 0.4];
+      let x = q[0] * HW * 0.8, dz = clamp(HL - q[1] * L, 1.5, HL - 3); /* distanza dalla linea di meta' campo */
+      if (Math.hypot(x, dz) < 4.2) { if (Math.abs(x) < 1) x = p.id % 2 ? 4.5 : -4.5; else dz = Math.max(dz, Math.sqrt(Math.max(0, 4.2 * 4.2 - x * x))); }
+      pos[p.id] = { x: clamp(x, -HW + 1.5, HW - 1.5), z: -at * dz };
+    }
+  }
   setRestart(g, 'kickoff', team, 0, 0, fws[0]);
   for (const p of active(g)) if (pos[p.id] && p.id !== fws[0].id) p.rt = pos[p.id];
   if (!g.restart.fade) placeRestart(g); // inizio partita: subito in posizione
@@ -598,7 +607,7 @@ function setRestart(g, type, team, x, z, forcedTaker) {
   else if (type === 'freekick' || type === 'penalty') face = norm(-x * 0.3, oppGoalZ(g, team) - z);
   else face = { x: 0, z: a };
   const q = quantize8(face.x, face.z);
-  const off = type === 'throw' ? 0.25 : 0.55;
+  const off = type === 'throw' && !C5 ? 0.25 : 0.55;
   const tx = x - q.x * off, tz = z - q.z * off;
   // v27: il battitore va di corsa a prendere il pallone invece di comparire dal nulla
   // (se e' molto lontano, fuori dall'inquadratura, parte da circa 20 m: non si vede)
@@ -1635,7 +1644,7 @@ function humanControl(g, inp, dt) {
       if (holding && inp.dz * g.teams[p.team].attack < -0.1) ok = false; // v46: come in SWOS il portiere con la palla non si gira verso la sua porta
       if (ok) { p.fx = inp.dx; p.fz = inp.dz; }
     }
-    if (inRestart) { const off = g.restart.type === 'throw' ? 0.25 : 0.55; p.x = b.x - p.fx * off; p.z = b.z - p.fz * off; }
+    if (inRestart) { const off = g.restart.type === 'throw' && !C5 ? 0.25 : 0.55; p.x = b.x - p.fx * off; p.z = b.z - p.fz * off; }
   } else if (p.state === 'run' || p.state === 'header') {
     const sp = speedOf(g, p);
     p.dvx = inp.dx * sp; p.dvz = inp.dz * sp;
@@ -1721,7 +1730,7 @@ function humanControl(g, inp, dt) {
     // v39: come in SWOS anche palle ferme e rinvio dalle mani partono mentre tieni premuto (dopo il colpetto):
     // la leva mossa dopo diventa effetto (palombella dal fondo), non mira
     const rtype = inRestart ? g.restart.type : null;
-    if (!g.hold.kicked && g.hold.t >= c.tapTime && ((inRestart && rtype !== 'throw' && rtype !== 'penalty') || holding)) {
+    if (!g.hold.kicked && g.hold.t >= c.tapTime && ((inRestart && (rtype !== 'throw' || C5) && rtype !== 'penalty') || holding)) { /* v122: calcio a 5: rimessa con i piedi, tenendo premuto parte alzata come una punizione */
       g.hold.kicked = true;
       const dir = { x: p.fx, z: p.fz };
       if (holding) { g.gkHold = null; b.y = 0.8; doKick(g, p, 'punt', 0, dir, true); }
@@ -1736,7 +1745,7 @@ function humanControl(g, inp, dt) {
       const dir = { x: p.fx, z: p.fz };
       if (inRestart) {
         const type = g.restart.type;
-        let kind = type === 'throw' ? 'throw' : (tap ? 'pass' : 'shot');
+        let kind = type === 'throw' && !C5 ? 'throw' : (tap ? 'pass' : 'shot');
         let kdir = dir;
         if (type === 'penalty') {
           kind = 'shot';
@@ -1839,6 +1848,8 @@ function chaserOf(g, team) {
 }
 
 function goTo(g, p, x, z, speedFrac = 1) {
+  if (C5 && !(g.mode === 'restart' && g.restart && g.restart.taker === p.id) && Math.hypot(x - g.ball.x, z - g.ball.z) > 1.5) { /* v122: calcio a 5: chi non va sul pallone resta dentro il campo (finivano fermi dietro la porta) */
+    x = clamp(x, -HW + 0.8, HW - 0.8); z = clamp(z, -HL + 0.8, HL - 0.8); }
   const dx = x - p.x, dz = z - p.z, d = len(dx, dz);
   if (d < 0.6) { p.dvx = p.dvz = 0; return; }
   const sp = Math.min(speedOf(g, p) * speedFrac * (p.team === 1 && p.id !== g.controlled ? AI_RUN[DL + 2] : 1), d * 3);
@@ -2069,7 +2080,7 @@ function aiThrowIn(g, p) {
   }
   if (!best) return;
   const d = norm(best.x - p.x, best.z - p.z); p.fx = d.x; p.fz = d.z;
-  doKick(g, p, 'throw', 0, d, false, best);
+  doKick(g, p, C5 ? 'pass' : 'throw', 0, d, false, best); /* v122: calcio a 5: rimessa rasoterra con i piedi */
   afterRestartKick(g, 'throw');
 }
 
@@ -2078,7 +2089,7 @@ function aiRestartKick(g, p) {
   const og = oppGoalZ(g, p.team);
   const helper = type === 'goalkick' && g.restart.helper != null ? g.players[g.restart.helper] : null;
   const t = helper || bestForwardMate(g, p) || findPassTarget(g, p, { x: p.fx, z: p.fz }, 80);
-  let kind = type === 'throw' ? 'throw' : 'pass';
+  let kind = type === 'throw' && !C5 ? 'throw' : 'pass';
   let dir = t ? norm(t.x - p.x, t.z - p.z) : { x: p.fx, z: p.fz };
   let power = 0, spin = 0;
   if (type === 'corner') { kind = 'shot'; power = 0.35 + rnd() * 0.3; dir = norm(-g.ball.x * 0.85, (og - g.ball.z - Math.sign(og) * 9) / g.cfg.vScale); }

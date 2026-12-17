@@ -122,6 +122,10 @@ function setKits() {
   let ka = A0.home;
   if (game && game.cfg.pitchType === 'LAVA') { if (hot(ka)) ka = A0.away; if (hot(kb)) kb = kb === B0.home ? B0.away : B0.home; if (hot(kb)) kb = B0.away; }
   TEAM_COLORS[0] = K(ka); TEAM_COLORS[1] = K(kb);
+  if (match.train) { /* v122: allenamento: gli avversari con la casacca arancione fluo sopra la maglia (giallo fluo se la tua maglia e' arancione) */
+    const bib = [0xff7a00, 0xd4ff1a].find(c => kitSep(ka, { type: 0, shirt: c }) >= 120) ?? 0xd4ff1a;
+    TEAM_COLORS[1] = { ...TEAM_COLORS[1], shirt: bib, stripes: null };
+  }
 }
 const hexCss = c => '#' + c.toString(16).padStart(6, '0');
 const lumC = c => 0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255);
@@ -191,7 +195,7 @@ scene.background = new THREE.Color(0x8fb8df); const skyBgOld = (() => {
 // il campo appaia schiacciato a 0.80 in altezza (rettangolo perfetto, omini in piedi).
 // Scala come l'originale: in un 4:3 si vedono 46 m di larghezza, quindi l'altezza dello schermo vale 34.5 m.
 const SWOS_TILT = Math.acos(0.80);
-const VIEW_H = S.C5 ? 58 : 43; // v118: nel calcio a 5 un po' piu' larga
+const VIEW_H = S.C5 ? 66 : 43; // v118: nel calcio a 5 un po' piu' larga
 // // v41: misurato sul video di SWOS: in verticale si vedono circa 54 m di campo (prima 46)
 const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
 // v51: telecamera "TV" tipo PES/FIFA: dalla tribuna, il campo in orizzontale (vicina o lontana)
@@ -2278,7 +2282,7 @@ function applyPlatform() {
 
 const keys = new Set();
 const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'Space'];
-window.addEventListener('pointerdown', () => { if (started) initAudio(); });
+window.addEventListener('pointerdown', () => { if (started || (S.C5 && audio && audio.state === 'suspended')) initAudio(); }); /* v122: calcio a 5 entrato senza tocco: l'audio parte al primo tocco */
 window.addEventListener('keydown', e => {
   if (started && (!audio || audio.state === 'suspended')) initAudio();
   if (noteOpen) return; // v42: si sta scrivendo una nota
@@ -3455,6 +3459,11 @@ function standTop(s) { // v117: altezza delle gradinate a 's' metri oltre le lin
   let top = 0; for (const [off, depth, slope, y0] of T.slice(0, n)) if (s >= off) top = Math.max(top, y0 + Math.min(s - off, depth) * slope);
   return top;
 }
+function standTopSmooth(s) { /* v122: come standTop ma continuo: ogni anello sale in 4 m invece di comparire di colpo (il volo saltava su a gradino) */
+  const T = [[8, 23, 0.5, 0.6], [22, 20, 0.66, 15.5], [35, 18, 0.85, 31]], n = { small: 1, mid: 2 }[curStadium()] || 3;
+  let top = 0; for (const [off, depth, slope, y0] of T.slice(0, n)) { if (s >= off) top = Math.max(top, y0 + Math.min(s - off, depth) * slope); else if (s > off - 4) top = Math.max(top, y0 * (s - off + 4) / 4); }
+  return top;
+}
 function standGap(P) {
   const s = Math.max(Math.abs(P.z) - HL, Math.abs(P.x) - HW); // quanto la telecamera e' oltre le linee del campo
   if (s < 8) return Math.max(0.5, (8 - s) * 0.5 + Math.max(0, P.y - 46) * 0.5);
@@ -3477,14 +3486,16 @@ function droneRender(dt) { // restituisce la telecamera da usare per disegnare
   droneCam.quaternion.slerpQuaternions(drone.from.q, to.q, k);
   droneCam.position.copy(Lk).addScaledVector(fwd(droneCam.quaternion), -D);
   { const P = droneCam.position, sb = Math.max(Math.abs(P.z) - HL, Math.abs(P.x) - HW); // v117: il volo non deve mai passare dentro le tribune (era il lampo: per un fotogramma la telecamera era dentro la curva)
-    if (sb >= 7 && !S.C5) { const top = standTop(sb + 1) + 2.5, w = 1 - THREE.MathUtils.smoothstep(k0, 0.8, 1); if (P.y < top) P.y += (top - P.y) * w; } } // all'arrivo si lascia la posizione finale
+    if (sb >= 3 && !S.C5) { const top = standTopSmooth(sb + 1) + 2.5, w = (1 - THREE.MathUtils.smoothstep(k0, 0.8, 1)) * THREE.MathUtils.smoothstep(sb, 3, 7); if (P.y < top) P.y += (top - P.y) * w; } } /* v122: profilo senza gradini e ingresso graduale (lo scatto nel passaggio tra le inquadrature) */ // all'arrivo si lascia la posizione finale
   droneCam.fov = Math.exp(Math.log(drone.from.fov) + (Math.log(to.fov) - Math.log(drone.from.fov)) * k);
   droneCam.near = Math.min(20, Math.max(0.5, D * 0.06), standGap(droneCam.position)); droneCam.far = Math.max(1900, D * 5) /* v104: il cielo (sfera di 820 m) non deve uscire dalla vista: diventava grigio */; droneCam.updateProjectionMatrix(); // v97: da lontano piano vicino piu' lontano: niente righe e pozzanghere che 'sfarfallano' (precisione della profondita')
   { // v108: nell'ultimo quarto del volo verso la visuale dall'alto (e nel primo quarto partendo da li') la prospettiva si appiattisce
     // poco a poco fino a coincidere con la visuale 'piatta': si mescolano le due proiezioni (niente scatto all'arrivo, niente dissolvenza)
     const a = to.o && camera.isOrthographicCamera ? ease((k0 - 0.75) / 0.25) : drone.from.o && drone.oProj ? 1 - ease(k0 / 0.25) : 0;
     if (to.o && camera.isOrthographicCamera) drone.oProj = camera.projectionMatrix.clone();
-    if (a > 0 && drone.oProj) { const P = droneCam.projectionMatrix.elements, O = drone.oProj.elements; for (let i = 0; i < 16; i++) P[i] = P[i] * (1 - a) + O[i] * D * a;
+    if (a >= 0.9 && drone.from.o && drone.oProj && !(to.o && camera.isOrthographicCamera)) { /* v122: primi fotogrammi del volo che parte dall'alto: si disegna ancora la vista dall'alto vera (la proiezione mescolata quasi tutta piatta dava il lampo bianco) */
+      droneCam.position.copy(drone.from.p); droneCam.quaternion.copy(drone.from.q); droneCam.projectionMatrix.copy(drone.oProj); droneCam.projectionMatrixInverse.copy(drone.oProj).invert();
+    } else if (a > 0 && drone.oProj) { const P = droneCam.projectionMatrix.elements, O = drone.oProj.elements; for (let i = 0; i < 16; i++) P[i] = P[i] * (1 - a) + O[i] * D * a;
       // v115: la riga della profondita' non si mescola: si ricalcola perche' vicino e lontano restino giusti con la 'w' mescolata
       // (mescolata tagliava a scatti tribune e cielo dietro la porta: lo sfarfallio chiaro a inizio volo nello stadio grande)
       const n = droneCam.near, f = droneCam.far, al = -((1 - a) * (f + n) + 2 * a * D) / (f - n), be = al * n - (1 - a) * n - a * D;
@@ -3621,6 +3632,7 @@ function pollMenuPad(dt) {
 
 if (!settings.platform) settings.platform = detectPlatform();
 applyPlatform(); showMenu('platform');
+if (S.C5) setTimeout(() => { try { if (sessionStorage.getItem('spos_c5') && menuName === 'platform') $('pfgo').click(); } catch (e) {} }, 0); /* v122: dopo il ricaricamento del calcio a 5 si va dritti alla formazione */
 
 function hud() {
   const g = game;
@@ -3746,7 +3758,7 @@ function drawFrame(g = game) {
     m.root.rotation.set(0, Math.atan2(p.fx, p.fz), 0);
     if (diving) m.root.rotation.y = Math.atan2(0, att);
     let throwin = 0;
-    if (g.mode === 'restart' && g.restart.type === 'throw' && g.restart.taker === p.id && g.restart.placed && !g.restart.walk) { /* v104: le braccia si alzano solo sul punto di rimessa */ throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
+    if (g.mode === 'restart' && g.restart.type === 'throw' && !S.C5 && g.restart.taker === p.id && g.restart.placed && !g.restart.walk) { /* v104: le braccia si alzano solo sul punto di rimessa */ throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
     else if (throwVis && throwVis.id === p.id && performance.now() - throwVis.t < 380) throwin = 0.001;
     const writhe = p.state === 'down' && p.hurt > 0 ? (Math.floor((g.time || 0) * 1000 / 280) % 2) : null; // v36: l'infortunato si contorce
     const extra = { diveSide: diving ? -dsx * att : -Math.sign(p.vx * att || 1), holding: !diving && !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe, mood: p.mood, ph: p.id * 1.3, raised: p.five || false };
@@ -3794,7 +3806,7 @@ function drawFrame(g = game) {
   // v87: in 2D palla piu' piccola, nella stessa proporzione degli sprite di SWOS
   { const bs = 0.69; ballMesh.scale.setScalar(bs); ballMesh.position.set(b.x, b.y + 0.26 * bs, b.z); }
   if (g.bref && g.bref.state === 'carry' && refMesh.root.visible) { refMesh.root.updateMatrixWorld(true); const hp = refMesh.elbows[1].localToWorld(new THREE.Vector3(0, -0.3, 0.1)); ballMesh.position.copy(hp); } // v105: il pallone e' davvero nella mano dell'arbitro // v87: palla alla misura di SWOS (circa 36 cm sul campo), in 3D e in 2D
-  if (g.mode === 'restart' && g.restart.type === 'throw') { // palla tra le mani, sopra la testa
+  if (g.mode === 'restart' && g.restart.type === 'throw' && !S.C5) { // palla tra le mani, sopra la testa
     const tk = g.players[g.restart.taker], sc = playerScale * (settings.playerScale || 1);
     ballMesh.position.set(tk.x - tk.fx * 0.12 * sc, 2.2 * sc, tk.z - tk.fz * 0.12 * sc);
   }
@@ -3812,7 +3824,7 @@ function drawFrame(g = game) {
   { const sp = settings.sprites === 'swos', bm = ballMesh.material;
     if (bm.depthTest === sp) { bm.depthTest = !sp; bm.transparent = sp; bm.needsUpdate = true; }
     let bz = b.z;
-    if (g.mode === 'restart' && g.restart.type === 'throw') bz = g.players[g.restart.taker].z - 0.05; // tra le mani, dietro la testa
+    if (g.mode === 'restart' && g.restart.type === 'throw' && !S.C5) bz = g.players[g.restart.taker].z - 0.05; // tra le mani, dietro la testa
     if (g.gkHold && g.players[g.gkHold.id]) bz = g.players[g.gkHold.id].z + 0.3; // v40: davanti al portiere, sempre visibile
     ballMesh.renderOrder = sp ? 1000 + bz * 10 : 0; }
   updateInjuryCross(g);
