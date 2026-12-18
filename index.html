@@ -287,6 +287,7 @@
   #pause.show { background: linear-gradient(90deg, rgba(0,0,0,.6) 0, rgba(0,0,0,.25) 45%, rgba(0,0,0,0) 70%); justify-content: flex-start; }
   #pause .panel { margin-left: 3vw; max-width: 340px; background: rgba(10,30,10,.82); }
   #pause .btns.wrap { flex-direction: column; } #pause .btns.wrap button { flex: 0 0 auto !important; text-align: left; }
+  #trexit { display: none; } body.training #trexit { display: block; } body.training #pause .btns .px:not(#resume):not(#trexit) { display: none; } /* v125: in allenamento solo Riprendi ed Esci dall'allenamento */
   #pause .btns .ex { display: none; } #pause.exitmode .btns .px { display: none; } #pause.exitmode .btns .ex { display: block; }
   #pausehl { position: fixed; right: 3vw; bottom: 4vh; padding: 6px 12px; background: rgba(0,0,0,.6); border-left: 4px solid #ffe94a; color: #fff; font-weight: bold; letter-spacing: 1px; font-size: 15px; pointer-events: none; }
   #pausehl:empty { display: none; } #pausehl span { font-size: 11px; opacity: .7; margin-left: 8px; } #pausehl b { color: #ffe94a; }
@@ -440,7 +441,7 @@
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
 <style>html.c5boot #platform { visibility: hidden; } .hllist { max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin: 10px 0; } .hlrow { display: flex; gap: 6px; } .hlrow .hlplay { flex: 1; text-align: left; } .hlrow .hldel { flex: 0 0 auto; }</style>
-<script>try { if (sessionStorage.getItem('spos_c5')) document.documentElement.classList.add('c5boot'); } catch (e) {} /* v124 */</script>
+<script>try { if (sessionStorage.getItem('spos_c5') || sessionStorage.getItem('spos_tomenu')) document.documentElement.classList.add('c5boot'); } catch (e) {} /* v124 */ /* v125: anche tornando al menu' */</script>
 </head>
 <body>
 <canvas id="blurbg"></canvas>
@@ -624,7 +625,7 @@
   <div id="pausehl"></div>
   <div class="panel">
     <h2>PAUSA</h2>
-    <div class="btns wrap"><button id="resume" class="nav px">Riprendi</button><button id="benchpause" class="nav px">Formazione e cambi</button><button id="tacpause" class="nav px">Modulo</button><button id="statspause" class="nav px">Statistiche</button><button id="replaypause" class="nav px">Replay</button><button id="optpause" class="nav px">Opzioni</button><button id="exitpause" class="nav px">Esci</button><button id="restart" class="nav ex">Nuova partita</button><button id="tomenu" class="nav ex">Menù principale</button><button id="exitno" class="nav ex">Annulla</button><button id="recdl" class="nav" style="display:none">Scarica registro</button></div>
+    <div class="btns wrap"><button id="resume" class="nav px">Riprendi</button><button id="benchpause" class="nav px">Formazione e cambi</button><button id="tacpause" class="nav px">Modulo</button><button id="statspause" class="nav px">Statistiche</button><button id="replaypause" class="nav px">Replay</button><button id="optpause" class="nav px">Opzioni</button><button id="trexit" class="nav px">Esci dall'allenamento</button><button id="exitpause" class="nav px">Esci</button><button id="restart" class="nav ex">Nuova partita</button><button id="tomenu" class="nav ex">Menù principale</button><button id="exitno" class="nav ex">Annulla</button><button id="recdl" class="nav" style="display:none">Scarica registro</button></div>
     <div class="row nav slider"><label>Velocità giocatori</label><input id="s_pspeed" type="range" min="5" max="10" step="0.1"><span id="s_pspeedv"></span></div>
     <div class="row nav slider"><label>Effetto (aftertouch)</label><input id="s_curve" type="range" min="0" max="45" step="1"><span id="s_curvev"></span></div>
     <div class="row nav slider"><label>Velocità in verticale</label><input id="s_vscale" type="range" min="1" max="1.5" step="0.05"><span id="s_vscalev"></span></div>
@@ -749,7 +750,7 @@
     <h2>COPPA SPOS</h2>
     <div id="cupbr"></div>
     <div id="cupmsg" class="tsinfo"></div>
-    <div class="btns"><button id="cupgo" class="nav">GIOCA</button><button id="cuphl" class="nav ghost">Highlights</button><button id="cupopts" class="nav ghost">Opzioni</button><button id="cupquit" class="nav ghost">Esci</button></div>
+    <div class="btns"><button id="cupgo" class="nav">GIOCA</button><button id="cuptrain" class="nav ghost">Allenamento</button><button id="cuphl" class="nav ghost">Highlights</button><button id="cupopts" class="nav ghost">Opzioni</button><button id="cupquit" class="nav ghost">Esci</button></div>
   </div>
 </div>
 <div id="bench" class="overlay">

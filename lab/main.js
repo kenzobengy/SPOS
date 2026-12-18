@@ -999,7 +999,7 @@ function buildBigStadium(nT = 3) { // v95: nT = 3 anelli (grande) o 2 (medio)
     const lm = new THREE.MeshBasicMaterial({ color: 0x777777 }); lampMats.push(lm);
     const strip = new THREE.Mesh(new THREE.BoxGeometry(len * 0.8, 0.7, 0.9), lm); strip.rotation.y = yaw;
     const sd = Math.sign(pos) * (Math.abs(pos) + R - 1.2); if (isSide) strip.position.set(sd, roofY + 0.4, 0); else strip.position.set(0, roofY + 0.4, sd); if (isSide) strip.userData[pos > 0 ? 'near' : 'nearL'] = true; gr.add(strip); /* v109: i fari stanno in cima al muro esterno (prima sotto il tetto) */
-    for (let k = -3; k <= 3; k++) { const t = k * len * 0.8 / 7; if (isSide) addGlow(gr, sd, roofY + 0.2, t, 16); else addGlow(gr, t, roofY + 0.2, sd, 16); bigLamps.push(glows[glows.length - 1]); }
+    for (let k = -3; k <= 3; k++) { const t = k * len * 0.8 / 7; if (isSide) addGlow(gr, sd, roofY + 0.2, t, 16); else addGlow(gr, t, roofY + 0.2, sd, 16); const gw = glows[glows.length - 1]; if (isSide) gw.userData[pos > 0 ? 'glowN' : 'glowL'] = true; bigLamps.push(gw); } /* v125: l'alone segue il suo muro (nascosto con lui) */
   }
   // le torri cilindriche con le rampe a spirale agli angoli
   const sp = spiralTexture();
@@ -1060,10 +1060,15 @@ function stadiumCull(rc, force) {
   smallLights.visible = !S.C5 && !bigStad && !rc.isOrthographicCamera; // v64: dall'alto le torri faro (alte 40 m) finivano sopra il campo come quadrati chiari
   if (!bigStad || !bigStad.visible) return;
   const hide = rc.isPerspectiveCamera && rc.position.x > HW + 20, hideL = rc.isPerspectiveCamera && rc.position.x < -(HW + 12), top = !!force || !!rc.isOrthographicCamera, key = hide + '/' + hideL + '/' + top; // v96: tribune vicine nascoste solo se la telecamera e' oltre (come per la laterale)
-  if (bigStad.userData.key === key) return; bigStad.userData.key = key;
+  if (bigStad.userData.key === key) { lampNearCull(rc); return; } bigStad.userData.key = key;
   bigStad.traverse(o => { const u = o.userData; if (!(u.near || u.nearL || u.top)) return; u.baseVis = !(u.near && hide) && !(u.nearL && hideL);
     o.visible = u.baseVis && !(u.top && top); }); if (tunnelGr) tunnelGr.visible = !hideL; // v109: niente piu' tetto; dall'alto (e in volo) si nascondono solo le torri agli angoli
-  for (const g of bigLamps) g.visible = !top && curTod() !== 'day';
+  for (const g of bigLamps) g.userData.on = !top && curTod() !== 'day' && !(g.userData.glowN && hide) && !(g.userData.glowL && hideL); /* v125: gli aloni del muro nascosto spariscono con lui (le luci in mezzo al campo nella laterale larga) */
+  lampNearCull(rc);
+}
+const _gw = new THREE.Vector3();
+function lampNearCull(rc) { /* v125: un alone di 16 m a pochi metri dalla telecamera copre mezzo schermo (il flash nel volo sopra il muro a due anelli) */
+  for (const g of bigLamps) { if (!g.userData.on) { g.visible = false; continue; } g.getWorldPosition(_gw); g.visible = _gw.distanceTo(rc.position) > 30; }
 }
 const stadGroups = {}; // v95: stadio grande (3 anelli) e medio (2 anelli)
 function applyStadium() {
@@ -1338,11 +1343,18 @@ function makePlayerMesh(p, forceColors, opts = {}) {
   let hs = 7; for (const ch of String(p.name || p.id || '')) hs = (hs * 31 + ch.charCodeAt(0)) >>> 0; const hr = () => ((hs = (hs * 1103515245 + 12345) >>> 0) / 4294967296);
   const tufts = (n, front = true) => { for (let i = 0; i < n; i++) { const fx = (hr() - 0.5) * 0.3, th = front ? 0.2 + hr() * 0.5 : -0.4 + hr() * 1.2, y = 0.12 + Math.cos(th) * 0.09, z = Math.sin(th) * 0.2 - 0.02 + (front ? 0.04 : 0);
       const t = mesh(GEO.lock, hair, headG, fx, y, z); t.scale.set(0.45 + hr() * 0.25, 0.35 + hr() * 0.3, 0.45); t.rotation.set(0.6 + hr() * 0.6, (hr() - 0.5) * 0.8, (hr() - 0.5) * 0.9); } };
-  const part = (x = 0.06) => { const ln = mesh(GEO.lock, new THREE.Color(hair).multiplyScalar(0.55).getHex(), headG, x, 0.215, -0.01); ln.scale.set(0.12, 0.08, 1.4); };
-  if (style === 'corti') { cap(GEO.cap, -0.3); fringe(); tufts(4); if (hr() < 0.5) part((hr() - 0.5) * 0.12); }
+  // v125: ciocche visibili: righe di pettinatura e ciocche in rilievo appoggiate sulla calotta (prima finivano sotto la calotta e non si vedevano)
+  const strandCol = lumOf(hair) < 70 ? new THREE.Color(hair).lerp(new THREE.Color(0xffffff), 0.22).getHex() : new THREE.Color(hair).multiplyScalar(0.62).getHex(), tuftCol = new THREE.Color(hair).lerp(new THREE.Color(0xffffff), lumOf(hair) < 70 ? 0.12 : 0.18).getHex();
+  const onCap = (th, ph, r) => { const d = new THREE.Vector3(Math.sin(th) * Math.sin(ph), Math.cos(th), Math.sin(th) * Math.cos(ph)), t = new THREE.Vector3(Math.cos(th) * Math.sin(ph), -Math.sin(th), Math.cos(th) * Math.cos(ph)).normalize();
+    return { pos: new THREE.Vector3(d.x * r * 1.02, 0.025 + d.y * r * 0.98, -0.02 + d.z * r * 1.06), q: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), t) }; };
+  const strands = (n, spread = 1.4, len = 0.85) => { for (let i = 0; i < n; i++) { const ph = (i - (n - 1) / 2) * spread / Math.max(1, n - 1) + (hr() - 0.5) * 0.15;
+      for (const th of [0.35, 0.85]) { const o = onCap(th + (hr() - 0.5) * 0.12, ph + (th > 0.5 ? Math.PI : 0) * 0, 0.214); const m = mesh(GEO.lock, strandCol, headG, o.pos.x, o.pos.y, o.pos.z); m.quaternion.copy(o.q); m.scale.set(0.26, len * (0.8 + hr() * 0.3), 0.26); } } };
+  const bumps = n => { for (let i = 0; i < n; i++) { const o = onCap(0.15 + hr() * 0.85, (hr() - 0.5) * 2 * Math.PI, 0.212); const m = mesh(GEO.lock, i % 2 ? tuftCol : hair, headG, o.pos.x, o.pos.y, o.pos.z); m.quaternion.copy(o.q); m.scale.set(0.6, 0.55 + hr() * 0.3, 0.5); } };
+  const part = (x = 0.06) => { const ln = mesh(GEO.lock, strandCol, headG, x, 0.238, -0.01); ln.scale.set(0.3, 0.12, 1.5); }; /* v125: la riga sopra la calotta (prima ci stava sotto) */
+  if (style === 'corti') { cap(GEO.cap, -0.3); fringe(); tufts(4); strands(4); bumps(5); if (hr() < 0.5) part((hr() - 0.5) * 0.12); }
   else if (style === 'rasati') { cap(GEO.capThin, -0.3, [1, 0.96, 1.03]).children.forEach(o => o.visible = false); }
-  else if (style === 'riga') { cap(GEO.cap, -0.28); fringe(0.05, -0.35, [1.4, 0.45, 0.6]); part(0.07); tufts(2); }
-  else if (style === 'medi') { cap(GEO.cap, -0.22, [1.06, 1.02, 1.1]); fringe(0, 0, [1.7, 0.5, 0.66]); tufts(5); tufts(2, false); for (const sx of [-1, 1]) mesh(GEO.lock, hair, headG, sx * 0.17, -0.02, -0.06).scale.set(1, 0.6, 1); const n = mesh(GEO.fringe, hair, headG, 0, -0.04, -0.15); n.scale.set(1.9, 1.1, 0.8); }
+  else if (style === 'riga') { cap(GEO.cap, -0.28); fringe(0.05, -0.35, [1.4, 0.45, 0.6]); part(0.07); tufts(2); strands(3, 1.0); bumps(3); }
+  else if (style === 'medi') { cap(GEO.cap, -0.22, [1.06, 1.02, 1.1]); fringe(0, 0, [1.7, 0.5, 0.66]); tufts(5); tufts(2, false); strands(5, 1.8); bumps(6); for (const sx of [-1, 1]) mesh(GEO.lock, hair, headG, sx * 0.17, -0.02, -0.06).scale.set(1, 0.6, 1); const n = mesh(GEO.fringe, hair, headG, 0, -0.04, -0.15); n.scale.set(1.9, 1.1, 0.8); }
   else if (style === 'lunghi') { cap(GEO.cap, -0.2, [1.06, 1.02, 1.1]); fringe(0, 0, [1.6, 0.45, 0.6]); for (const sx of [-1, 1]) { const l = mesh(GEO.lock, hair, headG, sx * 0.175, -0.1, -0.05); l.scale.set(1, 1.3, 1); } const bk = mesh(GEO.lock, hair, headG, 0, -0.14, -0.15); bk.scale.set(2.6, 1.5, 0.9); }
   else if (style === 'coda') { cap(GEO.cap, -0.35, [1.01, 0.97, 1.05]); fringe(0, 0, [1.3, 0.35, 0.55]); const t = mesh(GEO.tail, hair, headG, 0, -0.06, -0.24); t.rotation.x = 0.5; }
   else if (style === 'ricci') { cap(GEO.cap, -0.25, [1.05, 1.0, 1.08]);
@@ -1442,9 +1454,9 @@ function poseTarget(m, o) {
     if ((o.speed || 0) >= 1) { // v94: correndo esultano alzando le braccia una alla volta, a tempo con la corsa
       const ph = (o.anim || 0) * 2.2, up = Math.sin(ph) > 0 ? 0 : 1;
       const pump = Math.abs(Math.sin(ph)); // v105: pugni chiusi che vanno su e giu', gomiti sempre piegati (niente braccio dritto)
-      m.shoulders[up].rotation.set(-1.1 - pump * 0.8, 0, up ? -1.0 : 1.0); m.elbows[up].rotation.x = -0.95 + pump * 0.35; // v109: braccio aperto di lato e gomito meno piegato: le braccia si vedono (prima finivano davanti al petto e al viso)
+      m.shoulders[up].rotation.set(-2.0 - pump * 0.6, 0, up ? -1.0 : 1.0); m.elbows[up].rotation.x = -0.4 + pump * 0.2; /* v125: braccio alzato a V quasi dritto e sempre in movimento: avambraccio e mano spuntano sopra la manica (dall'alto la manica nascondeva tutto) */ // v109: braccio aperto di lato e gomito meno piegato: le braccia si vedono (prima finivano davanti al petto e al viso)
       m.shoulders[1 - up].rotation.set(0.35, 0, up ? 0.4 : -0.4); m.elbows[1 - up].rotation.x = -0.6;
-    } else { const w = Math.sin(t * 1.3) * 0.35; m.shoulders[0].rotation.set(-2.5, 0, 0.95 + w); m.shoulders[1].rotation.set(-2.5, 0, -0.95 + w); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.55 - Math.abs(w); } // v90b: braccia a V che si agitano (v105: sempre in movimento, gomiti piegati)
+    } else { const w = Math.sin(t * 1.3) * 0.35; m.shoulders[0].rotation.set(-2.5, 0, 0.95 + w); m.shoulders[1].rotation.set(-2.5, 0, -0.95 + w); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.25 - Math.abs(w) * 0.5; } /* v125: gomiti quasi dritti */ // v90b: braccia a V che si agitano (v105: sempre in movimento, gomiti piegati)
     if ((o.speed || 0) < 1) { m.body.position.y = Math.abs(Math.sin(t)) * 0.28; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.3 + Math.abs(Math.cos(t)) * 0.3; }
   } else if (o.mood === 'sad') {
     if ((o.speed || 0) >= 1) { m.body.rotation.x = 0.22; } // v94: camminando a testa bassa le braccia oscillano normalmente
@@ -1517,6 +1529,7 @@ refMesh.root.visible = refMesh.blob.visible = false;
 
 // ---------- v61: panchine a bordo campo (tettoia trasparente, riserve sedute, allenatore), quarto uomo con la tabella ----------
 const benchFig = [[], []], benchCoach = [null, null];
+function benchSeatZ(t, i) { return S.BENCH.z[t] + (t ? i - 2 : 2 - i) * 1.3; } /* v125: la tua panchina dall'allenatore in su: portiere, difensori, centrocampisti, attaccanti */
 const benchCol = [[], []];
 function paintBenches() { for (let t = 0; t < 2; t++) { const k = TEAM_COLORS[t], main = k.stripes != null && lumC(k.shirt) < 60 ? k.stripes : k.shirt; benchCol[t].forEach((b, i) => b.material = lam(i === 1 ? k.shorts : main)); } }
 (function buildBenchStructures() {
@@ -1682,15 +1695,15 @@ function drawBench(g) {
       m.root.visible = !walking && !(g.bench[t][i] && g.bench[t][i].used); // v90: panchina con i giocatori anche con gli sprite 2D; v105: chi e' entrato lascia il posto vuoto (chi esce va negli spogliatoi)
       const up = t === 0 && BF && BF.kind === 'player' && BF.i === i && BF.up && !g.bench[0][i].used;
       if (up) { // si alza e si scalda: corsetta sul posto davanti alla panchina
-        const tt = performance.now() / 1000; m.root.position.set(S.BENCH.x + 0.6, Math.abs(Math.sin(tt * 7)) * 0.08, z0 + (i - 2) * 1.3); m.root.rotation.set(0, Math.PI / 2, 0);
+        const tt = performance.now() / 1000; m.root.position.set(S.BENCH.x + 0.6, Math.abs(Math.sin(tt * 7)) * 0.08, benchSeatZ(t, i)); m.root.rotation.set(0, Math.PI / 2, 0);
         pose(m, { state: 'run', speed: 3.2, anim: tt * 9 }); // v105: solo corsetta e saltelli (niente braccio alzato)
         if (Math.sin(tt * 1.3) > 0.5) { const a = tt * 6; m.shoulders[0].rotation.set(-0.9 + Math.sin(a) * 0.5, 0, 0.5); m.shoulders[1].rotation.set(-0.9 + Math.sin(a + Math.PI) * 0.5, 0, -0.5); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -1.5; } // giri di braccia piegate
         benchArrow.visible = !sw; benchArrow.position.set(m.root.position.x, 3.3 + Math.sin(tt * 4) * 0.12, m.root.position.z); benchArrow.rotation.y = tt * 2;
         showEnTag(g.bench[0][i].en ?? 1, m.root.position.x, 4.3, m.root.position.z, g.bench[0][i]);
       } else {
-        m.root.position.set(S.BENCH.x - 0.4, 0, z0 + (i - 2) * 1.3); m.root.rotation.set(0, Math.PI / 2, 0);
+        m.root.position.set(S.BENCH.x - 0.4, 0, benchSeatZ(t, i)); m.root.rotation.set(0, Math.PI / 2, 0);
         pose(m, { state: 'run', speed: 0, anim: 0, sit: true });
-        { const cm = crewMove(g, { x: S.BENCH.x - 0.4, z: z0 + (i - 2) * 1.3 }, i * 0.4 + t * 0.3); if (cm) crewApply(m, cm); } // v106: a fine tempo escono anche i panchinari
+        { const cm = crewMove(g, { x: S.BENCH.x - 0.4, z: benchSeatZ(t, i) }, i * 0.4 + t * 0.3); if (cm) crewApply(m, cm); } // v106: a fine tempo escono anche i panchinari
         if (t === 0 && BF && BF.kind === 'player' && BF.i === i) { benchArrow.visible = !sw; benchArrow.position.set(m.root.position.x, 2.6 + Math.sin(performance.now() / 250) * 0.12, m.root.position.z); if (!g.bench[0][i].used) showEnTag(g.bench[0][i].en ?? 1, m.root.position.x, 3.6, m.root.position.z, g.bench[0][i]); }
       }
     });
@@ -1978,13 +1991,13 @@ function updateCamera(dt, snap, ballIn) {
   { const R = game && game.mode === 'restart' && game.restart; /* v103: rimessa dal fondo: l'attesa di 1 s solo se non c'e' cambio inquadratura */
     if (R && R.type === 'goalkick' && R.wk && R.waitT == null && !replay) R.waitT = R.team === 0 && (tvMode() || spTopOn()) ? 0.15 : 1.0; }
   if (tvMode()) { updateTvCamera(dt, snap, b); return; }
-  if (spTopOn() && !replay && updateTvCamera(dt, snap, b, true)) return;
+  if ((spTopOn() || trPenView()) && !replay && updateTvCamera(dt, snap, b, true)) return; /* v125: rigori in allenamento sempre da dietro */
   camera = orthoCam;
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   // su schermi molto larghi (telefoni) la vista non supera la larghezza del campo + 2.5 m per lato
   // v31: lo zoom vale anche sui telefoni (prima il limite di larghezza lo annullava) e sul cellulare si parte un 20% piu' vicini
   const touchZoom = S.C5 ? 1 : settings.platform === 'touch' || (settings.platform == null && matchMedia('(pointer: coarse)').matches) ? (isPhone() ? 1.45 : 1.2) : 1; // v119: nel calcio a 5 il campo e' piccolo: niente zoom in piu' sul telefono // v90: sul cellulare piu' vicini, sul tablet come prima
-  const viewH = Math.min(VIEW_H, (W + 5) * h / w) / (settings.zoom * touchZoom), viewW = viewH * w / h;
+  const viewH = Math.min(VIEW_H, (W + 5) * (S.C5 ? 1.5 : 1) * h / w) / (settings.zoom * touchZoom), viewW = viewH * w / h; /* v125: calcio a 5: sugli schermi larghi comandava la larghezza del campo (lo zoom non cambiava): ora la vista si allarga del 50% */
   const len = viewH / Math.cos(SWOS_TILT); // metri di campo visibili in lunghezza
   camera.left = -viewW / 2; camera.right = viewW / 2; camera.top = viewH / 2; camera.bottom = -viewH / 2;
   camera.updateProjectionMatrix();
@@ -2032,6 +2045,8 @@ let spDirUp = false, spOffT = 0; /* v103 */
 let drone = null; // v90b: dichiarato qui: serve anche ai calci piazzati
 let spPrevOn = false;
 let penBasis = null; /* v124 */
+let lastRcam = null; /* v125 */
+function trPenView() { return !!(game && game.train && (game.train.kind === 'pk' || game.train.kind === 'pkd')); } /* v125: rigori in allenamento: sempre la vista da dietro */
 function setPieceCam(g) {
   if (g.mode === 'restart' && g.restart && g.restart.placed !== false) {
     const r = g.restart, gz = g.teams[r.team].attack * HL;
@@ -2040,6 +2055,7 @@ function setPieceCam(g) {
     if (near && (r.team === 0 || r.type === 'penalty')) { spc.on = true; spc.ext = false; spc.gz = gz; spc.taker = r.taker; spc.t = 0; spc.pen = r.type === 'penalty'; spc.gk = r.type === 'goalkick'; spc.endT = null; spc.passT = null; spc.shotT = null; return true; }
     spc.on = false; return false;
   }
+  if (trPenView() && spc.on && spc.pen) return true; /* v125: rigori in allenamento: la vista da dietro resta dal primo all'ultimo tiro (niente voli tra un rigore e l'altro) */
   // v57: rimessa del portiere con la palla in mano: vista da dietro anche qui (FIFA/PES)
   if (g.gkHold && g.mode === 'play' && g.players[g.gkHold.id].team === 0) { const k = g.players[g.gkHold.id]; spc.on = true; spc.gz = g.teams[k.team].attack * HL; spc.taker = k.id; spc.t = 0; spc.pen = false; spc.gk = true; spc.hold = true; spc.endT = null; return true; }
   spc.hold = false;
@@ -2064,7 +2080,7 @@ function setPieceCam(g) {
   if (spc.t > (spc.gk ? 0.65 : 2.5) || other) { if (extOK() && !spc.gk) { spc.ext = true; return true; } spc.on = false; return false; } // v60: portiere: giusto il tempo dell'effetto, poi laterale
   return true;
 }
-const camBehind = () => spc.on && (tvMode() || spTopOn()) && !replay;
+const camBehind = () => spc.on && (tvMode() || spTopOn() || trPenView()) && !replay;
 const behindPlay = () => settings.camera === 'behind' && !camBehind() && !replay && !!game && !game.so;
 function updateTvCamera(dt, snap, b, onlySet) {
   let spNow = game && !replay && setPieceCam(game);
@@ -2296,7 +2312,7 @@ function applyPlatform() {
 
 const keys = new Set();
 const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'Space'];
-window.addEventListener('pointerdown', () => { if (started || (S.C5 && audio && audio.state === 'suspended')) initAudio(); }); /* v122: calcio a 5 entrato senza tocco: l'audio parte al primo tocco */
+window.addEventListener('pointerdown', () => { if (started || ((S.C5 || bootMenu) && audio && audio.state === 'suspended')) initAudio(); }); /* v125: anche tornando dal calcio a 5 al menu' */ /* v122: calcio a 5 entrato senza tocco: l'audio parte al primo tocco */
 window.addEventListener('keydown', e => {
   if (started && (!audio || audio.state === 'suspended')) initAudio();
   if (noteOpen) return; // v42: si sta scrivendo una nota
@@ -2565,14 +2581,15 @@ function menuMusic(on, trk) {
 }
 // il browser fa partire l'audio solo dopo un tocco o un tasto
 ['keydown', 'pointerdown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { if (musWant && menuMus && menuMus.paused) menuMusic(true); }, { passive: true }));
-let pauseUnder = false; var c5Played = false; // v118: si torna al campo normale solo dopo aver giocato la partita di calcio a 5 // v116: opzioni e statistiche aperte dalla pausa: la pausa resta sotto, scura, con gli highlights che continuano
+let pauseUnder = false; var c5Played = false; var bootMenu = (() => { try { return !S.C5 && !!sessionStorage.getItem('spos_tomenu'); } catch (e) { return false; } })(); /* v125 */ // v118: si torna al campo normale solo dopo aver giocato la partita di calcio a 5 // v116: opzioni e statistiche aperte dalla pausa: la pausa resta sotto, scura, con gli highlights che continuano
 function showMenu(name) {
   const prevMenu = menuName;
   { const sub = ['options', 'stats', 'pagelle', 'htsubs'].includes(name); pauseUnder = !!(started && game && sub && (prevMenu === 'pause' || (pauseUnder && ['options', 'stats', 'pagelle', 'htsubs'].includes(prevMenu))));
     $('pause').classList.toggle('under', pauseUnder); document.body.classList.toggle('underpause', pauseUnder); }
   document.body.classList.toggle('menu-pitchsel', name === 'pitchsel');
   if (name === 'menu' && game && game.train) { game.train = null; started = false; } // v117: uscendo dall'allenamento
-  if (name === 'menu' && S.C5 && c5Played) { try { sessionStorage.removeItem('spos_c5'); } catch (e) {} location.reload(); return; } // v118: con il link ?c5=1 si resta nel calcio a 5 (prima ricaricava all'infinito) // v117: finito il calcio a 5 si torna al campo normale
+  if (name === 'menu' && trSave) { trSave = null; trFrom = null; } // v125
+  if (name === 'menu' && S.C5 && c5Played) { try { sessionStorage.removeItem('spos_c5'); sessionStorage.setItem('spos_tomenu', '1'); } catch (e) {} location.reload(); return; } // v118: con il link ?c5=1 si resta nel calcio a 5 (prima ricaricava all'infinito) // v117: finito il calcio a 5 si torna al campo normale
   if (name !== 'bench') document.body.classList.remove('benchmini', 'benchpick'); // v111
   for (const o of OVERLAYS) $(o).classList.toggle('show', o === name);
   menuName = name;
@@ -2685,17 +2702,18 @@ const UNLOCK = { atk1: 'c5', def1: 'lava', atk2: 'space', def2: 'happy' }, UNL_N
 const CH_TXT = { atk1: ['Attacco facile', 'Segna 2 gol in 2 minuti'], def1: ['Difesa facile', 'Non subire gol per 1 minuto e mezzo'], atk2: ['Attacco difficile', 'Segna 4 gol in 2 minuti'], def2: ['Difesa difficile', 'Non subire gol per 2 minuti e mezzo'] };
 const UNLOCK_ALL = true; // v119: per ora campi speciali aperti anche nella versione normale (per provarli a tutto schermo); false per tornare agli sblocchi
 const unlocked = k => LAB || UNLOCK_ALL || !!(settings.unlocked && settings.unlocked[k]);
+let trFrom = null, trSave = null; /* v125: da dove si e' aperto l'allenamento ('league', 'cup' o il menu') e cosa ripristinare uscendo */
 let trLeague = false; /* v124: allenamento aperto dal campionato: la tua squadra del campionato, il premio vale per lei e si torna al campionato */
-function trainTeams() { if (trLeague && league) { const m = LG.myFixture(league), o = m ? (m.h === league.me ? m.a : m.h) : null; return [league.me, o && teamByKey(o) ? o : TEAMS.find(t => t.key !== league.me).key]; } const L = settings.tsLast || []; const me = L[0] && teamByKey(L[0]) ? L[0] : TEAMS[0].key, opp = L[1] && teamByKey(L[1]) && L[1] !== me ? L[1] : TEAMS.find(t => t.key !== me).key; return [me, opp]; }
+function trainTeams() { if (trFrom === 'cup' && cup) { const m = (cup.next && cup.next.mine && cup.next.mine.w == null && cup.next.mine) || cupNext(), o = m ? (m.a === cup.me ? m.b : m.a) : null; return [cup.me, o && teamByKey(o) ? o : TEAMS.find(t => t.key !== cup.me).key]; } if (trLeague && league) { const m = LG.myFixture(league), o = m ? (m.h === league.me ? m.a : m.h) : null; return [league.me, o && teamByKey(o) ? o : TEAMS.find(t => t.key !== league.me).key]; } const L = settings.tsLast || []; const me = L[0] && teamByKey(L[0]) ? L[0] : TEAMS[0].key, opp = L[1] && teamByKey(L[1]) && L[1] !== me ? L[1] : TEAMS.find(t => t.key !== me).key; return [me, opp]; }
 function openTrain() {
-  const [me, opp] = trainTeams(); $('trteam').textContent = `${teamByKey(me).name} contro ${teamByKey(opp).name} ${trLeague ? '(la tua squadra del campionato e la prossima avversaria)' : '(le ultime squadre scelte in amichevole)'}`;
+  const [me, opp] = trainTeams(); $('trteam').textContent = `${teamByKey(me).name} contro ${teamByKey(opp).name} ${trFrom === 'cup' ? '(la tua squadra della coppa e la prossima avversaria)' : trLeague ? '(la tua squadra del campionato e la prossima avversaria)' : '(le ultime squadre scelte in amichevole)'}`;
   $('trch').innerHTML = Object.keys(CH_TXT).map(k => `<button class="nav trb" data-k="${k}">${CH_TXT[k][0]}${settings.trainWon && settings.trainWon[k] ? ' ✓' : ''}<small>${CH_TXT[k][1]} · sblocca: ${UNL_NAME[UNLOCK[k]]}${unlocked(UNLOCK[k]) ? ' (gia\' sbloccato)' : ''}</small></button>`).join('');
   $('trbonus').textContent = trLeague && league ? 'Superando una sfida, la tua squadra del campionato recupera il 5% di fatica (una volta per giornata).' : '';
   document.querySelectorAll('#train .trb').forEach(b => b.onclick = () => startTraining(b.dataset.k));
   showMenu('train'); focusIdx.train = 0; renderFocus();
 }
 function startTraining(kind) {
-  const [me, opp] = trainTeams(); match = { t0: me, t1: opp, cup: false, train: kind }; cup = null;
+  const [me, opp] = trainTeams(); if (!trSave) trSave = { MO, cup, match }; /* v125: la coppa (e le opzioni) restano da parte per il ritorno */ match = { t0: me, t1: opp, cup: false, train: kind }; cup = null;
   MO = { pitch: 'NORMALE', stadium: 'small', tod: 'day', referee: settings.referee };
   freshMatch(); S.setupTraining(game, kind); document.body.classList.add('training'); started = false; startGame();
   message({ fk: 'PUNIZIONI: TIRA QUANTE VUOI', pk: 'RIGORI: TIRA QUANTI VUOI', pkd: 'PARA I RIGORI', atk1: CH_TXT.atk1[1].toUpperCase(), atk2: CH_TXT.atk2[1].toUpperCase(), def1: CH_TXT.def1[1].toUpperCase(), def2: CH_TXT.def2[1].toUpperCase() }[kind], 2.6);
@@ -2716,13 +2734,21 @@ function trainEnd(T) {
 }
 
 $('cupbtn').addEventListener('click', () => openTeamSel('cup'));
-$('trainbtn').addEventListener('click', () => { trLeague = false; openTrain(); });
+$('trainbtn').addEventListener('click', () => { trLeague = false; trFrom = null; openTrain(); });
 $('hlmenu').addEventListener('click', () => openHLLib('menu'));
 $('lghl').addEventListener('click', () => openHLLib('league'));
 $('cuphl').addEventListener('click', () => openHLLib('cup'));
 $('hlback').addEventListener('click', () => { if (hlBackTo === 'league' && league) showLeague(); else if (hlBackTo === 'cup' && cup) showCup(); else showMenu('menu'); });
-$('lgtrain').addEventListener('click', () => { if (!league) return; trLeague = true; openTrain(); });
-$('trback').addEventListener('click', () => { if (game && game.train) { game.train = null; started = false; document.body.classList.remove('training'); } if (trLeague && league) { trLeague = false; showLeague(); } else showMenu('menu'); });
+$('lgtrain').addEventListener('click', () => { if (!league) return; trLeague = true; trFrom = 'league'; openTrain(); });
+$('cuptrain').addEventListener('click', () => { if (!cup || cup.champ || !cupNext()) return; trLeague = false; trFrom = 'cup'; openTrain(); }); /* v125: allenamento anche dalla coppa */
+function trainExit() { /* v125: uscendo dall'allenamento (Indietro o dalla pausa) si torna da dove si era entrati */
+  if (game && game.train) { game.train = null; started = false; document.body.classList.remove('training'); }
+  if (trSave) { MO = trSave.MO; cup = trSave.cup; match = trSave.match; trSave = null; }
+  const from = trFrom; trFrom = null; trLeague = false;
+  if (from === 'league' && league) showLeague(); else if (from === 'cup' && cup) showCup(); else showMenu('menu');
+}
+$('trback').addEventListener('click', trainExit);
+$('trexit').addEventListener('click', () => { if (rec && !rec.saved && rec.in && rec.in.length > 10) recDownload(true); trainExit(); });
 // ---------- v76: selezione squadre stile SWOS ----------
 const friendlySquad = {};   // v77: l'ultima formazione scelta per ogni squadra (amichevoli)
 let tsMode = 'friendly', tsSel = {};   // key -> 'cpu' (rossa) | 'me' (blu)
@@ -3035,7 +3061,7 @@ function showCup() {
     <div class="cupchamp">${cup.champ ? `<div class="cup">🏆</div>${teamByKey(cup.champ).name}<br>${cup.champ === cup.me ? 'CAMPIONI!' : 'vince la coppa'}` : '<div class="cup" style="opacity:.3">🏆</div>'}</div>`;
   const out = !mine && !cup.champ;
   $('cupmsg').textContent = cup.champ ? (cup.champ === cup.me ? 'Hai vinto la Coppa SPOS!' : 'Coppa finita') : mine ? `Prossima partita: ${teamByKey(mine.a).name} - ${teamByKey(mine.b).name} · in caso di pareggio supplementari e rigori` : out ? 'Sei stato eliminato' : '';
-  $('cupgo').textContent = cup.champ ? 'NUOVA COPPA' : mine ? 'GIOCA' : 'AVANTI';
+  $('cupgo').textContent = cup.champ ? 'NUOVA COPPA' : mine ? 'GIOCA' : 'AVANTI'; $('cuptrain').style.display = !cup.champ && mine ? '' : 'none'; /* v125 */
   showMenu('cupview'); const it = navItems(); focusIdx.cupview = Math.max(0, it.indexOf($('cupgo'))); renderFocus();
 }
 $('cupgo').addEventListener('click', () => {
@@ -3122,7 +3148,7 @@ function luTap(i) {
   else { if (luPick !== i) { const q = LU.squad; [q[luPick], q[i]] = [q[i], q[luPick]]; } luPick = -1; }
   const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus();
 }
-$('luback').addEventListener('click', () => { if (LU.c5) { try { sessionStorage.removeItem('spos_c5'); } catch (e) {} location.reload(); return; } /* v119: indietro dal calcio a 5 = torna al campo normale */ if (LU.league) showLeague(); else if (LU.friendly) { pitchBackTo = 'teamsel'; openPitchSel(() => openLineup()); } else showCup(); }); // v117: dalla formazione si torna alle condizioni
+$('luback').addEventListener('click', () => { if (LU.c5) { try { sessionStorage.removeItem('spos_c5'); sessionStorage.setItem('spos_tomenu', '1'); } catch (e) {} location.reload(); return; } /* v119: indietro dal calcio a 5 = torna al campo normale */ if (LU.league) showLeague(); else if (LU.friendly) { pitchBackTo = 'teamsel'; openPitchSel(() => openLineup()); } else showCup(); }); // v117: dalla formazione si torna alle condizioni
 $('lugo').addEventListener('click', () => {
   if (LU.league) {
     if (LU.squad.slice(0, 11).some(p => LU.inj[p.name])) { message('IN CAMPO C\'E\' UN INFORTUNATO O UNO SQUALIFICATO', 1.8); return; }
@@ -3366,7 +3392,7 @@ function introPost() {
         if (Math.floor((t + ph) / 7.2) % 2 === 0) diveBody(m, -G.sd * s, G.k); else holdArms(m, G.k); } }
     const G2 = fl(I.gp[gk.id], 'gk2'); if (G2) { // sorteggio: il portiere e la riserva si passano la palla con le mani
       const ri = g.bench[tm] ? g.bench[tm].findIndex(b => b.role === 'GK') : -1, rm = ri >= 0 ? benchFig[tm][ri] : null, mg = meshes[gk.id];
-      const seat = { x: S.BENCH.x - 0.4, z: S.BENCH.z[tm] + (ri - 2) * 1.3 }, w1 = { x: -HW + 1.2, z: S.BENCH.z[tm] }, spot = { x: -0.5 * s, z: (HL - 11) * s };
+      const seat = { x: S.BENCH.x - 0.4, z: benchSeatZ(tm, ri) }, w1 = { x: -HW + 1.2, z: S.BENCH.z[tm] }, spot = { x: -0.5 * s, z: (HL - 11) * s };
       const d1 = Math.hypot(w1.x - seat.x, w1.z - seat.z) / 6.5, d2 = Math.hypot(spot.x - w1.x, spot.z - w1.z) / 6.5, tA = 0.3 + d1 + d2, tB = 18.5;
       const th = { x: gk.x, y: 1.1, z: gk.z - s * 0.45 };
       if (rm) { const R0 = kfAt(t, [[0.3, seat.x, seat.z, 1, 0], [0.3 + d1, w1.x, w1.z], [tA, spot.x, spot.z, 0, s], [tB, spot.x, spot.z, 0, s], [tB + d2, w1.x, w1.z], [tB + d2 + d1, seat.x, seat.z, 1, 0]]);
@@ -3401,7 +3427,7 @@ function introPost() {
     L.push([13.4, c.x, c.z, 1, 0]);
     if (cm) { const sp = introAct(cm, kfAt(t, L), { coach: true }); if (sp < 0.3 && t > 2.6 && t < 11.4) { cm.shoulders[1].rotation.set(-1.0 + 0.15 * Math.sin(t * 9), 0, -0.1); cm.elbows[1].rotation.x = -1.0; } }
     const j = g.bench[0] ? Math.max(0, g.bench[0].findIndex(b => b.role !== 'GK')) : -1, bm = j >= 0 ? benchFig[0][j] : null;
-    if (bm) { const seat = { x: S.BENCH.x - 0.4, z: S.BENCH.z[0] + (j - 2) * 1.3 }; introAct(bm, kfAt(t, [[0.5, seat.x, seat.z, 1, 0], [3, -HW - 0.6, 0.9, 1, 0], [11.5, -HW - 0.6, 0.9, 1, 0], [14, seat.x, seat.z, 1, 0]]));
+    if (bm) { const seat = { x: S.BENCH.x - 0.4, z: benchSeatZ(0, j) }; introAct(bm, kfAt(t, [[0.5, seat.x, seat.z, 1, 0], [3, -HW - 0.6, 0.9, 1, 0], [11.5, -HW - 0.6, 0.9, 1, 0], [14, seat.x, seat.z, 1, 0]]));
       const lg = t > 4 && t < 6.5 ? 0 : t > 7 && t < 9.5 ? 1 : -1; if (lg >= 0) { bm.hips[lg].rotation.x = 0.7; bm.knees[lg].rotation.x = 1.7; } }
     if (g.cfg.refOn !== false) { introAct(fourth, { x: -HW - 1.7, z: 0.9, fx: 1, fz: 0 }); if (t > 3 && t < 11.5) { fourth.body.rotation.x = 0.45; fourth.shoulders[0].rotation.set(-0.5, 0, 0.15); fourth.shoulders[1].rotation.set(-0.5, 0, -0.15); fourth.elbows[0].rotation.x = fourth.elbows[1].rotation.x = -0.3; } }
   }
@@ -3475,14 +3501,20 @@ function xfadeTick(dt) { if (xfadeT <= 0 || !xfadeCv) return; xfadeT -= dt; if (
 let transFade = 0; // v94: dissolvenza al nero tra due inquadrature (in alternativa al drone)
 // v116: il piano vicino del volo non deve mai superare la distanza dalle tribune: passando sopra la tribuna dietro la porta
 // (volo verso il portiere, rimesse dal fondo) il piano a 20 m la tagliava via per un fotogramma: il lampo chiaro in basso
+function wallTop(s, n) { /* v125: quota minima sopra il muro esterno e i fari (8 m), raccordata in 16 m prima e dopo */
+  if (n !== 2) return 0; const R = 42, h = 34 + 8; /* solo due anelli: nel tre anelli il volo passa gia' alto */
+  if (s >= R - 4 && s <= R + 12) return h; if (s > R - 20 && s < R - 4) return h * (s - R + 20) / 16; if (s > R + 12 && s < R + 28) return h * (R + 28 - s) / 16; return 0;
+}
 function standTop(s) { // v117: altezza delle gradinate a 's' metri oltre le linee (profilo dello stadio in uso, per eccesso)
   const T = [[8, 23, 0.5, 0.6], [22, 20, 0.66, 15.5], [35, 18, 0.85, 31]], n = { small: 1, mid: 2 }[curStadium()] || 3;
   let top = 0; for (const [off, depth, slope, y0] of T.slice(0, n)) if (s >= off) top = Math.max(top, y0 + Math.min(s - off, depth) * slope);
+  top = Math.max(top, wallTop(s, n)); /* v125: muro esterno con la fila dei fari: il volo ci passava 2-3 m sopra (il flash a due anelli) */
   return top;
 }
 function standTopSmooth(s) { /* v122: come standTop ma continuo: ogni anello sale in 4 m invece di comparire di colpo (il volo saltava su a gradino) */
   const T = [[8, 23, 0.5, 0.6], [22, 20, 0.66, 15.5], [35, 18, 0.85, 31]], n = { small: 1, mid: 2 }[curStadium()] || 3;
   let top = 0; for (const [off, depth, slope, y0] of T.slice(0, n)) { if (s >= off) top = Math.max(top, y0 + Math.min(s - off, depth) * slope); else if (s > off - 4) top = Math.max(top, y0 * (s - off + 4) / 4); }
+  top = Math.max(top, wallTop(s, n)); /* v125 */
   return top;
 }
 function standGap(P) {
@@ -3550,7 +3582,7 @@ $('cambtn').addEventListener('pointerdown', e => e.stopPropagation());
 $('resume').addEventListener('click', resumeGame);
 $('restart').addEventListener('click', () => { if (rec && !rec.saved && rec.in.length > 10) recDownload(true); // v37: partita interrotta: salva prima di ricominciare
   const go = () => { freshMatch(); resumeGame(); message(`${game.teams[0].name} - ${game.teams[1].name} · CAMPO ${game.cfg.pitchType}`, 2.6); whistle('short', 0.3); };
-  if (S.C5) { go(); return; } /* v124: calcio a 5: si rigioca subito nel campo indoor (il campo si cambia dal menu' principale) */
+  if (S.C5) { if (LU && LU.c5) { started = false; replay = null; document.body.classList.remove('replaying'); openLineup(); return; } go(); return; } /* v125: calcio a 5: si riparte dalla formazione (per cambiare qualche giocatore) */ /* v124: il campo si cambia dal menu' principale */
   openPitchSel(go, !!(match && match.cup)); });
 // v90: menu' principale separato dalla partita: si torna ad amichevole, coppa e opzioni
 $('tomenu').addEventListener('click', () => { if (rec && !rec.saved && rec.in && rec.in.length > 10) recDownload(true); started = false; replay = null; document.body.classList.remove('replaying'); showMenu('menu'); });
@@ -3667,7 +3699,8 @@ function pollMenuPad(dt) {
 
 if (!settings.platform) settings.platform = detectPlatform();
 applyPlatform(); showMenu('platform');
-if (S.C5) setTimeout(() => { try { if (sessionStorage.getItem('spos_c5') && menuName === 'platform') $('pfgo').click(); } catch (e) {} document.documentElement.classList.remove('c5boot'); }, 0); /* v122: dopo il ricaricamento del calcio a 5 si va dritti alla formazione */
+if (S.C5) setTimeout(() => { try { if (sessionStorage.getItem('spos_c5') && menuName === 'platform') $('pfgo').click(); } catch (e) {} document.documentElement.classList.remove('c5boot'); }, 0);
+else if (bootMenu) setTimeout(() => { try { sessionStorage.removeItem('spos_tomenu'); if (menuName === 'platform') $('pfgo').click(); } catch (e) {} document.documentElement.classList.remove('c5boot'); }, 0); /* v125: uscendo dal calcio a 5 si va dritti al menu' principale (la piattaforma e' gia' salvata) */ /* v122: dopo il ricaricamento del calcio a 5 si va dritti alla formazione */
 
 function hud() {
   const g = game;
@@ -4482,7 +4515,7 @@ function renderBench() {
       b.addEventListener('click', () => { if (p.used) { message('GIA\' ENTRATO', 1); return; } if (qd) { const z = g.subQueue.find(y => y.team === 0 && y.benchIdx === i); S.cancelSub(g, z.outId); message('CAMBIO ANNULLATO', 1.2); renderBench(); return; } bn.in = i; bn.out = null; bn.stage = 'out'; focusIdx.bench = 0; renderBench(); }); chips.push(b); });
     const c = document.createElement('button'); c.className = 'bnchip coach'; c.dataset.coach = '1'; c.textContent = 'ALLENATORE';
     c.addEventListener('click', () => { bn.in = null; bn.out = null; bn.stage = 'coach'; focusIdx.bench = 0; renderBench(); });
-    pk.appendChild(c); chips.reverse().forEach(b => pk.appendChild(b));
+    pk.appendChild(c); chips.forEach(b => pk.appendChild(b)); /* v125: stesso ordine della panchina (portiere vicino all'allenatore) */
     const all = [...pk.children]; bn.pickI = Math.max(0, Math.min(all.length - 1, bn.pickI || 0)); all.forEach((b, k) => b.classList.toggle('cur', k === bn.pickI)); }
   if (bn.stage === 'out' && !g.bench[0][bn.in]) bn.stage = 'pick';
   $('bnhead').firstChild.textContent = bn.stage === 'out' ? `ENTRA ${g.bench[0][bn.in].name.toUpperCase()} · CHI ESCE? ` : bn.stage === 'coach' ? 'ALLENATORE ' : 'PANCHINA ';
@@ -4697,6 +4730,7 @@ function frameBody(now) {
     acc += dt;
     if (resumeT > 0) { resumeT -= dt; acc = 0; }
     if ((drone && drone.freeze) || camFreezeT > 0) { camFreezeT = Math.max(0, camFreezeT - dt); acc = 0; } // v90: fermo immagine durante il volo della telecamera
+    const trN0 = trPenView() ? game.train.n : null; /* v125 */
     while (acc >= STEP && !menuName) {
       ipSnap();
       S.step(game, input, STEP);
@@ -4707,6 +4741,8 @@ function frameBody(now) {
       if (pendingGoalReplay > 0) { pendingGoalReplay -= STEP * game.cfg.gameSpeed; if (pendingGoalReplay <= 0) { pendingGoalReplay = -1; startGoalReplay(); } }
       acc -= STEP;
     }
+    if (trN0 != null && game.train && game.train.n !== trN0 && lastRcam) { /* v125: rigori in allenamento: dissolvenza dal tiro finito al rigore successivo, senza voli */
+      try { renderer.render(scene, lastRcam); xfadeStart(); } catch (e) {} tvc.bp = null; tvc.lk = null; }
   }
   // v63: le statistiche finali si aprono appena possibile dopo il fischio (prima un timer poteva saltarle)
   // v70: dopo il fischio si festeggia (o si piange) e si esce dal campo; le statistiche arrivano dopo (fire per vederle subito)
@@ -4742,7 +4778,7 @@ function frameBody(now) {
     }
     updateCamera(dt, fadeLevel() > 0.95 || htSnap, tgt); htSnap = false;
     const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine
-    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); stadiumCull(rcam, rcam !== camera); if (LAB) { if (drone) { camDiagTail = 3; camDiag(rcam); } else if (camDiagTail > 0) { camDiagTail--; camDiag(rcam); } } /* v101: durante il volo tetto e tribune vicine sempre nascosti (lo sfarfallio era il doppio controllo, gia' tolto) */ /* v97: una sola volta per fotogramma (prima due: tribune e tetto accesi e spenti di continuo durante la gru) */ /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); /* v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) */ if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
+    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); lastRcam = rcam; stadiumCull(rcam, rcam !== camera); if (LAB) { if (drone) { camDiagTail = 3; camDiag(rcam); } else if (camDiagTail > 0) { camDiagTail--; camDiag(rcam); } } /* v101: durante il volo tetto e tribune vicine sempre nascosti (lo sfarfallio era il doppio controllo, gia' tolto) */ /* v97: una sola volta per fotogramma (prima due: tribune e tetto accesi e spenti di continuo durante la gru) */ /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); /* v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) */ if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
     if (xfadeSnap) { xfadeSnap = false; xfadeStart(); } // v106: fine del volo: l'ultima immagine del volo sfuma su quella nuova (niente scatto)
   } // a schermo nero la telecamera salta sul pallone
   if (game && !replay) { // v90: suoni legati al cambio di situazione

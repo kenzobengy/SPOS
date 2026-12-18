@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v124';
+export const VERSION = 'v125';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -248,7 +248,7 @@ export function createGame(cfgOverrides = {}) {
     const slots = C5 ? C5_IDS.map(k => PL[k]) : PL; // v117: nel calcio a 5 i primi 5 della formazione vanno nei 5 posti in campo
     slots.forEach((p, i) => { const d = T.players[i]; if (!d) return; p.name = d.name; p.num = d.num; p.sk = { ...d.sk }; p.pos = d.pos; p.price = d.price; p.skin = d.skin; if (d.injured) p.injured = true; });
     if (C5) PL.forEach((p, i) => { if (!C5_IDS.includes(i)) { p.off = true; p.c5out = true; p.name = '-'; } });
-    g.bench[t] = T.players.slice(NS, NS + (C5 ? 7 : 5)).map((d, i) => ({ name: d.name, num: d.num, role: d.role, pos: d.pos, price: d.price, sk: { ...d.sk }, skin: d.skin, injured: !!d.injured, used: false, lk: 60 + t * 11 + i * 5 }));
+    g.bench[t] = T.players.slice(NS, NS + (C5 ? 7 : 5)).map(d => d).sort((a, b) => ({ GK: 0, DF: 1, MF: 2, FW: 3 }[a.role] ?? 2) - ({ GK: 0, DF: 1, MF: 2, FW: 3 }[b.role] ?? 2)).map((d, i) => /* v125: panchina in ordine di ruolo: portiere, difensori, centrocampisti, attaccanti */ ({ name: d.name, num: d.num, role: d.role, pos: d.pos, price: d.price, sk: { ...d.sk }, skin: d.skin, injured: !!d.injured, used: false, lk: 60 + t * 11 + i * 5 }));
     if (T.tactic && TACTICS[T.tactic] && !(t === 0 && cfg.humanTactic)) setTactic(g, t, T.tactic);
     if (C5) g.teams[t].c5tac = T.c5tac && C5_TACTICS[T.c5tac] ? T.c5tac : Object.keys(C5_TACTICS)[t === 1 ? Math.floor(rnd() * 3) : 0]; // v118: modulo del calcio a 5
   }
@@ -1410,7 +1410,7 @@ function trainNext(g) {
   const T = g.train; T.pT = 0; g.gkHold = null; g.kick.touched = true; for (const q of g.players) q.mood = null; g.hero = null;
   if (T.kind === 'fk') { const og = oppGoalZ(g, 0), a = g.teams[0].attack; setFreeKick(g, 0, (rnd() - 0.5) * 34, og - a * (19 + rnd() * 12)); }
   else if (T.kind === 'pk') setPenalty(g, 0);
-  else if (T.kind === 'pkd') setPenalty(g, 1);
+  else if (T.kind === 'pkd') { g.cfg.pkGuide = true; setPenalty(g, 1); } /* v125: para i rigori: il portiere lo muovi solo tu, anche con l'opzione 'come SWOS' */
   else { const at = T.kind.startsWith('atk') ? 0 : 1, a = g.teams[at].attack, og = oppGoalZ(g, at), att = active(g).filter(p => p.team === at && p.role !== 'GK'), def = active(g).filter(p => p.team !== at && p.role !== 'GK');
     att.forEach((p, i) => { p.x = (i - 1) * 9; p.z = og - a * (32 + (i === 1 ? 4 : 0)); p.vx = p.vz = 0; p.state = 'run'; });
     def.forEach((p, i) => { p.x = (i - 1) * 7; p.z = og - a * 17; p.vx = p.vz = 0; p.state = 'run'; });
