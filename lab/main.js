@@ -1351,16 +1351,26 @@ function makePlayerMesh(p, forceColors, opts = {}) {
       for (const th of [0.35, 0.85]) { const o = onCap(th + (hr() - 0.5) * 0.12, ph + (th > 0.5 ? Math.PI : 0) * 0, 0.214); const m = mesh(GEO.lock, strandCol, headG, o.pos.x, o.pos.y, o.pos.z); m.quaternion.copy(o.q); m.scale.set(0.26, len * (0.8 + hr() * 0.3), 0.26); } } };
   const bumps = n => { for (let i = 0; i < n; i++) { const o = onCap(0.15 + hr() * 0.85, (hr() - 0.5) * 2 * Math.PI, 0.212); const m = mesh(GEO.lock, i % 2 ? tuftCol : hair, headG, o.pos.x, o.pos.y, o.pos.z); m.quaternion.copy(o.q); m.scale.set(0.6, 0.55 + hr() * 0.3, 0.5); } };
   const part = (x = 0.06) => { const ln = mesh(GEO.lock, strandCol, headG, x, 0.238, -0.01); ln.scale.set(0.3, 0.12, 1.5); }; /* v125: la riga sopra la calotta (prima ci stava sotto) */
-  if (style === 'corti') { cap(GEO.cap, -0.3); fringe(); tufts(4); strands(4); bumps(5); if (hr() < 0.5) part((hr() - 0.5) * 0.12); }
+  /* v126: basette davanti alle orecchie e raccordo sulla nuca: i capelli non finiscono piu' con un bordo netto tutto intorno (effetto scodella) */
+  const sideburns = (y = 0.012, len = 0.4) => { for (const sx of [-1, 1]) { const m = mesh(GEO.lock, hair, headG, sx * 0.19, y, 0.05); m.scale.set(0.32, len, 0.3); m.rotation.set(0.05, 0, sx * 0.08); } };
+  const nape = () => { const n = mesh(GEO.fringe, hair, headG, 0, -0.05, -0.158); n.scale.set(1.7, 0.55, 0.55); n.rotation.x = -0.35; };
+  const onCapT = (th, ph, r, tilt, sc) => { const e = new THREE.Euler(tilt, 0, 0), d = new THREE.Vector3(Math.sin(th) * Math.sin(ph) * r * sc[0], Math.cos(th) * r * sc[1], Math.sin(th) * Math.cos(ph) * r * sc[2]).applyEuler(e), t = new THREE.Vector3(Math.cos(th) * Math.sin(ph), -Math.sin(th), Math.cos(th) * Math.cos(ph)).applyEuler(e).normalize();
+    return { pos: new THREE.Vector3(d.x, 0.025 + d.y, -0.02 + d.z), q: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), t) }; };
+  const onT = (o, col, sx, sy, sz) => { const m = mesh(GEO.lock, col, headG, o.pos.x, o.pos.y, o.pos.z); m.quaternion.copy(o.q); m.scale.set(sx, sy, sz); return m; };
+  if (style === 'corti') { cap(GEO.cap, -0.3); fringe(); tufts(4); strands(4); bumps(5); if (hr() < 0.5) part((hr() - 0.5) * 0.12); sideburns(); nape(); }
   else if (style === 'rasati') { cap(GEO.capThin, -0.3, [1, 0.96, 1.03]).children.forEach(o => o.visible = false); }
-  else if (style === 'riga') { cap(GEO.cap, -0.28); fringe(0.05, -0.35, [1.4, 0.45, 0.6]); part(0.07); tufts(2); strands(3, 1.0); bumps(3); }
-  else if (style === 'medi') { cap(GEO.cap, -0.22, [1.06, 1.02, 1.1]); fringe(0, 0, [1.7, 0.5, 0.66]); tufts(5); tufts(2, false); strands(5, 1.8); bumps(6); for (const sx of [-1, 1]) mesh(GEO.lock, hair, headG, sx * 0.17, -0.02, -0.06).scale.set(1, 0.6, 1); const n = mesh(GEO.fringe, hair, headG, 0, -0.04, -0.15); n.scale.set(1.9, 1.1, 0.8); }
+  else if (style === 'riga') { cap(GEO.cap, -0.28); fringe(0.05, -0.35, [1.4, 0.45, 0.6]); part(0.07); tufts(2); strands(3, 1.0); bumps(3); sideburns(); nape(); }
+  else if (style === 'medi') { cap(GEO.cap, -0.22, [1.06, 1.02, 1.1]); fringe(0, 0, [1.7, 0.5, 0.66]); tufts(5); tufts(2, false); strands(5, 1.8); bumps(6); sideburns(0.0, 0.48); for (const sx of [-1, 1]) mesh(GEO.lock, hair, headG, sx * 0.17, -0.02, -0.06).scale.set(1, 0.6, 1); const n = mesh(GEO.fringe, hair, headG, 0, -0.04, -0.15); n.scale.set(1.9, 1.1, 0.8); }
   else if (style === 'lunghi') { cap(GEO.cap, -0.2, [1.06, 1.02, 1.1]); fringe(0, 0, [1.6, 0.45, 0.6]); for (const sx of [-1, 1]) { const l = mesh(GEO.lock, hair, headG, sx * 0.175, -0.1, -0.05); l.scale.set(1, 1.3, 1); } const bk = mesh(GEO.lock, hair, headG, 0, -0.14, -0.15); bk.scale.set(2.6, 1.5, 0.9); }
   else if (style === 'coda') { cap(GEO.cap, -0.35, [1.01, 0.97, 1.05]); fringe(0, 0, [1.3, 0.35, 0.55]); const t = mesh(GEO.tail, hair, headG, 0, -0.06, -0.24); t.rotation.x = 0.5; }
   else if (style === 'ricci') { cap(GEO.cap, -0.25, [1.05, 1.0, 1.08]);
     for (let i = 0; i < 22; i++) { const yv = 1 - (i + 0.5) / 22 * 1.1, r = Math.sqrt(Math.max(0, 1 - yv * yv)), th = i * 2.39996, x = Math.cos(th) * r, z = Math.sin(th) * r;
       if ((z > 0.6 && yv < 0.5) || yv < -0.1) continue; mesh(GEO.curl, hair, headG, x * 0.215, yv * 0.22 + 0.03, z * 0.215 - 0.015); } }
-  else if (style === 'stempiato') { cap(GEO.cap, -0.85, [1.03, 0.95, 1.06]); }
+  else if (style === 'stempiato') { const tl = -0.85, sc = [1.03, 0.95, 1.06]; cap(GEO.cap, tl, sc); sideburns(0.0, 0.36);
+    /* v126: ciocche e rilievi seguono la calotta inclinata; l'attaccatura sulla fronte e' frastagliata */
+    for (let i = 0; i < 4; i++) { const ph = (i - 1.5) * 0.45 + (hr() - 0.5) * 0.15; for (const th of [0.4, 0.9]) onT(onCapT(th + (hr() - 0.5) * 0.12, ph, 0.214, tl, sc), strandCol, 0.26, 0.8 + hr() * 0.25, 0.26); }
+    for (let i = 0; i < 5; i++) onT(onCapT(0.2 + hr() * 1.0, (hr() - 0.5) * 2 * Math.PI, 0.212, tl, sc), i % 2 ? tuftCol : hair, 0.6, 0.55 + hr() * 0.3, 0.5);
+    for (let i = 0; i < 5; i++) onT(onCapT(1.36 + hr() * 0.05, (i - 2) * 0.32 + (hr() - 0.5) * 0.12, 0.208, tl, sc), hair, 0.4, 0.32 + hr() * 0.2, 0.32); }
   else if (style === 'treccine') { cap(GEO.cap, -0.3); for (let i = 0; i < 12; i++) { const a = Math.PI * (0.15 + i / 11 * 1.7) + Math.PI / 2; const d = mesh(GEO.dread, hair, headG, Math.cos(a) * 0.19, -0.08, Math.sin(a) * 0.19 - 0.03); d.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); } }
   if (style === 'calvo') { // testa rasata: riflesso lucido in cima
     const sh = new THREE.Mesh(GEO.curl, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }));
@@ -2048,6 +2058,7 @@ let penBasis = null; /* v124 */
 let lastRcam = null; /* v125 */
 function trPenView() { return !!(game && game.train && (game.train.kind === 'pk' || game.train.kind === 'pkd')); } /* v125: rigori in allenamento: sempre la vista da dietro */
 function setPieceCam(g) {
+  if (trPenView() && spc.on && spc.pen && !(g.mode === 'restart' && g.restart && g.restart.type === 'penalty')) return true; /* v126: anche se dopo la parata la palla esce (angolo, rimessa) la vista da dietro resta: niente voli */
   if (g.mode === 'restart' && g.restart && g.restart.placed !== false) {
     const r = g.restart, gz = g.teams[r.team].attack * HL;
     // v55: punizioni dalla meta' campo avversaria in poi (in SWOS da li' si puo' tirare in porta)
@@ -2715,13 +2726,13 @@ function openTrain() {
 function startTraining(kind) {
   const [me, opp] = trainTeams(); if (!trSave) trSave = { MO, cup, match }; /* v125: la coppa (e le opzioni) restano da parte per il ritorno */ match = { t0: me, t1: opp, cup: false, train: kind }; cup = null;
   MO = { pitch: 'NORMALE', stadium: 'small', tod: 'day', referee: settings.referee };
-  freshMatch(); S.setupTraining(game, kind); document.body.classList.add('training'); started = false; startGame();
+  freshMatch(); S.setupTraining(game, kind); trCdN = null; trCd = 0; document.body.classList.add('training'); started = false; startGame();
   message({ fk: 'PUNIZIONI: TIRA QUANTE VUOI', pk: 'RIGORI: TIRA QUANTI VUOI', pkd: 'PARA I RIGORI', atk1: CH_TXT.atk1[1].toUpperCase(), atk2: CH_TXT.atk2[1].toUpperCase(), def1: CH_TXT.def1[1].toUpperCase(), def2: CH_TXT.def2[1].toUpperCase() }[kind], 2.6);
 }
 function trainHud() {
   const T = game && game.train; if (!T) { document.body.classList.remove('training'); return; }
   const m = Math.floor(T.left / 60), sec = String(Math.floor(T.left % 60)).padStart(2, '0');
-  $('trainhud').textContent = T.kind === 'fk' || T.kind === 'pk' ? `TIRI ${Math.max(0, T.n - 1)} · GOL ${T.goals}` : T.kind === 'pkd' ? `RIGORI ${Math.max(0, T.n - 1)} · PARATI ${Math.max(0, T.n - 1 - T.conc)}` : T.kind.startsWith('atk') ? `GOL ${T.goals}/${S.TRAIN[T.kind].goals} · ${m}:${sec}` : `SUBITI ${T.conc} · ${m}:${sec}`;
+  $('trainhud').textContent = T.kind === 'fk' || T.kind === 'pk' ? `TIRI ${Math.max(0, T.n - 1)} · GOL ${T.goals}` : T.kind === 'pkd' ? `RIGORI ${Math.max(0, T.n - 1)} · PARATI ${Math.max(0, T.n - 1 - T.conc)}` : T.kind.startsWith('atk') ? `GOL ${T.goals}/${S.TRAIN[T.kind].goals} · ${m}:${sec}` : `SUBITI ${T.conc} · RECUPERI ${T.clear || 0} · ${m}:${sec}`;
   if (T.done && !T.shown) { T.shown = true; trainEnd(T); }
 }
 function trainEnd(T) {
@@ -3939,6 +3950,7 @@ function handleEvents() {
     else if (e.type === 'out' && game.time - lastShotT < 2 && Math.abs(game.ball.z) > S.PITCH.L / 2 - 1 && Math.abs(game.ball.x) < 14) A.crowdOoh();
     else if (e.type === 'fulltime' || e.type === 'halftime') { A.crowdCheer(); }
     if (e.type === 'goal') { const p = game.players[e.by]; message(p && p.team !== e.team ? `AUTOGOAL!  ${p.name}` : `GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); if (settings.goalReplay !== 'off' && !(match && match.train)) { pendingGoalReplay = 4.2; /* v124: in allenamento niente replay */ goalMark = { abs: recTotal, by: e.by }; } } // v57: prima l'esultanza, poi il replay
+    else if (e.type === 'trainClear') message('RECUPERO! PUNTO TUO', 1.8); /* v126 */
     else if (e.type === 'trainPen') message(e.team === 0 ? 'RIGORE: VALE COME GOL!' : 'RIGORE: VALE COME GOL SUBITO', 2.2); /* v124 */
     else if (e.type === 'bicycle') { message('ROVESCIATA!', 1.2); markHL('bicycle', 'ROVESCIATA', 2); }
     else if (e.type === 'halftime' && e.extra) { message(e.half === game.cfg.periods ? 'PAREGGIO · SI VA AI SUPPLEMENTARI' : 'FINE 1° TEMPO SUPPLEMENTARE', 3); whistle('short'); whistle('long', 0.5); }
@@ -4709,7 +4721,7 @@ function fadeLevel() {
 }
 const STEP = 1 / 60;
 let acc = 0, last = performance.now();
-let frameErr = null, ftFirePrev = true;
+let frameErr = null, ftFirePrev = true, trCamReset = false, trCd = 0, trCdN = null, trCdShown = 0, trCdTxt = '';
 function frame(now) { // v63: un errore non blocca piu' il gioco: si segnala e si va avanti
   try { frameBody(now); } catch (err) {
     console.error(err);
@@ -4729,6 +4741,8 @@ function frameBody(now) {
   else if (!document.body.classList.contains('portrait')) {
     acc += dt;
     if (resumeT > 0) { resumeT -= dt; acc = 0; }
+    if (game && game.train && !game.train.done && /^(atk|def)/.test(game.train.kind) && game.train.n !== trCdN) { trCdN = game.train.n; trCd = 3; trCdShown = 0; trCdTxt = game.train.n === 1 ? $('msg').textContent : ''; } /* v126: sfide in allenamento: conto alla rovescia 3-2-1 e fischio prima di ogni azione */
+    if (trCd > 0) { if (!replay) { trCd -= dt; acc = 0; const k = Math.ceil(trCd); if (trCd > 0 && k !== trCdShown) { trCdShown = k; message((trCdTxt ? trCdTxt + ' · ' : '') + k, 0.9); } if (trCd <= 0) { trCd = 0; whistle('short'); } } }
     if ((drone && drone.freeze) || camFreezeT > 0) { camFreezeT = Math.max(0, camFreezeT - dt); acc = 0; } // v90: fermo immagine durante il volo della telecamera
     const trN0 = trPenView() ? game.train.n : null; /* v125 */
     while (acc >= STEP && !menuName) {
@@ -4741,8 +4755,8 @@ function frameBody(now) {
       if (pendingGoalReplay > 0) { pendingGoalReplay -= STEP * game.cfg.gameSpeed; if (pendingGoalReplay <= 0) { pendingGoalReplay = -1; startGoalReplay(); } }
       acc -= STEP;
     }
-    if (trN0 != null && game.train && game.train.n !== trN0 && lastRcam) { /* v125: rigori in allenamento: dissolvenza dal tiro finito al rigore successivo, senza voli */
-      try { renderer.render(scene, lastRcam); xfadeStart(); } catch (e) {} tvc.bp = null; tvc.lk = null; }
+    if (trN0 != null && game.train && game.train.n !== trN0) trCamReset = true; /* v126: rigori in allenamento: niente dissolvenza in piu', resta solo quella al nero che nasconde il riposizionamento */
+    if (trCamReset && (fadeLevel() >= 0.99 || !(game.mode === 'restart'))) { trCamReset = false; tvc.bp = null; tvc.lk = null; } /* v126: la telecamera si rimette a posto mentre lo schermo e' nero */
   }
   // v63: le statistiche finali si aprono appena possibile dopo il fischio (prima un timer poteva saltarle)
   // v70: dopo il fischio si festeggia (o si piange) e si esce dal campo; le statistiche arrivano dopo (fire per vederle subito)

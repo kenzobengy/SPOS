@@ -39,8 +39,8 @@ export function audioInit(AC) {
   return ctx;
 }
 // v90: registrazioni del pubblico (si caricano in sottofondo; finche' non ci sono resta il suono sintetico)
-// v117: gol, gol2 e brusio tolti finche' non si verifica in quale c'e' la musica di 'I Feel Good' (diritti): al loro posto il suono sintetico
-const CLIPS = { uuh: 'sfx/uuh.mp3', cori: 'sfx/cori.mp3', fischi: 'sfx/fischi.mp3' };
+// v126: gol e brusio di nuovo veri; gol2 tagliato a 4,8 s, prima che parta la musica di 'I Feel Good'
+const CLIPS = { gol: 'sfx/gol.mp3', gol2: 'sfx/gol2.mp3', brusio: 'sfx/brusio.mp3', uuh: 'sfx/uuh.mp3', cori: 'sfx/cori.mp3', fischi: 'sfx/fischi.mp3' };
 const clip = {};
 let baseUrl = new URL('./', import.meta.url).href; // i file stanno accanto ad audio.js
 export function setAudioBase(u) { baseUrl = u; }

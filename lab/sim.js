@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v125';
+export const VERSION = 'v126';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -736,7 +736,7 @@ function setFreeKick(g, team, x, z) {
 }
 
 function setPenalty(g, team, forced) {
-  g.pkSide = null;
+  g.pkSide = null; for (const q of g.players) { q.pkQ = null; q.pkQs = 0; } /* v126 */
   const a = g.teams[team].attack, og = oppGoalZ(g, team);
   const spotZ = og - a * 11;
   const taker = forced || setPieceTaker(g, team, 'pk'); // v109: il rigorista scelto (o il miglior tiro in campo)
@@ -1416,7 +1416,8 @@ function trainNext(g) {
     def.forEach((p, i) => { p.x = (i - 1) * 7; p.z = og - a * 17; p.vx = p.vz = 0; p.state = 'run'; });
     for (const k of g.players) if (k.role === 'GK') { k.x = 0; k.z = oppGoalZ(g, 1 - k.team) - g.teams[k.team].attack * -0 + (k.team === at ? -a * 40 : 0); }
     const gkD = active(g).find(p => p.team !== at && p.role === 'GK'); if (gkD) { gkD.x = 0; gkD.z = og - a * 0.8; }
-    const c = att[1] || att[0]; const b = g.ball; b.x = c.x; b.z = c.z + a * 1.2; b.y = 0; b.vx = b.vy = b.vz = 0; b.spin = 0;
+    att.forEach(p => { p.fx = 0; p.fz = a; }); def.forEach(p => { p.fx = 0; p.fz = -a; }); /* v126: chi attacca guarda la porta avversaria, chi difende guarda lui */
+    const c = att[1] || att[0]; const b = g.ball; b.x = c.x; b.z = c.z + a * 0.4; b.y = 0; b.vx = b.vy = b.vz = 0; b.spin = 0; g.dribbler = c.id; /* v126: palla tra i piedi */
     g.mode = 'play'; g.modeT = 0; g.restart = null; g.lastTouch = { team: at, id: c.id }; if (at === 0) g.controlled = c.id; }
   if (g.restart) g.restart.train = true;
   T.n++;
@@ -1430,14 +1431,14 @@ function trainTick(g, dt) {
     T.penDone = true; const at = g.restart.team; if (at === 0) T.goals++; else T.conc++; g.events.push({ type: 'trainPen', team: at });
     if (T.kind.startsWith('atk') && T.goals >= TRAIN[T.kind].goals) { T.done = { win: true }; g.events.push({ type: 'trainEnd', win: true }); return; }
     if (T.kind.startsWith('def') && T.conc > 0) { T.done = { win: false }; g.events.push({ type: 'trainEnd', win: false }); return; } }
-  if (chal && g.mode === 'play' && !T.stopAt) { const at = T.kind.startsWith('atk') ? 0 : 1; if (g.ball.z * g.teams[at].attack < 0) T.stopAt = T.pT + 0.3; } /* v124: palla oltre la meta' campo: azione finita */
-  if (sp && T.kind !== 'fk' && g.mode === 'play' && !T.stopAt && T.pT > 0.15 && g.lastTouch && g.players[g.lastTouch.id] && g.players[g.lastTouch.id].role === 'GK') T.stopAt = T.pT + 0.6; /* v124: rigore parato o respinto: azione finita */
+  if (chal && g.mode === 'play' && !T.stopAt) { const at = T.kind.startsWith('atk') ? 0 : 1; if (g.ball.z * g.teams[at].attack < 0) { T.stopAt = T.pT + 0.3; if (at === 1 && g.lastTouch && g.lastTouch.team === 0) { T.clear = (T.clear || 0) + 1; g.events.push({ type: 'trainClear' }); } } } /* v126: in difesa, palla portata o rilanciata oltre la meta' campo dai tuoi: punto tuo */ /* v124: palla oltre la meta' campo: azione finita */
+  if (sp && T.kind !== 'fk' && g.mode === 'play' && !T.stopAt && T.pT > 0.15 && g.lastTouch && g.players[g.lastTouch.id] && g.players[g.lastTouch.id].role === 'GK') T.stopAt = T.pT + 1.4; /* v124: rigore parato o respinto: azione finita // v126: si lascia vedere la parata fino in fondo prima della dissolvenza */
   if (g.mode === 'goal' && !T.counted) { T.counted = true; const sc = g.lastGoalTeam ?? (g.score[0] + g.score[1] > (T.lastSum || 0) ? null : null);
     const s0 = g.score[0] - (T.s0 || 0), s1 = g.score[1] - (T.s1 || 0); T.s0 = g.score[0]; T.s1 = g.score[1];
     if (s0 > 0) T.goals++; if (s1 > 0) T.conc++;
     if (T.kind.startsWith('atk') && T.goals >= TRAIN[T.kind].goals) { T.done = { win: true }; g.events.push({ type: 'trainEnd', win: true }); return; }
     if (T.kind.startsWith('def') && T.conc > 0) { T.done = { win: false }; g.events.push({ type: 'trainEnd', win: false }); return; } }
-  const end = (g.mode === 'goal' && g.modeT > 2.2) || (g.mode === 'restart' && g.restart && g.modeT > 0.2 && !g.restart.train) || (g.mode === 'play' && (g.gkHold && g.modeT > 0.8 || (sp && T.pT > 6) || (T.stopAt && T.pT >= T.stopAt)));
+  const end = (g.mode === 'goal' && g.modeT > 2.2) || (g.mode === 'restart' && g.restart && g.modeT > 0.2 && !g.restart.train) || (g.mode === 'play' && (g.gkHold && !(sp && T.kind !== 'fk') && g.modeT > 0.8 || (sp && T.pT > 6) || (T.stopAt && T.pT >= T.stopAt)));
   if (end) { T.counted = false; T.penDone = false; T.stopAt = 0; trainNext(g); }
 }
 export function step(g, input, dtReal) {
@@ -2218,8 +2219,13 @@ function aiKeeper(g, k, dt) {
     const lim = PITCH.goalW / 2 - 0.4, dx = inp.dx || 0;
     k.dvz = 0; k.dvx = (dx < 0 && k.x > -lim) || (dx > 0 && k.x < lim) ? Math.sign(dx) * 3.5 : 0;
     if (k.dvx) k.fx = 0, k.fz = a;
-    if (edge && g.mode === 'play') {
-      const sd = Math.abs(dx) > 0.38 ? Math.sign(dx) : 0; /* v124: leva su (verso la porta) = salto al centro: con la telecamera un po' di lato il 'su' aveva un filo di destra/sinistra e faceva tuffare dal lato sbagliato */
+    /* v126: il fuoco premuto durante la rincorsa resta in attesa e il tuffo parte al tiro; il lato si legge fino a 0,1 s dopo il fuoco (se la direzione arriva un attimo dopo il fuoco non salta piu' al centro) */
+    const sdNow = Math.abs(dx) > 0.38 ? Math.sign(dx) : 0;
+    if (edge) { k.pkQ = 6; k.pkQs = sdNow; } else if (k.pkQ != null && sdNow && !k.pkQs) k.pkQs = sdNow;
+    if (g.mode !== 'play' && k.pkQ != null) k.pkQ = 6; /* aspetta il tiro */
+    let go = false, sd = 0;
+    if (k.pkQ != null && g.mode === 'play') { k.pkQ--; if (k.pkQs || k.pkQ <= 0) { go = true; sd = k.pkQs || 0; k.pkQ = null; k.pkQs = 0; } }
+    if (go) {
       if (sd) { k.state = 'dive'; k.diveTried = false; k.diveHit = false; k.st = 0.3; k.vx = sd * 2048 * SW_V; k.vz = 0; k.fx = sd; k.fz = 0; k.diveDir = sd; k.afterDive = true; k.diveHigh = g.ball.y > 5 * SW_Z; k.diveC = false; }
       else { k.state = 'dive'; k.diveTried = false; k.diveHit = false; k.st = 0.45; k.vx = k.vz = 0; k.fx = 0; k.fz = a; k.diveDir = 0; k.afterDive = true; k.diveHigh = true; k.diveC = true; }
       k.dvx = k.dvz = 0; g.events.push({ type: 'dive' });
