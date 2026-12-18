@@ -195,7 +195,7 @@ scene.background = new THREE.Color(0x8fb8df); const skyBgOld = (() => {
 // il campo appaia schiacciato a 0.80 in altezza (rettangolo perfetto, omini in piedi).
 // Scala come l'originale: in un 4:3 si vedono 46 m di larghezza, quindi l'altezza dello schermo vale 34.5 m.
 const SWOS_TILT = Math.acos(0.80);
-const VIEW_H = S.C5 ? 66 : 43; // v118: nel calcio a 5 un po' piu' larga
+const VIEW_H = S.C5 ? 83 : 43; // v118: nel calcio a 5 un po' piu' larga
 // // v41: misurato sul video di SWOS: in verticale si vedono circa 54 m di campo (prima 46)
 const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
 // v51: telecamera "TV" tipo PES/FIFA: dalla tribuna, il campo in orizzontale (vicina o lontana)
@@ -373,10 +373,13 @@ function poolTexture(kind, seed) {
   let sd = seed + 7; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
   const pts = []; for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, rr = N / 2 * (0.78 + r() * 0.2); pts.push([N / 2 + Math.cos(a) * rr, N / 2 + Math.sin(a) * rr]); }
   const shape = () => { c.beginPath(); pts.forEach(([x, y], i) => { const [nx, ny] = pts[(i + 1) % pts.length]; if (!i) c.moveTo((x + nx) / 2, (y + ny) / 2); else c.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2); }); const [x0, y0] = pts[0], [x1, y1] = pts[1]; c.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2); c.closePath(); };
-  if (kind === 'beer') { // v117: Happy Hour: pozze di birra con la schiuma
-    shape(); c.fillStyle = 'rgba(214,150,30,.85)'; c.fill(); shape(); c.save(); c.clip();
-    for (let i = 0; i < 70; i++) { c.fillStyle = r() < 0.5 ? 'rgba(255,250,232,.95)' : 'rgba(250,236,200,.9)'; c.beginPath(); c.arc(r() * N, r() * N, 3 + r() * 9, 0, Math.PI * 2); c.fill(); }
-    c.restore(); return new THREE.CanvasTexture(cv);
+  if (kind === 'beer') { // v117: Happy Hour: pozze di birra con la schiuma (v124: semitrasparenti e con i bordi sfumati nel prato)
+    for (let i = 0; i < pts.length; i++) { const k = 0.8 + r() * 0.3; pts[i][0] = N / 2 + (pts[i][0] - N / 2) * k * 0.9; pts[i][1] = N / 2 + (pts[i][1] - N / 2) * k * 0.9; }
+    c.save(); c.filter = 'blur(7px)'; c.translate(N / 2, N / 2); c.scale(1.15, 1.15); c.translate(-N / 2, -N / 2); shape(); c.fillStyle = 'rgba(150,120,30,.28)'; c.fill(); c.restore(); // alone bagnato che sfuma nell'erba
+    c.save(); c.filter = 'blur(3px)'; shape(); c.fillStyle = 'rgba(205,140,35,.5)'; c.fill(); c.restore();
+    c.save(); c.filter = 'blur(1.5px)'; shape(); c.clip();
+    for (let i = 0; i < 40; i++) { c.fillStyle = r() < 0.5 ? 'rgba(255,248,228,.55)' : 'rgba(250,236,200,.4)'; c.beginPath(); c.arc(r() * N, r() * N, 2 + r() * 7, 0, Math.PI * 2); c.fill(); }
+    c.restore(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
   if (kind === 'lava') {
     c.save(); c.shadowColor = '#ff5000'; c.shadowBlur = 10; shape(); c.fillStyle = '#c03000'; c.fill(); c.restore(); shape(); c.save(); c.clip();
@@ -1331,10 +1334,15 @@ function makePlayerMesh(p, forceColors, opts = {}) {
   // capelli scolpiti: calotta + ciuffo sulla fronte + volumi per pettinatura
   const cap = (geo, tilt, sc = [1.02, 0.98, 1.06]) => { const h = mesh(geo, hair, headG, 0, 0.025, -0.02); h.rotation.x = tilt; h.scale.set(...sc); return h; };
   const fringe = (x = 0, rz = 0, sc = [1.55, 0.42, 0.62]) => { const f = mesh(GEO.fringe, hair, headG, x, 0.145, 0.125); f.scale.set(...sc); f.rotation.set(0.55, 0, rz); return f; };
-  if (style === 'corti') { cap(GEO.cap, -0.3); fringe(); }
+  // v124: ciocche sparse e una riga di pettinatura (prima la calotta sembrava una scodella)
+  let hs = 7; for (const ch of String(p.name || p.id || '')) hs = (hs * 31 + ch.charCodeAt(0)) >>> 0; const hr = () => ((hs = (hs * 1103515245 + 12345) >>> 0) / 4294967296);
+  const tufts = (n, front = true) => { for (let i = 0; i < n; i++) { const fx = (hr() - 0.5) * 0.3, th = front ? 0.2 + hr() * 0.5 : -0.4 + hr() * 1.2, y = 0.12 + Math.cos(th) * 0.09, z = Math.sin(th) * 0.2 - 0.02 + (front ? 0.04 : 0);
+      const t = mesh(GEO.lock, hair, headG, fx, y, z); t.scale.set(0.45 + hr() * 0.25, 0.35 + hr() * 0.3, 0.45); t.rotation.set(0.6 + hr() * 0.6, (hr() - 0.5) * 0.8, (hr() - 0.5) * 0.9); } };
+  const part = (x = 0.06) => { const ln = mesh(GEO.lock, new THREE.Color(hair).multiplyScalar(0.55).getHex(), headG, x, 0.215, -0.01); ln.scale.set(0.12, 0.08, 1.4); };
+  if (style === 'corti') { cap(GEO.cap, -0.3); fringe(); tufts(4); if (hr() < 0.5) part((hr() - 0.5) * 0.12); }
   else if (style === 'rasati') { cap(GEO.capThin, -0.3, [1, 0.96, 1.03]).children.forEach(o => o.visible = false); }
-  else if (style === 'riga') { cap(GEO.cap, -0.28); fringe(0.05, -0.35, [1.4, 0.45, 0.6]); }
-  else if (style === 'medi') { cap(GEO.cap, -0.22, [1.06, 1.02, 1.1]); fringe(0, 0, [1.7, 0.5, 0.66]); for (const sx of [-1, 1]) mesh(GEO.lock, hair, headG, sx * 0.17, -0.02, -0.06).scale.set(1, 0.6, 1); const n = mesh(GEO.fringe, hair, headG, 0, -0.04, -0.15); n.scale.set(1.9, 1.1, 0.8); }
+  else if (style === 'riga') { cap(GEO.cap, -0.28); fringe(0.05, -0.35, [1.4, 0.45, 0.6]); part(0.07); tufts(2); }
+  else if (style === 'medi') { cap(GEO.cap, -0.22, [1.06, 1.02, 1.1]); fringe(0, 0, [1.7, 0.5, 0.66]); tufts(5); tufts(2, false); for (const sx of [-1, 1]) mesh(GEO.lock, hair, headG, sx * 0.17, -0.02, -0.06).scale.set(1, 0.6, 1); const n = mesh(GEO.fringe, hair, headG, 0, -0.04, -0.15); n.scale.set(1.9, 1.1, 0.8); }
   else if (style === 'lunghi') { cap(GEO.cap, -0.2, [1.06, 1.02, 1.1]); fringe(0, 0, [1.6, 0.45, 0.6]); for (const sx of [-1, 1]) { const l = mesh(GEO.lock, hair, headG, sx * 0.175, -0.1, -0.05); l.scale.set(1, 1.3, 1); } const bk = mesh(GEO.lock, hair, headG, 0, -0.14, -0.15); bk.scale.set(2.6, 1.5, 0.9); }
   else if (style === 'coda') { cap(GEO.cap, -0.35, [1.01, 0.97, 1.05]); fringe(0, 0, [1.3, 0.35, 0.55]); const t = mesh(GEO.tail, hair, headG, 0, -0.06, -0.24); t.rotation.x = 0.5; }
   else if (style === 'ricci') { cap(GEO.cap, -0.25, [1.05, 1.0, 1.08]);
@@ -1548,6 +1556,11 @@ const linesmen = [0, 1].map(i => { const m = makePlayerMesh({ id: 50 + i, role: 
   const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.24), lineFlagMat); flag.position.set(0.17, -0.7, 0.05); m.elbows[1].add(flag);
   return { m, z: 0, side: i ? -1 : 1, half: i ? 1 : -1 }; });
 let lineFlag = { t: -9, half: 0 };
+// v124: Happy Hour: giocatori, arbitro e guardalinee un po' brilli (barcollano leggermente)
+function tipsy(m, seed) {
+  if (!game || game.cfg.pitchType !== 'HAPPY' || replay) return; const t = performance.now() / 1000;
+  m.root.rotation.z = Math.sin(t * 1.9 + seed * 1.7) * 0.09 + Math.sin(t * 3.3 + seed) * 0.03; m.root.position.x += Math.sin(t * 1.25 + seed * 2.3) * 0.18;
+}
 function drawLinesmen(g, on) {
   for (const L of linesmen) {
     L.m.root.visible = on; if (!on) continue;
@@ -1556,7 +1569,7 @@ function drawLinesmen(g, on) {
     let line = Math.max(zs[1] ?? 0, g.ball.z * s); line = Math.min(HL, Math.max(0, line)) * s;
     if (g.mode === 'halftime' || g.mode === 'fulltime') line = L.z; // durante uscita e rientro resta dov'era
     const dz = line - L.z, sp = Math.min(Math.abs(dz), 7 * (1 / 60)); L.z += Math.sign(dz) * sp; const moving = Math.abs(dz) > 0.3;
-    L.m.root.position.set(L.side * (HW + 1.1), 0, L.z); L.m.root.rotation.set(0, moving ? (dz > 0 ? 0 : Math.PI) : -L.side * Math.PI / 2, 0);
+    L.m.root.position.set(L.side * (HW + 1.1), 0, L.z); L.m.root.rotation.set(0, moving ? (dz > 0 ? 0 : Math.PI) : -L.side * Math.PI / 2, 0); tipsy(L.m, 40 + L.side * 3);
     pose(L.m, { state: 'run', speed: moving ? 5 : 0, anim: performance.now() / 1000 * 9 + L.side });
     const up = performance.now() / 1000 - lineFlag.t < 1.6 && lineFlag.half === s;
     if (up) { L.m.shoulders[1].rotation.set(-Math.PI, 0, -0.1); L.m.elbows[1].rotation.x = 0; } // bandierina alzata, braccio dritto in verticale
@@ -2018,6 +2031,7 @@ let camFreezeT = 0; // v90: fermo immagine (secondi) durante i passaggi di telec
 let spDirUp = false, spOffT = 0; /* v103 */
 let drone = null; // v90b: dichiarato qui: serve anche ai calci piazzati
 let spPrevOn = false;
+let penBasis = null; /* v124 */
 function setPieceCam(g) {
   if (g.mode === 'restart' && g.restart && g.restart.placed !== false) {
     const r = g.restart, gz = g.teams[r.team].attack * HL;
@@ -2434,8 +2448,9 @@ function readInput() {
   document.body.classList.toggle('nopad', mode === 'gamepad' && !padSeen);
   rawSX = Math.abs(dx) > 0.5 ? Math.sign(dx) : 0; // v61: leva destra/sinistra sullo schermo (per i colpetti che aprono la panchina)
   // v51: con la telecamera TV la leva segue lo schermo: destra = verso destra sullo schermo, su = verso la tribuna di fronte
-  if ((camBehind() || behindPlay()) && tvc.bp && tvc.lk) { // v56: vista da dietro: su = dove guarda la telecamera (verso la porta), destra = destra dello schermo
-    let fx = tvc.lk.x - tvc.bp.x, fz = tvc.lk.z - tvc.bp.z; const l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l;
+  const penLock = !!(game && game.mode === 'play' && game.kick && game.kick.penalty && penBasis && game.players.some(p => p.role === 'GK' && (p.state === 'dive' || p.state === 'run'))); /* v124: rigore: fino a fine tuffo la leva segue la vista da dietro */
+  if (((camBehind() || behindPlay()) && tvc.bp && tvc.lk) || penLock) { // v56: vista da dietro: su = dove guarda la telecamera (verso la porta), destra = destra dello schermo
+    let fx, fz; if ((camBehind() || behindPlay()) && tvc.bp && tvc.lk) { fx = tvc.lk.x - tvc.bp.x; fz = tvc.lk.z - tvc.bp.z; const l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l; if (game && ((game.mode === 'restart' && game.restart && game.restart.type === 'penalty') || (game.kick && game.kick.penalty))) penBasis = { fx, fz }; } else { fx = penBasis.fx; fz = penBasis.fz; }
     const sx = dx, sz = dz; dx = -fz * sx + fx * (-sz); dz = fx * sx + fz * (-sz);
   }
   else if (tvMode()) { const sx = dx, sz = dz; dx = sz; dz = -sx; }
@@ -2504,7 +2519,7 @@ function placeMessage() {
 let menuName = 'platform';        // menu aperto; null durante la partita
 let optionsReturn = 'menu';
 const focusIdx = {};
-const OVERLAYS = ['platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'soorder', 'htsubs', 'train', 'lghist', 'replay', 'replayask', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
+const OVERLAYS = ['hllib', 'platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'soorder', 'htsubs', 'train', 'lghist', 'replay', 'replayask', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
 const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'frecce + Alt / Option'], touch: ['Touch', 'joystick a schermo'] };
 
 function navItems() {
@@ -2534,7 +2549,7 @@ function renderFocus() {
   items[i].scrollIntoView({ block: 'nearest' });
 }
 // v99: ambiente dei menu separato dalla partita (sfondo proprio) e musica solo li'
-const MENU_ENV = ['platform', 'menu', 'train', 'teamsel', 'lineup', 'leagueview', 'lghist', 'cupview', 'compopts', 'pitchsel', 'present'];
+const MENU_ENV = ['hllib', 'platform', 'menu', 'train', 'teamsel', 'lineup', 'leagueview', 'lghist', 'cupview', 'compopts', 'pitchsel', 'present'];
 const matchLive = () => !!(started && game && game.mode !== 'fulltime');
 const mkMus = f => { try { const a = new Audio((window.SPOS_AUDIO_BASE || '') + 'sfx/' + f); a.loop = true; a.preload = 'auto'; return a; } catch (e) { return null; } };
 const menuMus0 = mkMus('menu.mp3'); // musica dei menu' principali
@@ -2670,11 +2685,12 @@ const UNLOCK = { atk1: 'c5', def1: 'lava', atk2: 'space', def2: 'happy' }, UNL_N
 const CH_TXT = { atk1: ['Attacco facile', 'Segna 2 gol in 2 minuti'], def1: ['Difesa facile', 'Non subire gol per 1 minuto e mezzo'], atk2: ['Attacco difficile', 'Segna 4 gol in 2 minuti'], def2: ['Difesa difficile', 'Non subire gol per 2 minuti e mezzo'] };
 const UNLOCK_ALL = true; // v119: per ora campi speciali aperti anche nella versione normale (per provarli a tutto schermo); false per tornare agli sblocchi
 const unlocked = k => LAB || UNLOCK_ALL || !!(settings.unlocked && settings.unlocked[k]);
-function trainTeams() { const L = settings.tsLast || []; const me = L[0] && teamByKey(L[0]) ? L[0] : TEAMS[0].key, opp = L[1] && teamByKey(L[1]) && L[1] !== me ? L[1] : TEAMS.find(t => t.key !== me).key; return [me, opp]; }
+let trLeague = false; /* v124: allenamento aperto dal campionato: la tua squadra del campionato, il premio vale per lei e si torna al campionato */
+function trainTeams() { if (trLeague && league) { const m = LG.myFixture(league), o = m ? (m.h === league.me ? m.a : m.h) : null; return [league.me, o && teamByKey(o) ? o : TEAMS.find(t => t.key !== league.me).key]; } const L = settings.tsLast || []; const me = L[0] && teamByKey(L[0]) ? L[0] : TEAMS[0].key, opp = L[1] && teamByKey(L[1]) && L[1] !== me ? L[1] : TEAMS.find(t => t.key !== me).key; return [me, opp]; }
 function openTrain() {
-  const [me, opp] = trainTeams(); $('trteam').textContent = `${teamByKey(me).name} contro ${teamByKey(opp).name} (le ultime squadre scelte in amichevole)`;
+  const [me, opp] = trainTeams(); $('trteam').textContent = `${teamByKey(me).name} contro ${teamByKey(opp).name} ${trLeague ? '(la tua squadra del campionato e la prossima avversaria)' : '(le ultime squadre scelte in amichevole)'}`;
   $('trch').innerHTML = Object.keys(CH_TXT).map(k => `<button class="nav trb" data-k="${k}">${CH_TXT[k][0]}${settings.trainWon && settings.trainWon[k] ? ' ✓' : ''}<small>${CH_TXT[k][1]} · sblocca: ${UNL_NAME[UNLOCK[k]]}${unlocked(UNLOCK[k]) ? ' (gia\' sbloccato)' : ''}</small></button>`).join('');
-  $('trbonus').textContent = league ? 'Superando una sfida, la tua squadra del campionato recupera il 5% di fatica (una volta per giornata).' : '';
+  $('trbonus').textContent = trLeague && league ? 'Superando una sfida, la tua squadra del campionato recupera il 5% di fatica (una volta per giornata).' : '';
   document.querySelectorAll('#train .trb').forEach(b => b.onclick = () => startTraining(b.dataset.k));
   showMenu('train'); focusIdx.train = 0; renderFocus();
 }
@@ -2694,14 +2710,19 @@ function trainEnd(T) {
   let msg = T.done.win ? 'SFIDA SUPERATA!' : 'SFIDA NON SUPERATA';
   if (T.done.win) { settings.trainWon = { ...(settings.trainWon || {}), [T.kind]: true };
     const u = UNLOCK[T.kind]; if (u && !(settings.unlocked && settings.unlocked[u])) { settings.unlocked = { ...(settings.unlocked || {}), [u]: true }; msg += ' · SBLOCCATO: ' + UNL_NAME[u].toUpperCase(); }
-    if (league && league.trainBonus !== league.round) { league.trainBonus = league.round; const ps = league.ps[league.me] || {}; for (const n in ps) ps[n].c = Math.min(1, (ps[n].c ?? 1) + 0.05); LG.save(league); msg += ' · CAMPIONATO: +5% DI FATICA RECUPERATA'; }
+    if (trLeague && league && league.trainBonus !== league.round) { league.trainBonus = league.round; const ps = league.ps[league.me] || {}; for (const n in ps) ps[n].c = Math.min(1, (ps[n].c ?? 1) + 0.05); LG.save(league); msg += ' · CAMPIONATO: +5% DI FATICA RECUPERATA'; }
     saveSettings(); }
   message(msg, 4); setTimeout(() => { if (game && game.train) { started = false; document.body.classList.remove('training'); openTrain(); } }, 2600);
 }
 
 $('cupbtn').addEventListener('click', () => openTeamSel('cup'));
-$('trainbtn').addEventListener('click', () => openTrain());
-$('trback').addEventListener('click', () => { if (game && game.train) { game.train = null; started = false; document.body.classList.remove('training'); } showMenu('menu'); });
+$('trainbtn').addEventListener('click', () => { trLeague = false; openTrain(); });
+$('hlmenu').addEventListener('click', () => openHLLib('menu'));
+$('lghl').addEventListener('click', () => openHLLib('league'));
+$('cuphl').addEventListener('click', () => openHLLib('cup'));
+$('hlback').addEventListener('click', () => { if (hlBackTo === 'league' && league) showLeague(); else if (hlBackTo === 'cup' && cup) showCup(); else showMenu('menu'); });
+$('lgtrain').addEventListener('click', () => { if (!league) return; trLeague = true; openTrain(); });
+$('trback').addEventListener('click', () => { if (game && game.train) { game.train = null; started = false; document.body.classList.remove('training'); } if (trLeague && league) { trLeague = false; showLeague(); } else showMenu('menu'); });
 // ---------- v76: selezione squadre stile SWOS ----------
 const friendlySquad = {};   // v77: l'ultima formazione scelta per ogni squadra (amichevoli)
 let tsMode = 'friendly', tsSel = {};   // key -> 'cpu' (rossa) | 'me' (blu)
@@ -2818,7 +2839,7 @@ let lgAsk = null; // squadra scelta, in attesa della durata (34 giornate o solo 
 function askLeagueLen(me) {
   lgAsk = me;
   $('lgtitle').textContent = `NUOVO CAMPIONATO · ${tName(me)}`; $('lgtable').innerHTML = '<p>Quante giornate?</p>'; $('lgnext').textContent = ''; $('lglast').innerHTML = ''; $('lgscorers').innerHTML = '';
-  for (const id of ['lgnew']) $(id).style.display = ''; for (const id of ['lgopts', 'lgsave', 'lgexp', 'lgimp']) $(id).style.display = 'none';
+  for (const id of ['lgnew']) $(id).style.display = ''; for (const id of ['lgopts', 'lgsave', 'lgexp', 'lgimp', 'lgtrain']) $(id).style.display = 'none';
   { const n = leagueTeams(teamByKey(me).league).length; $('lggo').style.display = ''; $('lggo').textContent = `ANDATA E RITORNO · ${(n - 1) * 2}`; $('lgnew').textContent = `SOLO ANDATA · ${n - 1}`; } $('lgquit').textContent = 'Indietro';
   showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus();
 }
@@ -2834,7 +2855,7 @@ function showLeagueStart() {
   add(`CARICA UN SALVATAGGIO${slots.length ? ` (${slots.length})` : ' · nessuno'}`, () => showSlots(), !slots.length);
   add('IMPORTA DA FILE (.json)', () => $('lgfile').click());
   add('NUOVO CAMPIONATO', () => { if (cur && !LG.finished(cur) && !confirm('Il campionato in corso resta solo se l\'hai salvato con nome o esportato. Iniziarne uno nuovo?')) return; openTeamSel('league'); });
-  for (const id of ['lggo', 'lgopts', 'lgsave', 'lgexp', 'lgimp', 'lgnew']) if ($(id)) $(id).style.display = 'none';
+  for (const id of ['lggo', 'lgopts', 'lgsave', 'lgexp', 'lgimp', 'lgnew', 'lgtrain']) if ($(id)) $(id).style.display = 'none';
   showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus();
 }
 // v93: salvataggi con nome
@@ -2879,7 +2900,7 @@ function showLeague() {
   $('lglast').innerHTML = L.last.length ? '<div class="sect">Ultima giornata</div>' + L.last.map(r => `<div>${tName(r.h)} ${r.gh} - ${r.ga} ${tName(r.a)}</div>`).join('') : '';
   const sc = Object.entries(L.scorers).sort((a, b) => b[1] - a[1]).slice(0, 8);
   $('lgscorers').innerHTML = sc.length ? '<div class="sect">Marcatori</div>' + sc.map(([id, n]) => { const [k, nm] = id.split('|'); return `<div>${n} · ${nm} (${tName(k)})</div>`; }).join('') : '';
-  $('lggo').style.display = LG.finished(L) ? 'none' : ''; for (const id of ['lgopts', 'lgsave', 'lgexp', 'lgimp', 'lgnew']) $(id).style.display = '';
+  $('lggo').style.display = LG.finished(L) ? 'none' : ''; for (const id of ['lgopts', 'lgsave', 'lgexp', 'lgimp', 'lgnew']) $(id).style.display = ''; $('lgtrain').style.display = LG.finished(L) ? 'none' : ''; /* v124 */
   showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus();
 }
 $('lggo').addEventListener('click', () => {
@@ -3469,6 +3490,20 @@ function standGap(P) {
   if (s < 8) return Math.max(0.5, (8 - s) * 0.5 + Math.max(0, P.y - 46) * 0.5);
   return Math.max(0.5, (P.y - standTop(s)) * 0.5);
 }
+// v124 (solo LAB): durante i voli della telecamera il registro annota ogni fotogramma (telecamera e oggetti grandi visibili)
+// e misura la luminosita' di 9 punti dell'immagine: un fotogramma molto piu' chiaro dei vicini e' il flash
+let camDiagN = 0, camDiagTail = 0;
+function camDiag(rc) {
+  try {
+    if (!rec || !rec.ev || !game || rec.full) return;
+    const gl = renderer.getContext(), W = renderer.domElement.width, H = renderer.domElement.height, px = new Uint8Array(4); let lum = 0;
+    renderer.render(scene, rc); // si disegna qui per leggere i pixel subito (il fotogramma vero viene ridisegnato uguale dopo)
+    for (const fx of [0.2, 0.5, 0.8]) for (const fy of [0.15, 0.5, 0.85]) { gl.readPixels(Math.floor(W * fx), Math.floor(H * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); lum += (px[0] + px[1] + px[2]) / 3; }
+    const vis = []; if (bigStad) bigStad.traverse(o => { const u = o.userData; if (o.visible && (u.near || u.nearL || u.top)) vis.push((u.top ? 'T' : u.near ? 'N' : 'L')); });
+    const P = rc.position; rec.ev.push([+(game.time || 0).toFixed(3), 'camVolo', { n: camDiagN++, k: drone ? +(drone.t || 0).toFixed(3) : -1, cam: rc === camera ? (camera.isOrthographicCamera ? 'orto' : 'gioco') : 'volo', da: drone && drone.from && drone.from.o ? 'alto' : 'prosp', a: drone && drone.to && drone.to.o ? 'alto' : 'prosp',
+      p: [+P.x.toFixed(1), +P.y.toFixed(1), +P.z.toFixed(1)], near: +(rc.near || 0).toFixed(2), far: Math.round(rc.far || 0), stadio: curStadium(), vis: [vis.filter(v => v === 'N').length, vis.filter(v => v === 'L').length, vis.filter(v => v === 'T').length], tunnel: !!(tunnelGr && tunnelGr.visible), luce: Math.round(lum / 9) }, fmtClock(Date.now())]);
+  } catch (e) {}
+}
 function droneRender(dt) { // restituisce la telecamera da usare per disegnare
   if (drone && !drone.fade && settings.camTrans === 'fade') drone.fade = true;
   if (drone && drone.fade) { drone.t += dt; const k = Math.min(1, drone.t / 0.9); transFade = Math.sin(k * Math.PI); if (k >= 1) { drone = null; transFade = 0; }
@@ -3493,9 +3528,7 @@ function droneRender(dt) { // restituisce la telecamera da usare per disegnare
     // poco a poco fino a coincidere con la visuale 'piatta': si mescolano le due proiezioni (niente scatto all'arrivo, niente dissolvenza)
     const a = to.o && camera.isOrthographicCamera ? ease((k0 - 0.75) / 0.25) : drone.from.o && drone.oProj ? 1 - ease(k0 / 0.25) : 0;
     if (to.o && camera.isOrthographicCamera) drone.oProj = camera.projectionMatrix.clone();
-    if (a >= 0.9 && drone.from.o && drone.oProj && !(to.o && camera.isOrthographicCamera)) { /* v122: primi fotogrammi del volo che parte dall'alto: si disegna ancora la vista dall'alto vera (la proiezione mescolata quasi tutta piatta dava il lampo bianco) */
-      droneCam.position.copy(drone.from.p); droneCam.quaternion.copy(drone.from.q); droneCam.projectionMatrix.copy(drone.oProj); droneCam.projectionMatrixInverse.copy(drone.oProj).invert();
-    } else if (a > 0 && drone.oProj) { const P = droneCam.projectionMatrix.elements, O = drone.oProj.elements; for (let i = 0; i < 16; i++) P[i] = P[i] * (1 - a) + O[i] * D * a;
+    if (a > 0 && drone.oProj) { const P = droneCam.projectionMatrix.elements, O = drone.oProj.elements; for (let i = 0; i < 16; i++) P[i] = P[i] * (1 - a) + O[i] * D * a;
       // v115: la riga della profondita' non si mescola: si ricalcola perche' vicino e lontano restino giusti con la 'w' mescolata
       // (mescolata tagliava a scatti tribune e cielo dietro la porta: lo sfarfallio chiaro a inizio volo nello stadio grande)
       const n = droneCam.near, f = droneCam.far, al = -((1 - a) * (f + n) + 2 * a * D) / (f - n), be = al * n - (1 - a) * n - a * D;
@@ -3516,7 +3549,9 @@ $('cambtn').addEventListener('click', e => { e.stopPropagation(); $('cambtn').bl
 $('cambtn').addEventListener('pointerdown', e => e.stopPropagation());
 $('resume').addEventListener('click', resumeGame);
 $('restart').addEventListener('click', () => { if (rec && !rec.saved && rec.in.length > 10) recDownload(true); // v37: partita interrotta: salva prima di ricominciare
-  openPitchSel(() => { freshMatch(); resumeGame(); message(`${game.teams[0].name} - ${game.teams[1].name} · CAMPO ${game.cfg.pitchType}`, 2.6); whistle('short', 0.3); }, !!(match && match.cup)); });
+  const go = () => { freshMatch(); resumeGame(); message(`${game.teams[0].name} - ${game.teams[1].name} · CAMPO ${game.cfg.pitchType}`, 2.6); whistle('short', 0.3); };
+  if (S.C5) { go(); return; } /* v124: calcio a 5: si rigioca subito nel campo indoor (il campo si cambia dal menu' principale) */
+  openPitchSel(go, !!(match && match.cup)); });
 // v90: menu' principale separato dalla partita: si torna ad amichevole, coppa e opzioni
 $('tomenu').addEventListener('click', () => { if (rec && !rec.saved && rec.in && rec.in.length > 10) recDownload(true); started = false; replay = null; document.body.classList.remove('replaying'); showMenu('menu'); });
 $('optpause').addEventListener('click', () => { optionsReturn = 'pause'; showMenu('options'); });
@@ -3632,7 +3667,7 @@ function pollMenuPad(dt) {
 
 if (!settings.platform) settings.platform = detectPlatform();
 applyPlatform(); showMenu('platform');
-if (S.C5) setTimeout(() => { try { if (sessionStorage.getItem('spos_c5') && menuName === 'platform') $('pfgo').click(); } catch (e) {} }, 0); /* v122: dopo il ricaricamento del calcio a 5 si va dritti alla formazione */
+if (S.C5) setTimeout(() => { try { if (sessionStorage.getItem('spos_c5') && menuName === 'platform') $('pfgo').click(); } catch (e) {} document.documentElement.classList.remove('c5boot'); }, 0); /* v122: dopo il ricaricamento del calcio a 5 si va dritti alla formazione */
 
 function hud() {
   const g = game;
@@ -3757,6 +3792,7 @@ function drawFrame(g = game) {
     m.blob.position.set(p.x + 0.38, 0.015, p.z + 0.3); // ombra spostata in diagonale
     m.root.rotation.set(0, Math.atan2(p.fx, p.fz), 0);
     if (diving) m.root.rotation.y = Math.atan2(0, att);
+    else if (p.state === 'run') tipsy(m, p.id);
     let throwin = 0;
     if (g.mode === 'restart' && g.restart.type === 'throw' && !S.C5 && g.restart.taker === p.id && g.restart.placed && !g.restart.walk) { /* v104: le braccia si alzano solo sul punto di rimessa */ throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
     else if (throwVis && throwVis.id === p.id && performance.now() - throwVis.t < 380) throwin = 0.001;
@@ -3786,7 +3822,7 @@ function drawFrame(g = game) {
     const walking = r.state !== 'show' && r.state !== 'stand' && !r.still;
     // v51: quando mostra il cartellino l'arbitro si gira verso di noi e lo alza bene in vista (prima era di profilo: una riga)
     const ry = r.state !== "show" ? Math.atan2(r.fx, r.fz) : Math.atan2(camera.position.x - r.x, camera.position.z - r.z);
-    refMesh.root.rotation.set(0, ry, 0);
+    refMesh.root.rotation.set(0, ry, 0); tipsy(refMesh, 31);
     pose(refMesh, { state: 'run', anim: intro && r.anim != null ? r.anim : (g.time || 0) * 6.25, /* v108: nell'ingresso in campo le gambe vanno col tempo del filmato */ speed: walking ? (r.field && r.v != null ? Math.max(2, r.v) : 6) : 0, raised: r.state === 'show' ? 'card' : false }); // v51: tempo di gioco: in pausa si ferma
     { const wt = performance.now() / 1000 - whistleGT; // v105: fischio: mano alla bocca col gomito piegato e il braccio vicino al corpo, poi giu'
       if (wt > -0.05 && wt < 0.9 && r.state !== 'show') { const k = Math.min(1, Math.sin(Math.min(1, wt / 0.9) * Math.PI) * 1.6);
@@ -3869,7 +3905,8 @@ function handleEvents() {
     if (e.type === 'card') { const p = game.players[e.player]; markHL('card', (e.card === 'yellow' && !e.second ? 'AMMONIZIONE · ' : 'ESPULSIONE · ') + (p ? p.name : ''), e.card === 'yellow' && !e.second ? 1 : 3); }
     else if (e.type === 'out' && game.time - lastShotT < 2 && Math.abs(game.ball.z) > S.PITCH.L / 2 - 1 && Math.abs(game.ball.x) < 14) A.crowdOoh();
     else if (e.type === 'fulltime' || e.type === 'halftime') { A.crowdCheer(); }
-    if (e.type === 'goal') { const p = game.players[e.by]; message(p && p.team !== e.team ? `AUTOGOAL!  ${p.name}` : `GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); if (settings.goalReplay !== 'off') { pendingGoalReplay = 4.2; goalMark = { abs: recTotal, by: e.by }; } } // v57: prima l'esultanza, poi il replay
+    if (e.type === 'goal') { const p = game.players[e.by]; message(p && p.team !== e.team ? `AUTOGOAL!  ${p.name}` : `GOL!  ${p ? p.name : ''}`, 2.4); whistle('short', 0.9); if (settings.goalReplay !== 'off' && !(match && match.train)) { pendingGoalReplay = 4.2; /* v124: in allenamento niente replay */ goalMark = { abs: recTotal, by: e.by }; } } // v57: prima l'esultanza, poi il replay
+    else if (e.type === 'trainPen') message(e.team === 0 ? 'RIGORE: VALE COME GOL!' : 'RIGORE: VALE COME GOL SUBITO', 2.2); /* v124 */
     else if (e.type === 'bicycle') { message('ROVESCIATA!', 1.2); markHL('bicycle', 'ROVESCIATA', 2); }
     else if (e.type === 'halftime' && e.extra) { message(e.half === game.cfg.periods ? 'PAREGGIO · SI VA AI SUPPLEMENTARI' : 'FINE 1° TEMPO SUPPLEMENTARE', 3); whistle('short'); whistle('long', 0.5); }
     else if (e.type === 'shootout') { resize(); message(`CALCI DI RIGORE · INIZIA ${game.teams[e.first].name}`, 3); whistleEnd(); openSoOrder(); } // v115: prima scegli l'ordine dei rigoristi
@@ -4083,6 +4120,52 @@ const CAMS = { swos: "Dall'alto", tv: 'TV laterale', goal: 'Dietro la porta', fo
 const pcam = new THREE.PerspectiveCamera(40, 1, 0.5, 1000);
 const rc = { pos: new THREE.Vector3(), look: new THREE.Vector3(), init: false };
 
+// v124: highlights salvati nel browser (IndexedDB, gli ultimi 20), da rivedere dai menu' iniziale, campionato e coppa
+const HLDB = {
+  db: null,
+  open() { return this.db ? Promise.resolve(this.db) : new Promise((res, rej) => { try { const r = indexedDB.open('spos-hl', 1); r.onupgradeneeded = () => r.result.createObjectStore('hl', { keyPath: 'id' }); r.onsuccess = () => res(this.db = r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); },
+  async all() { const db = await this.open(); return new Promise(res => { const q = db.transaction('hl').objectStore('hl').getAll(); q.onsuccess = () => res((q.result || []).sort((a, b) => b.id - a.id)); q.onerror = () => res([]); }); },
+  async put(e) { const db = await this.open(); return new Promise(res => { const t = db.transaction('hl', 'readwrite'); t.objectStore('hl').put(e); t.oncomplete = () => res(true); t.onerror = () => res(false); }); },
+  async del(id) { const db = await this.open(); return new Promise(res => { const t = db.transaction('hl', 'readwrite'); t.objectStore('hl').delete(id); t.oncomplete = () => res(true); t.onerror = () => res(false); }); },
+};
+function hlPersist(frames) {
+  try {
+    if (!frames || frames.length < 10 || !game || !match || match.hlLib) return;
+    const r2 = v => typeof v === 'number' ? Math.round(v * 100) / 100 : v;
+    const fr = frames.map(f => ({ ...f, ball: Object.fromEntries(Object.entries(f.ball).map(([k, v]) => [k, r2(v)])), ps: f.ps.map(p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, r2(v)]))) }));
+    const last = frames[frames.length - 1];
+    const e = { id: Date.now(), date: new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), t0: match.t0, t1: match.t1, td0: match.td0 || null, td1: match.td1 || null,
+      label: `${game.teams[0].name} - ${game.teams[1].name} · ${last && last.minute != null ? last.minute + "'" : ''} · ${game.score[0]}-${game.score[1]}`, pitch: game.cfg.pitchType, stadium: curStadium(), tod: curTod(), c5: !!S.C5, frames: fr };
+    HLDB.put(e).then(async () => { const all = await HLDB.all(); for (const x of all.slice(20)) await HLDB.del(x.id); }).catch(() => {});
+  } catch (err) {}
+}
+let hlBackTo = 'menu', hlSaved = null;
+async function openHLLib(back) {
+  if (back) hlBackTo = back;
+  const list = $('hllist'); list.innerHTML = '<p class="muted">Caricamento...</p>'; showMenu('hllib');
+  let all = []; try { all = await HLDB.all(); } catch (e) {}
+  list.innerHTML = '';
+  if (!all.length) list.innerHTML = '<p class="muted">Nessuna azione salvata. Nel replay usa "Salva negli highlights".</p>';
+  for (const e of all) {
+    const row = document.createElement('div'); row.className = 'hlrow';
+    const b = document.createElement('button'); b.className = 'nav hlplay'; b.textContent = `${e.date} · ${e.label}${e.c5 ? ' · CALCIO A 5' : ''}`; b.addEventListener('click', () => hlPlay(e));
+    const d = document.createElement('button'); d.className = 'nav ghost hldel'; d.textContent = 'Elimina'; d.addEventListener('click', async () => { if (!confirm('Eliminare questa azione dagli highlights?')) return; await HLDB.del(e.id); openHLLib(); });
+    row.appendChild(b); row.appendChild(d); list.appendChild(row);
+  }
+  focusIdx.hllib = 0; renderFocus();
+}
+function hlPlay(e) {
+  if (!!e.c5 !== !!S.C5) { message(e.c5 ? 'QUESTA AZIONE SI RIVEDE DAL CALCIO A 5' : 'ESCI DAL CALCIO A 5 PER RIVEDERLA', 2.2); return; }
+  if (!teamByKey(e.t0) || !teamByKey(e.t1)) { message('SQUADRE NON TROVATE', 1.6); return; }
+  hlSaved = { match, MO, started };
+  match = { t0: e.t0, t1: e.t1, td0: e.td0 || undefined, td1: e.td1 || undefined, cup: false, hlLib: true };
+  MO = { pitch: e.pitch, stadium: e.stadium, tod: e.tod, referee: settings.referee };
+  freshMatch(); started = false; startReplay(e.frames, 'library');
+}
+function hlLibClose() {
+  if (hlSaved) { match = hlSaved.match; MO = hlSaved.MO; hlSaved = null; }
+  started = false; openHLLib();
+}
 function saveHighlight(frames) {
   if (!frames || frames.length < 10) return false;
   highlights.push(frames); if (highlights.length > 12) highlights.shift();
@@ -4107,8 +4190,8 @@ function startGoalReplay() {
   saveHighlight(frames); // i gol finiscono da soli negli highlights
   startReplay(frames, 'goal');
   Object.assign(replay, { seq, si: 0, loop: mode === 'loop', hero: m.by, saved: true, asked: true, cam: seq[0].cam, pos: seq[0].from, t0: 0 });
-  document.body.classList.add('goalrp'); $('rpback').textContent = mode === 'loop' ? 'Fuoco per tornare in campo' : 'Salta (fuoco)'; replay.tapT = performance.now(); if (document.body.classList.contains('touch')) { $('rpback').textContent = 'ESCI ›'; $('rpsave').textContent = replay.saved ? 'SALVATO ✓' : '‹ SALVA REPLAY'; }
-  focusIdx.replay = 0; renderFocus(); /* v100: con gli altri pulsanti nascosti l'unico e' Salta: prima il fuoco puntava a un pulsante che non c'era piu' */
+  document.body.classList.add('goalrp'); $('rpback').textContent = mode === 'loop' ? 'Fuoco per tornare in campo' : 'Salta (fuoco)'; replay.tapT = performance.now(); if (document.body.classList.contains('touch')) { $('rpback').textContent = 'ESCI ›'; $('rpsave').textContent = replay.kept ? 'SALVATO ✓' : 'SALVA REPLAY'; }
+  { const items = navItems(); focusIdx.replay = Math.max(0, items.indexOf($('rpback'))); } renderFocus(); /* v124: la selezione parte su Salta (v100: con gli altri pulsanti nascosti l'unico e' Salta: prima il fuoco puntava a un pulsante che non c'era piu' */
 }
 // v116: replay del gol sul telefono: si esce col tasto (che diventa SALTA) o con un tocco qualsiasi sullo schermo (non sui pulsanti della barra)
 document.addEventListener('pointerdown', e => { if (!replay || replay.kind !== 'goal' || !document.body.classList.contains('goalrp') || menuName !== 'replay') return;
@@ -4121,8 +4204,8 @@ function startReplay(frames, kind, clips) {
   rc.init = false;
   document.body.classList.add('replaying');
   $('rptitle').textContent = kind === 'highlights' ? `HIGHLIGHTS ${1}/${clips.length}` : kind === 'goal' ? 'REPLAY DEL GOL' : 'REPLAY';
-  $('rpsave').style.display = kind === 'highlights' ? 'none' : '';
-  $('rpback').textContent = kind === 'highlights' ? 'Prossima azione' : 'Torna alla partita';
+  $('rpsave').style.display = kind === 'highlights' || kind === 'library' ? 'none' : '';
+  $('rpback').textContent = kind === 'highlights' ? 'Prossima azione' : kind === 'library' ? 'Torna agli highlights' : 'Torna alla partita';
   focusIdx.replay = 0; // v90b: poi si mette su 'Torna alla partita'
   showMenu('replay'); renderReplayBar();
   { const items = navItems(); focusIdx.replay = Math.max(0, items.indexOf($('rpback'))); renderFocus(); }
@@ -4131,7 +4214,7 @@ function renderReplayBar() {
   if (!replay) return;
   document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('sel', b.dataset.cam === replay.cam));
   document.querySelectorAll('[data-slow]').forEach(b => b.classList.toggle('sel', (b.dataset.slow === 'true') === replay.slow));
-  $('rpsave').textContent = document.body.classList.contains('goalrp') && document.body.classList.contains('touch') ? (replay.saved ? 'SALVATO ✓' : '‹ SALVA REPLAY') : replay.saved ? 'Salvata ✓' : 'Salva negli highlights';
+  $('rpsave').textContent = document.body.classList.contains('goalrp') && document.body.classList.contains('touch') ? (replay.kept ? 'SALVATO ✓' : 'SALVA REPLAY') : replay.kept ? 'Salvata ✓' : 'Salva negli highlights';
   if (replay.kind === 'highlights' && replay.clipIdx >= replay.clips.length - 1) $('rpback').textContent = 'Fine highlights';
 }
 document.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => { replay.cam = b.dataset.cam; rc.init = false; renderReplayBar(); }));
@@ -4140,11 +4223,11 @@ document.querySelectorAll('[data-slow]').forEach(b => b.addEventListener('click'
   let st0 = null; tl.addEventListener('input', () => { if (!replay) return; replay.scrub = true; replay.pos = +tl.value; replay.held = false; rc.init = false; clearTimeout(st0); st0 = setTimeout(() => { if (replay) replay.scrub = false; }, 350); });
   tl.addEventListener('change', () => { if (replay) replay.scrub = false; }); tl.addEventListener('pointerup', () => { if (replay) replay.scrub = false; }); }
 $('rpagain').addEventListener('click', () => { replay.pos = replay.start || 0; replay.held = false; rc.init = false; });
-$('rpsave').addEventListener('click', () => { if (!replay.saved && saveHighlight(replay.frames.slice(Math.floor(replay.start || 0)))) { replay.saved = true; renderReplayBar(); message('AZIONE SALVATA NEGLI HIGHLIGHTS', 1.4); } });
+$('rpsave').addEventListener('click', () => { if (!replay || replay.kept) return; const fr = replay.frames.slice(Math.floor(replay.start || 0)); if (!replay.saved) saveHighlight(fr); replay.saved = true; replay.kept = true; hlPersist(fr); renderReplayBar(); message('AZIONE SALVATA NEGLI HIGHLIGHTS', 1.4); }); /* v124: anche il gol si salva a mano, e resta tra gli highlights del menu' */
 $('rpback').addEventListener('click', () => replayEnd(false));
 function replayEnd(natural) {
   if (!replay) return;
-  if (replay.kind === 'highlights' && natural) { replay.held = true; return; } // v90: a fine azione si resta fermi: Rivedi o Prossima azione
+  if ((replay.kind === 'highlights' || replay.kind === 'library') && natural) { replay.held = true; return; } // v90: a fine azione si resta fermi: Rivedi o Prossima azione
   if (replay.kind === 'highlights' && replay.clipIdx < replay.clips.length - 1) {
     replay.clipIdx++; replay.frames = replay.clips[replay.clipIdx]; replay.pos = 0; replay.held = false; rc.init = false;
     $('rptitle').textContent = `HIGHLIGHTS ${replay.clipIdx + 1}/${replay.clips.length}`; renderReplayBar(); return;
@@ -4156,9 +4239,10 @@ function closeReplay() {
   const kind = replay && replay.kind;
   replay = null; document.body.classList.remove('replaying'); document.body.classList.remove('goalrp'); $('firebtn').textContent = 'TIRO';
   if (kind === 'highlights') { openStats(true); return; }
+  if (kind === 'library') { hlLibClose(); return; }
   resumeGame();
 }
-$('askyes').addEventListener('click', () => { if (replay) saveHighlight(replay.frames); message('GOL SALVATO NEGLI HIGHLIGHTS', 1.4); closeReplay(); });
+$('askyes').addEventListener('click', () => { if (replay) { saveHighlight(replay.frames); hlPersist(replay.frames); } message('GOL SALVATO NEGLI HIGHLIGHTS', 1.4); closeReplay(); });
 $('askno').addEventListener('click', () => closeReplay());
 
 function advanceReplay(dt) {
@@ -4302,7 +4386,7 @@ function htTap(k, v) {
       if ((pa.role === 'GK') === (pb.role === 'GK')) { [H.order[a], H.order[b]] = [H.order[b], H.order[a]]; H.swaps.push([H.sel.id, v]); } } H.sel = null; }
   else { const outId = k === 'f' ? v : H.sel.id, bi = k === 'b' ? v : H.sel.i; H.sel = null;
     if (outId != null && bi != null && H.sel === null) { const p = g.players[outId], bb = g.bench[0][bi];
-      if (!H.subs.some(x => x.outId === outId) && g.subsLeft[0] - H.subs.length > 0 && (p.role === 'GK') === (bb.role === 'GK')) H.subs.push({ outId, benchIdx: bi });
+      if (!H.subs.some(x => x.outId === outId) && g.subsLeft[0] - H.subs.length > 0 && ((p.role === 'GK') === (bb.role === 'GK') || S.gkSwapOK(g, 0, p, bb))) H.subs.push({ outId, benchIdx: bi }); else if ((p.role === 'GK') !== (bb.role === 'GK')) message(bb.role === 'GK' ? 'IL PORTIERE ENTRA SOLO AL POSTO DEL PORTIERE' : 'AL POSTO DEL PORTIERE ENTRA SOLO IL PORTIERE', 2.4);
       else if ((p.role === 'GK') !== (bb.role === 'GK')) message('IL PORTIERE SI CAMBIA SOLO COL PORTIERE', 1.6); } }
   renderHtSubs(); focusIdx.htsubs = fi; renderFocus();
 }
@@ -4452,8 +4536,10 @@ $('exitno').addEventListener('click', () => { $('pause').classList.remove('exitm
 $('bnclose').addEventListener('click', () => { if (bn.stage && bn.stage !== 'pick') { bn.stage = 'pick'; bn.in = bn.out = null; focusIdx.bench = 0; renderBench(); return; } if (started) resumeGame(); });
 $('bngo').addEventListener('click', () => {
   if (bn.out == null || bn.in == null) { message('SCEGLI CHI ESCE E CHI ENTRA', 1.4); return; }
+  const bnOut0 = bn.out, bnIn0 = bn.in;
   const ok = S.requestSub(game, 0, bn.out, bn.in, true); // v110: il cambio si prenota; si torna alla panchina per farne altri, partono tutti insieme uscendo
-  message(ok ? (game.mode === 'play' ? 'CAMBIO PRENOTATO · ALLA PROSSIMA PALLA FERMA' : 'CAMBIO PRENOTATO · ESCI DALLA PANCHINA PER FARLO') : 'CAMBIO NON POSSIBILE', 1.8);
+  const gkBad = !ok && game.players[bnOut0] && game.bench[0][bnIn0] && (game.players[bnOut0].role === 'GK') !== (game.bench[0][bnIn0].role === 'GK'); /* v124: avviso del portiere */
+  message(ok ? (game.mode === 'play' ? 'CAMBIO PRENOTATO · ALLA PROSSIMA PALLA FERMA' : 'CAMBIO PRENOTATO · ESCI DALLA PANCHINA PER FARLO') : gkBad ? (game.bench[0][bnIn0].role === 'GK' ? 'IL PORTIERE ENTRA SOLO AL POSTO DEL PORTIERE' : 'AL POSTO DEL PORTIERE ENTRA SOLO IL PORTIERE') : 'CAMBIO NON POSSIBILE', 2.4);
   bn.out = bn.in = null; bn.stage = 'pick'; renderBench();
 });
 function flushSubsNow() { // v110: uscendo dalla panchina a palla ferma partono tutti i cambi prenotati, insieme
@@ -4656,7 +4742,7 @@ function frameBody(now) {
     }
     updateCamera(dt, fadeLevel() > 0.95 || htSnap, tgt); htSnap = false;
     const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine
-    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); stadiumCull(rcam, rcam !== camera); /* v101: durante il volo tetto e tribune vicine sempre nascosti (lo sfarfallio era il doppio controllo, gia' tolto) */ /* v97: una sola volta per fotogramma (prima due: tribune e tetto accesi e spenti di continuo durante la gru) */ /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); /* v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) */ if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
+    if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); stadiumCull(rcam, rcam !== camera); if (LAB) { if (drone) { camDiagTail = 3; camDiag(rcam); } else if (camDiagTail > 0) { camDiagTail--; camDiag(rcam); } } /* v101: durante il volo tetto e tribune vicine sempre nascosti (lo sfarfallio era il doppio controllo, gia' tolto) */ /* v97: una sola volta per fotogramma (prima due: tribune e tetto accesi e spenti di continuo durante la gru) */ /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); /* v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) */ if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
     if (xfadeSnap) { xfadeSnap = false; xfadeStart(); } // v106: fine del volo: l'ultima immagine del volo sfuma su quella nuova (niente scatto)
   } // a schermo nero la telecamera salta sul pallone
   if (game && !replay) { // v90: suoni legati al cambio di situazione
