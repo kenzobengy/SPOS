@@ -115,12 +115,42 @@ export function createSpace(scene, HW, HL, goalH) {
   burst.rotation.x = -Math.PI / 2; burst.position.y = 0.05;
   white.add(wDisk, wRing, burst); group.add(white);
 
-  const st = { swallow: null, spit: null, t: 0 };
+  // v127: scia della palla, lampo e onda del buco nero
+  const TRAIL = 60, trM = new THREE.Matrix4(), trC = new THREE.Color();
+  const trail = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), TRAIL); trail.frustumCulled = false; trail.visible = false; trail.setColorAt(0, trC.setRGB(1, 1, 1));
+  const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture('rgba(255,250,235,1)'), blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false })); flash.visible = false;
+  const pulse = new THREE.Mesh(new THREE.RingGeometry(0.55, 1.25, 48), new THREE.MeshBasicMaterial({ map: diskTexture('rgba(255,244,220,1)', 'rgba(255,140,60,0.7)'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); pulse.rotation.x = -Math.PI / 4; pulse.visible = false;
+  group.add(trail, flash, pulse);
+  // avanzamento della spirale secondo per secondo, calcolato una volta: cosi' partita e replay (anche al rallentatore o tornando indietro) mostrano la stessa cosa
+  const T1 = 0.45, UT = [0]; { let u = 0; while (u < 1) { const sl = Math.min(1, Math.max(0, (u - 0.58) / 0.12)); u = Math.min(1, u + 0.42 / 120 * ((1 + u * 1.2) * (1 - sl) + 0.45 * sl)); UT.push(u); } } // dal terzo giro in poi rallenta
+  const U_END = (UT.length - 1) / 120, uAt = t => { if (t <= 0) return 0; const k = t * 120, i = Math.floor(k); return i >= UT.length - 1 ? 1 : UT[i] + (UT[i + 1] - UT[i]) * (k - i); };
+  const fxOff = () => { trail.visible = flash.visible = pulse.visible = false; for (const o of holes) o.h.scale.setScalar(1); };
+  function swallowDraw(w, ballMesh) {
+    flash.visible = pulse.visible = false;
+    // v127: spaghettificazione: 4 giri larghi che si stringono, scia luminosa, gli ultimi giri al rallentatore, poi lampo e pulsazione del buco
+    w.u = uAt(w.t - T1); w.e = Math.max(0, w.t - T1 - U_END);
+    const hx = 0, hy = goalH * 0.5, hz = w.s * (HL + 1.25), R0 = 4.6, tilt = -0.35 * w.s;
+    const at = u => { const ang = u * 4 * Math.PI * 2, f = u > 0.94 ? Math.max(0, (1 - u) / 0.06) : 1, e = (1 - Math.min(1, u / 0.94)) ** 0.85, r = (1.4 + (R0 - 1.4) * e) * f, rz = (1.32 + 0.65 * e) * f; // gli ultimi giri sfiorano l'orizzonte senza finirci dentro (si vedono)
+      return [hx + Math.cos(ang) * r, hy + Math.max(-0.95, Math.sin(ang) * r * Math.sin(tilt) * 0.6), hz + Math.sin(ang) * rz * Math.cos(tilt)]; };
+    const p0 = at(0); let px, py, pz, stretch = 1, thin = 1;
+    if (w.t < T1) { const k = w.t / T1; px = w.x + (p0[0] - w.x) * k; py = w.y + (p0[1] - w.y) * k; pz = w.z + (p0[2] - w.z) * k; }
+    else {
+      [px, py, pz] = at(w.u); stretch = 1 + w.u * 6; thin = Math.max(0.14, 1 - w.u * 0.82); }
+    ballMesh.position.set(px, py, pz);
+    if (stretch > 1.01) { const q = at(Math.min(1, w.u + 0.004)); if (w.u < 0.995) ballMesh.lookAt(q[0], q[1], q[2]); ballMesh.scale.set(w.sc * thin, w.sc * thin, w.sc * stretch * thin * 1.4); }
+    if (w.u > 0 && w.u < 1) { const len = 0.05 + w.u * 0.13; for (let i = 0; i < TRAIL; i++) { const f = i / TRAIL, q = at(Math.max(0, w.u - f * len)), z = 0.17 * (1 - f) * (0.45 + thin * 0.55); trM.makeScale(z, z, z).setPosition(q[0], q[1], q[2]); trail.setMatrixAt(i, trM); trail.setColorAt(i, trC.setRGB(1 - f * 0.1, (1 - f) ** 1.2 * 0.8 + 0.1, (1 - f) ** 3).multiplyScalar(1 - f)); }
+      trail.instanceMatrix.needsUpdate = trail.instanceColor.needsUpdate = true; trail.visible = true; } else trail.visible = false;
+    if (w.u >= 1) { ballMesh.visible = false; const o = holes[w.s < 0 ? 0 : 1], k = Math.min(1, w.e / 0.7);
+      flash.position.set(hx, hy, hz - w.s * 1.3); flash.visible = pulse.visible = k < 1; flash.scale.setScalar(3 + 9 * Math.min(1, w.e / 0.18)); flash.material.opacity = Math.max(0, 1 - w.e / 0.45);
+      pulse.position.copy(flash.position); pulse.scale.setScalar(1 + k * 6); pulse.material.opacity = (1 - k) * 0.9; w.big = true; o.h.scale.setScalar(1 + 0.35 * Math.sin(Math.min(1, w.e / 0.7) * Math.PI * 2) * (1 - k)); }
+  }
+  const st = { swallow: null, spit: null, t: 0, rp: false };
   return {
     group,
-    setOn(on) { group.visible = on; st.swallow = st.spit = null; },
+    setOn(on) { group.visible = on; st.swallow = st.spit = null; trail.visible = flash.visible = pulse.visible = false; for (const o of holes) o.h.scale.setScalar(1); },
     // da chiamare ogni fotogramma dopo aver messo la palla al suo posto: anima il gol e la ripresa
-    update(dt, g, ballMesh, live) {
+    // rp (replay): { x, y, z, t } = dove era la palla al gol e secondi passati da allora
+    update(dt, g, ballMesh, live, rp) {
       if (!group.visible) return;
       st.t += dt;
       for (const m of galaxies) m.rotateZ(m.userData.spin * dt);
@@ -130,33 +160,24 @@ export function createSpace(scene, HW, HL, goalH) {
       for (const p of planets) p.rotation.y += dt * 0.02;
       for (const o of holes) { o.disk.rotation.z += dt * 1.6; o.disk2.rotation.z -= dt * 0.9; }
       wRing.rotation.z -= dt * 0.8; const pul = 1 + Math.sin(st.t * 2.2) * 0.08; wDisk.scale.setScalar(pul);
+      if (rp) { if (!st.rp) { st.rp = true; } fxOff(); swallowDraw({ x: rp.x, y: rp.y, z: rp.z, s: Math.sign(rp.z) || 1, sc: ballMesh.scale.x, t: rp.t }, ballMesh); return; } // v127: anche nei replay la palla finisce nel buco nero
+      if (st.rp || !live) { st.rp = false; if (!st.swallow || !live) fxOff(); }
       if (!g || !live) return;
       // gol: la palla viene risucchiata a spirale dentro il buco nero, poi sparisce fino alla ripresa
       if (g.mode === 'goal') {
         if (!st.swallow) st.swallow = { x: ballMesh.position.x, y: ballMesh.position.y, z: ballMesh.position.z, s: Math.sign(g.ball.z) || 1, sc: ballMesh.scale.x, t: 0 };
-        // v90b: spaghettificazione: la palla entra nel disco di accrescimento, ci gira 3-4 volte sempre piu' veloce
-        // e piu' vicina al centro, allungandosi come uno spaghetto, poi sparisce nell'orizzonte
-        const w = st.swallow; w.t += dt;
-        const hx = 0, hy = goalH * 0.5, hz = w.s * (HL + 1.25), T1 = 0.45, T2 = 2.6;
-        let px, py, pz, stretch = 1, thin = 1;
-        if (w.t < T1) { const k = w.t / T1; const r0 = 2.7; px = w.x + (hx + r0 - w.x) * k; py = w.y + (hy - w.y) * k; pz = w.z + (hz - w.z) * k; }
-        else { const k = Math.min(1, (w.t - T1) / (T2 - T1)), turns = 3.5, ang = (k ** 1.6) * turns * Math.PI * 2, r = 2.7 * (1 - k) ** 0.8 + 0.05;
-          const tilt = -0.35 * w.s; px = hx + Math.cos(ang) * r; py = hy + Math.sin(ang) * r * Math.sin(tilt) * 0.9; pz = hz + Math.sin(ang) * r * Math.cos(tilt) * 0.35;
-          stretch = 1 + k * 6; thin = Math.max(0.12, 1 - k * 0.85); }
-        const prev = ballMesh.position.clone();
-        ballMesh.position.set(px, py, pz);
-        if (stretch > 1.01) { const d = ballMesh.position.clone().sub(prev); if (d.lengthSq() > 1e-6) { ballMesh.lookAt(ballMesh.position.clone().add(d)); } ballMesh.scale.set(w.sc * thin, w.sc * thin, w.sc * stretch * thin * 1.4); }
-        if (w.t >= T2) ballMesh.visible = false;
+        st.swallow.t += dt; swallowDraw(st.swallow, ballMesh);
         st.spit = { pending: true };
         return;
       }
+      if (st.swallow) { trail.visible = flash.visible = pulse.visible = false; for (const o of holes) o.h.scale.setScalar(1); }
       st.swallow = null;
       // ripresa dopo il gol: il buco bianco risputa la palla con un lampo
       if (st.spit && g.mode === 'restart' && g.restart && g.restart.type === 'kickoff') {
         const sp = st.spit; if (sp.pending) { sp.pending = false; sp.t = 0; }
         sp.t += dt; const k = Math.min(1, sp.t / 1.1);
         const sc = ballMesh.scale.x, y = Math.sin(k * Math.PI) * 4.2;
-        ballMesh.position.y += y; ballMesh.scale.setScalar(sc * Math.min(1, 0.15 + k * 1.2));
+        { const th = Math.max(0, 1 - k / 0.75) ** 1.5, wd = 1 - 0.82 * th, ln = 1 + th * 9; ballMesh.rotation.set(0, 0, 0); ballMesh.scale.set(sc * wd, sc * ln, sc * wd); ballMesh.position.y += y + 0.26 * sc * (ln - 1) * Math.min(1, k * 6); } // v127: esce come un filo che si accorcia e torna tondo
         burst.material.opacity = Math.max(0, 1 - k * 1.4); burst.scale.setScalar(1 + k * 9);
         wDisk.scale.setScalar(pul * (1 + (1 - k) * 1.5));
         if (k >= 1) st.spit = null;
