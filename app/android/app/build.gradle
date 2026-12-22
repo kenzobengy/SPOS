@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+def V = new File(rootDir, '../www/versione.txt').text.trim()
+android {
+  namespace 'it.peppe.superpeppe'
+  compileSdk 35
+  defaultConfig { minSdk 24; targetSdk 35; versionCode V.toInteger(); versionName V }
+  flavorDimensions 'gioco'
+  productFlavors {
+    peppe { dimension 'gioco'; applicationId 'it.peppe.superpeppe'; resValue 'string', 'app_name', 'Super Peppe' }
+    lab { dimension 'gioco'; applicationId 'it.peppe.superpeppe.lab'; resValue 'string', 'app_name', 'Super Peppe LAB' }
+    openlab { dimension 'gioco'; applicationId 'it.peppe.superpeppe.openlab'; resValue 'string', 'app_name', 'OpenLab' }
+  }
+  sourceSets { ['peppe', 'lab', 'openlab'].each { k -> getByName(k).assets.srcDirs = ["src/$k/assets"] } }
+  androidResources { noCompress 'mp3', 'ogg' }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  lint { checkReleaseBuilds false; abortOnError false }
+  buildTypes { release { minifyEnabled false } }
+}
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }

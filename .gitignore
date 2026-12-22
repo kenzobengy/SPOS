@@ -1,0 +1,12 @@
+app/www/
+app/uscita/
+app/.npm/
+app/desktop/node_modules/
+app/desktop/.lavoro/
+app/android/.gradle/
+app/android/**/build/
+app/android/app/src/peppe/
+app/android/app/src/lab/
+app/android/app/src/openlab/
+*.jks
+*.p12

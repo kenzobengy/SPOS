@@ -2824,7 +2824,7 @@ function carEnd() { carSel = null; if (carCam != null) { if (settings.camera !==
 const shirtUrl = {};
 const carUI = makeCarUI({ $, TEAMS, team: teamByKey, message: (...a) => message(...a), get SK_IT() { return SK_IT; },
   show: keep => { const f = focusIdx.car || 0, y = $('carbody').scrollTop; showMenu('car'); focusIdx.car = keep ? f : 0; renderFocus(); $('carbody').scrollTop = keep ? y : 0; },
-  menu: () => { league = null; showMenu('menu'); }, train: C => { league = C.L; trLeague = true; trFrom = 'car'; openTrain(); }, play: (C, st) => careerPlay(C, st),
+  menu: () => { league = null; showMenu('menu'); }, download: (blob, name) => dlBlob(blob, name), train: C => { league = C.L; trLeague = true; trFrom = 'car'; openTrain(); }, play: (C, st) => careerPlay(C, st),
   trial: () => { renderCareer(); showMenu('career'); focusIdx.career = 0; renderFocus(); },
   shirt: k => shirtUrl[k] || (shirtUrl[k] = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 52; paintShirt(cv.getContext('2d'), kitCols(teamByKey(k).home), 52, 52); return cv.toDataURL(); })()),
   face: p => faceIcon({ ...p, id: 0 }, 'CARRIERA') });
@@ -3087,8 +3087,9 @@ function showLeagueStart() {
   showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus();
 }
 // v93: salvataggi con nome
-$('lgsave').addEventListener('click', () => { if (!league) return; const T = teamByKey(league.me);
-  const name = prompt('Nome del salvataggio:', `${T.name} giornata ${league.round + 1}`); if (!name) return;
+const askText = (t, d) => window.SPOS_PROMPT ? window.SPOS_PROMPT(t, d) : Promise.resolve(prompt(t, d)); // v139: nelle app installate la domanda e' nostra (Electron non ha prompt)
+$('lgsave').addEventListener('click', async () => { if (!league) return; const T = teamByKey(league.me);
+  const name = await askText('Nome del salvataggio:', `${T.name} giornata ${league.round + 1}`); if (!name) return;
   message(LG.saveAs(league, name.trim().slice(0, 40)) ? 'CAMPIONATO SALVATO' : 'SALVATAGGIO NON RIUSCITO', 1.6); });
 $('lgload').addEventListener('click', () => showSlots());
 // v100: il campionato si puo' anche portare fuori dal browser come file .json (e ricaricarlo, anche su un altro computer)

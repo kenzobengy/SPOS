@@ -30,6 +30,10 @@ function modern(C) { // carriere cominciate con la v132: si aggiungono i campion
   if (!C.done && !C.sched.some(e => e.t === 'N')) { const nr = C.L.rounds.length, from = C.L.round + 1, S0 = C.sched, out = []; for (const e of S0) { if (e.t === 'L') for (const x of EXTRA.filter(x => x.t !== 'T')) if (Math.round(x.a * nr / 38) === e.k && e.k > from) out.push({ t: x.t, k: x.k }); out.push(e); } C.sched = out; }
   if (!C.done && !C.nt) addFinals(C); return C;
 }
+// v139: la carriera si porta fuori con un file (e si rimette dentro, anche su un altro dispositivo)
+export const exportC = C => JSON.stringify({ app: 'SPOS', kind: 'career', v: 1, saved: new Date().toISOString(), C });
+export function importC(txt) { const d = JSON.parse(txt), C = d && d.kind === 'career' ? d.C : null; if (!C || !KEYS[C.mode] || !C.L || !C.L.table || !C.comp || !byKey[C.me] || (C.mode === 'player' && !C.pl)) throw new Error('file non valido');
+  const old = localStorage.getItem(KEYS[C.mode]); localStorage.setItem(KEYS[C.mode], JSON.stringify(C)); const N = loadC(C.mode); if (!N) { if (old) localStorage.setItem(KEYS[C.mode], old); else localStorage.removeItem(KEYS[C.mode]); throw new Error('file non valido'); } return N; }
 export function clearC(mode) { try { localStorage.removeItem(KEYS[mode]); } catch (e) {} }
 
 const poisson = l => { let k = 0, p = Math.exp(-l), s = p; const u = rnd(); while (u > s && k < 9) { k++; p *= l / k; s += p; } return k; };

@@ -1,0 +1,2 @@
+{ "name": "superpeppe", "version": "0.0.1", "private": true, "description": "Super Peppe Old-school Soccer", "author": "Giuseppe Madonia", "main": "main.js",
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" } }

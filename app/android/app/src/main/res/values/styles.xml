@@ -1,0 +1,5 @@
+<resources>
+  <color name="fondo">#10260E</color>
+  <color name="fondo_icona">#1C3A17</color>
+  <style name="Gioco" parent="android:Theme.Material.NoActionBar.Fullscreen"><item name="android:windowBackground">@color/fondo</item></style>
+</resources>
