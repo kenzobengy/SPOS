@@ -1,0 +1,210 @@
+// v131: maglie disegnate squadra per squadra (casa e trasferta): Serie A 96/97 + Palermo, Serie A e Liga 25/26. Niente stemmi ne' sponsor.
+// Ogni divisa: shirt = colore base; stripes = secondo colore principale (solo se pesa quanto il primo: serve per capire quando due maglie si somigliano);
+// pat = disegni sul busto; slv = maniche; trim = colletto; acc = colore che accompagna (stemmino, bandiere).
+// Busto: x da -0.5 a 0.5 (0 = davanti al centro, +-0.25 = fianchi, +-0.5 = dietro al centro), y da 0 (spalle) a 1 (vita).
+const W = 0xf4f4f4, K = 0x1b1b1b, B = 0x2350c8, N = 0x1b2a5e, R = 0xd8262a, G = 0x7a1f2b, Y = 0xf2d21e, A = 0x7eb6e8, V = 0x5b2a86, E = 0x2e8b3a, O = 0xf07818, S = 0x9a9a9a, C = 0xf0e8d4;
+const NAP = 0x3f9fe2, ROMA = 0x8b1a1a;
+const p = (shirt, shorts, socks, x = {}) => ({ type: x.stripes != null ? 2 : 0, shirt, stripes: shirt, shorts, socks, cols: [0, 0], ...x });
+export const KITS = {
+  // ---------- 96/97 ----------
+  MILAN: { away: p(W, W, W, { pat: [['centre', [R, K], 0.1]], slv: { ops: [['cuff', R], ['cuff2', K]] }, acc: R, trim: R }) },
+  ATALANTA: { away: p(W, B, W, { pat: [['band', 0.36, 0.2, [B, K]]], acc: B, trim: B }) },
+  BOLOGNA: { away: p(W, W, W, { pat: [['sash', [R, B], 0.2]], acc: R, trim: B }) },
+  CAGLIARI: { home: p(R, B, B, { stripes: B, pat: [['halves', R, B]], slv: { c: [B, R] }, trim: N }), away: p(W, B, W, { slv: { ops: [['cuff', R], ['cuff2', B]] }, acc: R, trim: B }) },
+  FIORENTINA: { away: p(W, W, W, { slv: { ops: [['line', V, 0.9]] }, acc: V, trim: V }) },
+  INTER: { away: p(W, W, W, { pat: [['band', 0.34, 0.24, [B, K, B, K]]], slv: { ops: [['hoop', [B, K, B], 0.45, 0.3]] }, acc: B, trim: B }) },
+  JUVENTUS: { away: p(B, B, B, { pat: [['shoulders', Y, 0.24]], slv: { ops: [['top', Y, 0.55], ['cuff', Y]] }, acc: Y, trim: Y }) },
+  LAZIO: { away: p(Y, N, Y, { slv: { c: [N, N] }, acc: N, trim: N }) },
+  NAPOLI: { home: p(NAP, W, NAP, { pat: [['diamonds', W, 0.44, 0.2]], slv: { ops: [['hoop', [B], 0.45, 0.12]] }, acc: W, trim: W }), away: p(W, NAP, W, { pat: [['shoulders', NAP, 0.16], ['spikes', NAP, 0.16, 0.3]], slv: { ops: [['top', NAP, 0.35]] }, acc: NAP, trim: NAP }) },
+  PARMA: { home: p(W, W, W, { pat: [['shoulders', B, 0.25], ['shoulders', Y, 0.2]], slv: { ops: [['top', Y, 0.3], ['hoop', [B, W, Y, B], 0.3, 0.4]] }, acc: B, trim: B }), away: p(Y, B, Y, { slv: { c: [B, B] }, acc: B, trim: B }) },
+  PERUGIA: { home: p(R, R, R, { pat: [['pins', [W], 8, 0.014]], acc: W, trim: W }), away: p(0xb9bcc2, 0xb9bcc2, 0xb9bcc2, { pat: [['pins', [R, W], 8, 0.022]], acc: R, trim: R }) },
+  PIACENZA: { away: p(W, W, W, { slv: { ops: [['cuff', R], ['cuff2', O]] }, acc: R, trim: R }) },
+  REGGIANA: { home: p(G, G, G, { pat: [['pins', [B], 12, 0.016]], acc: B, trim: B }), away: p(B, B, B, { acc: G, trim: G }) },
+  ROMA: { away: p(W, W, W, { pat: [['pins', [ROMA, O], 6, 0.034]], acc: ROMA, trim: ROMA }) },
+  SAMPDORIA: { home: p(B, W, W, { pat: [['band', 0.36, 0.26, [W, R, K, W]]], acc: W, trim: W }), away: p(W, B, W, { pat: [['band', 0.36, 0.26, [B, R, K, B]]], acc: B, trim: B }) },
+  UDINESE: { away: p(B, B, B, { slv: { ops: [['cuff', W]] }, acc: W, trim: W }) },
+  VERONA: { home: p(N, N, N, { pat: [['band', 0.38, 0.2, [Y]]], acc: Y, trim: Y }), away: p(Y, Y, Y, { slv: { ops: [['cuff', N]] }, acc: N, trim: N }) },
+  VICENZA: { away: p(W, R, W, { slv: { ops: [['cuff', R]] }, acc: R, trim: R }) },
+  PALERMO: { away: p(W, W, W, { pat: [['pins', [0xf4a6c8, K], 8, 0.012]], acc: 0xf4a6c8, trim: 0xf4a6c8 }) },
+  // ---------- Serie A 25/26 ----------
+  OROBICA: { away: p(C, C, C, { pat: [['fade', [K, B], 8, 0.35, 1]], acc: B, trim: K }) },
+  FELSINA: { away: p(W, W, W, { pat: [['pins', [R, N], 10, 0.01]], acc: R, trim: N }) },
+  CASTEDDU: { home: p(R, B, B, { stripes: B, pat: [['quarters', R, B]], slv: { c: [R, B] }, trim: B }), away: p(W, W, W, { pat: [['centre', [R, W, B], 0.06]], acc: R, trim: R }) },
+  CREMONA: { away: p(W, W, W, { pat: [['sides', [R, S], 0.035]], slv: { ops: [['cuff', R], ['cuff2', S]] }, acc: R, trim: R }) },
+  AMBROSIANA: { away: p(W, W, W, { pat: [['lattice', [0xbcd6ee, A], 0.01]], acc: B, trim: B }) },
+  FIRENZE: { home: p(V, V, V, { pat: [['sides', [W], 0.055]], acc: W, trim: W }), away: p(W, W, W, { slv: { ops: [['cuff', V]] }, acc: V, trim: V }) },
+  ZEBRE: { away: p(0x8fc3dc, 0x8fc3dc, 0x8fc3dc, { pat: [['shoulders', 0xd8e84a, 0.23]], slv: { ops: [['line', 0xd8e84a, 0.4]] }, acc: 0xd8e84a, trim: 0xd8e84a }) },
+  AQUILE: { away: p(0xf1efe6, 0xf1efe6, 0xf1efe6, { slv: { ops: [['cuff', N]] }, acc: N, trim: N }) },
+  SALENTO: { home: p(Y, B, R, { pat: [['fade', [R], 7, 0.45, 1]], acc: R, trim: R }), away: p(W, W, W, { pat: [['band', 0.36, 0.24, [R, Y, Y, Y, B]]], slv: { ops: [['cuff', Y]] }, acc: Y, trim: Y }) },
+  GRIFONE: { home: p(R, N, N, { stripes: N, pat: [['halves', R, N]], slv: { c: [N, R], ops: [['cuff', Y]] }, trim: Y }), away: p(W, W, W, { pat: [['cross', R, 0.075, 0.42, 0.15]], acc: R, trim: R }) },
+  DIAVOLI: { away: p(W, W, W, { slv: { ops: [['cuff', R], ['cuff2', K]] }, acc: R, trim: R }) },
+  PARTENOPE: { home: p(NAP, W, NAP, { acc: W, trim: W }), away: p(0xdcc79a, 0xdcc79a, 0xdcc79a, { acc: NAP, trim: 0x8a6f3e }) },
+  DUCALE: { home: p(W, W, W, { pat: [['cross', K, 0.085, 0.4, 0.17]], slv: { ops: [['cuff', Y], ['cuff2', B]] }, acc: K, trim: K }), away: p(Y, B, Y, { stripes: B, pat: [['hoops', 8, Y, B]], trim: B }) },
+  LARIO: { home: p(B, W, B, { acc: W, trim: W }), away: p(W, W, W, { pat: [['shoulders', B, 0.22], ['sides', [B], 0.035]], acc: B, trim: B }) },
+  LUPI: { home: p(ROMA, ROMA, ROMA, { pat: [['sides', [Y], 0.03]], slv: { ops: [['line', Y, 0.5]] }, acc: Y, trim: Y }), away: p(O, O, O, { pat: [['bolt', ROMA]], acc: ROMA, trim: ROMA }) },
+  TORRE: { away: p(Y, Y, Y, { slv: { ops: [['cuff', K], ['cuff2', B]] }, acc: B, trim: K }) },
+  NEROVERDI: { away: p(0xf6f1e2, 0xf6f1e2, 0xf6f1e2, { pat: [['sides', [E], 0.045]], slv: { ops: [['cuff', K]] }, acc: E, trim: K }) },
+  TORO: { away: p(W, W, W, { pat: [['sides', [G], 0.055]], slv: { ops: [['veins', G]] }, acc: G, trim: G }) },
+  FRIULI: { away: p(0xa9cbe6, 0xa9cbe6, 0xa9cbe6, { pat: [['shards', [W, 0x7fb0d8]]], slv: { ops: [['cuff', N]] }, acc: N, trim: N }) },
+  SCALIGERI: { home: p(B, B, B, { pat: [['sides', [Y], 0.03]], slv: { ops: [['cuff', Y]] }, acc: Y, trim: Y }), away: p(0xf8e71c, 0xf8e71c, 0xf8e71c, { slv: { ops: [['cuff', B]] }, acc: B, trim: B }) },
+  // ---------- Liga 25/26 ----------
+  FRANJIRROJOS: { home: p(W, W, W, { pat: [['sash', [R], 0.17]], acc: R, trim: R }), away: p(R, R, R, { pat: [['bolt', K]], slv: { ops: [['cuff', K]] }, acc: K, trim: K }) },
+  GRANOTAS: { away: p(W, W, W, { stripes: B, pat: [['stripes', 8, B, W]], trim: B }) },
+  LEONES: { away: p(N, N, N, { pat: [['shoulders', 0x35c4c0, 0.22]], slv: { ops: [['cuff', 0x35c4c0]] }, acc: 0x35c4c0, trim: 0x35c4c0 }) },
+  COLCHONEROS: { away: p(N, N, N, { pat: [['sidebolt', Y]], acc: Y, trim: Y }) },
+  BLAUGRANA: { away: p(0xd9b45a, 0xd9b45a, 0xd9b45a, { slv: { ops: [['cuff', 0x3a1f7a]] }, acc: 0x3a1f7a, trim: 0x3a1f7a }) },
+  CELESTES: { away: p(N, N, N, { pat: [['sash', [W], 0.17]], acc: W, trim: W }) },
+  BERMELLONS: { home: p(0xc01f2a, K, K, { pat: [['centre', [K], 0.07]], slv: { ops: [['cuff', K]] }, acc: K, trim: K }), away: p(W, W, W, { pat: [['centre', [R, K, R], 0.09]], slv: { ops: [['cuff', K]] }, acc: R, trim: K }) },
+  SUBMARINO: { home: p(Y, Y, Y, { slv: { ops: [['cuff', B]] }, acc: B, trim: B }), away: p(C, C, C, { slv: { ops: [['cuff', G]] }, acc: G, trim: G }) },
+  CARBAYONES: { home: p(B, W, B, { slv: { ops: [['cuff', 0xd9b45a]] }, acc: W, trim: 0xd9b45a }), away: p(B, B, B, { stripes: Y, pat: [['stripes', 8, B, Y]], trim: B }) },
+  ONYAR: { home: p(W, W, W, { pat: [['pins', [R], 12, 0.026]], acc: R, trim: R }), away: p(Y, Y, Y, { slv: { ops: [['cuff', K]] }, acc: K, trim: K }) },
+  BABAZORROS: { away: p(W, W, W, { pat: [['drops', [K, B], 0.62]], acc: B, trim: B }) },
+  VERDIBLANCOS: { home: p(E, W, E, { stripes: W, trim: W }), away: p(A, A, A, { pat: [['sash', [E, W, E], 0.24]], slv: { ops: [['cuff', E]] }, acc: E, trim: E }) },
+  ROJILLOS: { home: p(R, N, N, { acc: N, trim: N }), away: p(E, E, E, { slv: { ops: [['cuff', R]] }, acc: R, trim: R }) },
+  MERENGUES: { away: p(N, N, N, { acc: W, trim: W }) },
+  DONOSTIA: { away: p(0x3a3d42, 0x3a3d42, 0x3a3d42, { pat: [['sides', [0xc4c8cc], 0.045], ['shoulders', 0xc4c8cc, 0.21]], acc: 0xc4c8cc, trim: 0xc4c8cc }) },
+  NERVION: { home: p(W, W, K, { slv: { ops: [['cuff', R]] }, acc: R, trim: R }), away: p(R, R, R, { slv: { ops: [['cuff', W]] }, acc: W, trim: W }) },
+  FRANJIVERDES: { home: p(W, W, W, { pat: [['band', 0.38, 0.2, [E]]], acc: E, trim: E }), away: p(K, K, K, { pat: [['chev', [E, W, E], 0.3]], slv: { ops: [['cuff', E]] }, acc: E, trim: E }) },
+  PERICOS: { away: p(C, C, C, { slv: { ops: [['cuff', B]] }, acc: B, trim: B }) },
+  TURIA: { home: p(W, K, W, { slv: { ops: [['cuff', O]] }, acc: K, trim: K }), away: p(0xc0281e, 0xc0281e, 0xc0281e, { slv: { ops: [['cuff', O]] }, acc: O, trim: O }) },
+  AZULONES: { home: p(B, B, B, { acc: W, trim: W }), away: p(R, R, R, { acc: W, trim: W }) },
+  // ---------- Serie B 25/26 ----------
+  GALLETTI: { home: p(W, R, W, { acc: R, trim: R, slv: { ops: [['cuff', R]] } }), away: p(R, R, R, { acc: W, trim: W }) },
+  TRICOLLI: { home: p(Y, R, Y, { stripes: R, pat: [['stripes', 10, R, Y]], slv: { c: [R, R] }, trim: Y }), away: p(W, W, W, { pat: [['band', 0.38, 0.18, [R, Y]]], acc: R, trim: R }) },
+  REGIA: { home: p(G, B, G, { acc: W, trim: W }), away: p(W, W, W, { slv: { ops: [['cuff', G]] }, acc: G, trim: G }) },
+  CAVALLUCCI: { home: p(W, K, W, { acc: K, trim: K, slv: { ops: [['cuff', K]] } }), away: p(K, K, K, { acc: W, trim: W }) },
+  CANARINI: { home: p(Y, B, Y, { acc: B, trim: B, slv: { ops: [['cuff', B]] } }), away: p(B, Y, B, { acc: Y, trim: Y }) },
+  BRIANZA: { home: p(R, R, R, { pat: [['centre', [W], 0.03]], acc: W, trim: W }), away: p(W, W, W, { pat: [['centre', [R], 0.03]], acc: R, trim: R }) },
+  MARMIFERI: { home: p(B, B, B, { acc: Y, trim: Y, slv: { ops: [['cuff', Y]] } }), away: p(W, W, W, { pat: [['band', 0.38, 0.18, [Y, B]]], acc: B, trim: B }) },
+  VALDELSA: { home: p(B, W, B, { acc: W, trim: W }), away: p(W, B, W, { acc: B, trim: B }) },
+  CIOCIARI: { home: p(Y, B, Y, { acc: B, trim: B, slv: { c: [B, B] } }), away: p(W, W, W, { pat: [['sides', [B, Y], 0.04]], acc: B, trim: B }) },
+  PANORMUS: { home: p(0xf4a6c8, K, K, { acc: K, trim: K, slv: { ops: [['cuff', K]] } }), away: p(K, K, K, { acc: 0xf4a6c8, trim: 0xf4a6c8, slv: { ops: [['cuff', 0xf4a6c8]] } }) },
+  DELFINI: { home: p(W, W, W, { stripes: A, pat: [['stripes', 10, A, W]], trim: B }), away: p(N, N, N, { acc: A, trim: A }) },
+  VIRGILIANI: { home: p(W, W, W, { pat: [['sash', [R], 0.18]], acc: R, trim: R }), away: p(R, R, R, { pat: [['sash', [W], 0.18]], acc: W, trim: W }) },
+  PATAVIUM: { home: p(W, W, W, { slv: { ops: [['cuff', R]] }, acc: R, trim: R }), away: p(R, R, R, { acc: W, trim: W }) },
+  DORIANI: { home: p(B, W, B, { pat: [['band', 0.36, 0.26, [W, R, K, W]]], acc: W, trim: W }), away: p(W, B, W, { pat: [['band', 0.36, 0.26, [B, R, K, B]]], acc: B, trim: B }) },
+  CHIAVARI: { home: p(W, W, A, { stripes: A, pat: [['stripes', 10, A, W]], trim: A }), away: p(O, O, O, { acc: G, trim: G }) },
+  AQUILOTTI: { home: p(W, K, W, { slv: { ops: [['cuff', K]] }, acc: K, trim: K }), away: p(K, W, K, { acc: W, trim: W }) },
+  VESPE: { home: p(Y, B, Y, { stripes: B, pat: [['stripes', 10, B, Y]], trim: B }), away: p(W, W, W, { pat: [['band', 0.38, 0.2, [Y, B]]], acc: B, trim: B }) },
+  DOLOMITI: { home: p(W, R, W, { slv: { c: [R, R] }, acc: R, trim: R }), away: p(K, K, K, { acc: R, trim: R }) },
+  LAGUNA: { home: p(K, K, K, { slv: { ops: [['cuff', O], ['cuff2', E]] }, acc: O, trim: O }), away: p(W, W, W, { slv: { ops: [['cuff', O], ['cuff2', E]] }, acc: O, trim: K }) },
+  IRPINIA: { home: p(E, E, E, { acc: W, trim: W, slv: { ops: [['cuff', W]] } }), away: p(W, W, W, { pat: [['band', 0.4, 0.14, [E]]], acc: E, trim: E }) },
+  // ---------- Europa 25/26 ----------
+  HIGHBURY: { home: p(R, W, W, { slv: { c: [W, W], ops: [['cuff', R]] }, acc: W, trim: W }), away: p(N, N, N, { acc: Y, trim: Y }) },
+  'KINGS ROAD': { home: p(B, B, W, { acc: W, trim: W }), away: p(C, C, C, { slv: { ops: [['cuff', E], ['cuff2', R]] }, acc: E, trim: E }) },
+  MERSEYSIDE: { home: p(0xc8102e, 0xc8102e, 0xc8102e, { acc: W, trim: W, slv: { ops: [['cuff', W]] } }), away: p(C, K, C, { acc: R, trim: R }) },
+  SKYBLUES: { home: p(A, W, A, { pat: [['sash', [W], 0.1]], acc: W, trim: W }), away: p(K, K, K, { acc: S, trim: S }) },
+  TRAFFORD: { home: p(R, W, K, { acc: K, trim: K, slv: { ops: [['cuff', K]] } }), away: p(0xe6dcf0, 0xe6dcf0, 0xe6dcf0, { acc: V, trim: V }) },
+  TYNESIDE: { home: p(W, K, K, { stripes: K, pat: [['stripes', 10, K, W]], slv: { c: [K, K] }, trim: K }), away: p(0x2f6f5a, 0x2f6f5a, 0x2f6f5a, { acc: W, trim: W }) },
+  'WHITE LANE': { home: p(W, N, W, { acc: N, trim: N, slv: { ops: [['cuff', N]] } }), away: p(K, K, K, { acc: S, trim: S }) },
+  VILLANS: { home: p(G, W, A, { slv: { c: [A, A] }, acc: A, trim: A }), away: p(K, K, K, { acc: G, trim: G }) },
+  BAVARIA: { home: p(R, R, R, { pat: [['chev', [0xb01020], 0.35]], acc: W, trim: W }), away: p(W, W, W, { acc: R, trim: R, slv: { ops: [['cuff', R]] } }) },
+  WESTFALIA: { home: p(Y, K, Y, { pat: [['pins', [K], 8, 0.014]], slv: { ops: [['cuff', K]] }, acc: K, trim: K }), away: p(K, K, K, { acc: Y, trim: Y, slv: { ops: [['cuff', Y]] } }) },
+  ADLER: { home: p(R, K, K, { stripes: K, pat: [['stripes', 12, K, R]], trim: K }), away: p(W, W, W, { acc: R, trim: K }) },
+  WERKSELF: { home: p(R, K, R, { slv: { c: [K, K] }, acc: K, trim: K }), away: p(W, W, W, { slv: { ops: [['cuff', R]] }, acc: R, trim: R }) },
+  PARISII: { home: p(N, N, N, { pat: [['centre', [W, R, W], 0.13]], acc: R, trim: W }), away: p(W, W, W, { pat: [['centre', [N, R, N], 0.05]], acc: R, trim: N }) },
+  PHOCEENS: { home: p(W, W, W, { slv: { ops: [['cuff', 0x4db8e8]] }, acc: 0x4db8e8, trim: 0x4db8e8 }), away: p(0x2a7fc0, 0x2a7fc0, 0x2a7fc0, { acc: W, trim: W }) },
+  PRINCIPATO: { home: p(W, W, W, { stripes: R, pat: [['diagonal', R]], slv: { c: [R, W] }, trim: R }), away: p(N, N, N, { acc: Y, trim: Y }) },
+  GODENZONEN: { home: p(W, W, W, { pat: [['centre', [R], 0.2]], acc: R, trim: R }), away: p(N, N, N, { acc: A, trim: A }) },
+  BOEREN: { home: p(R, K, W, { stripes: W, pat: [['stripes', 10, R, W]], slv: { c: [R, R] }, trim: K }), away: p(K, K, K, { acc: R, trim: R }) },
+  'DE KUIP': { home: p(R, K, K, { stripes: W, pat: [['halves', R, W]], slv: { c: [R, W] }, trim: K }), away: p(K, K, K, { acc: E, trim: E }) },
+  LEOES: { home: p(E, K, E, { stripes: W, pat: [['hoops', 9, E, W]], trim: E }), away: p(K, K, K, { acc: E, trim: E, slv: { ops: [['cuff', E]] } }) },
+  AGUIAS: { home: p(0xd01424, W, R, { acc: W, trim: W }), away: p(W, W, W, { acc: R, trim: R, slv: { ops: [['cuff', R]] } }) },
+  DRAGOES: { home: p(W, B, W, { stripes: B, pat: [['stripes', 8, B, W]], trim: B }), away: p(K, K, K, { acc: O, trim: O }) },
+  BLAUWZWART: { home: p(B, K, K, { stripes: K, pat: [['stripes', 10, K, B]], trim: K }), away: p(W, W, W, { acc: B, trim: B }) },
+  'SAINT GILLES': { home: p(Y, B, Y, { slv: { c: [B, B] }, acc: B, trim: B }), away: p(W, W, W, { pat: [['band', 0.38, 0.14, [Y, B]]], acc: B, trim: B }) },
+  ASLAN: { home: p(0xf5a623, 0xa01020, 0xa01020, { stripes: 0xa01020, pat: [['halves', 0xa01020, 0xf5a623]], slv: { c: [0xf5a623, 0xa01020] }, trim: 0xa01020 }), away: p(W, W, W, { slv: { ops: [['cuff', 0xa01020], ['cuff2', 0xf5a623]] }, acc: 0xa01020, trim: 0xa01020 }) },
+  THRYLOS: { home: p(R, R, R, { stripes: W, pat: [['stripes', 10, R, W]], slv: { c: [R, R] }, trim: W }), away: p(N, N, N, { acc: R, trim: R }) },
+  KOBENHAVN: { home: p(W, W, W, { slv: { ops: [['cuff', B]] }, acc: B, trim: B }), away: p(K, K, K, { acc: W, trim: W }) },
+  ARTICO: { home: p(Y, Y, Y, { acc: K, trim: K, slv: { ops: [['cuff', K]] } }), away: p(W, K, W, { acc: Y, trim: K }) },
+  PRAHA: { home: p(R, W, W, { stripes: W, pat: [['halves', R, W]], slv: { c: [R, W] }, trim: R }), away: p(K, K, K, { acc: R, trim: R }) },
+  AFRODITE: { home: p(B, B, B, { acc: W, trim: W, slv: { ops: [['cuff', W]] } }), away: p(W, W, W, { acc: B, trim: B }) },
+  KARABAKH: { home: p(K, K, K, { slv: { ops: [['cuff', W]] }, acc: W, trim: W }), away: p(W, W, W, { acc: K, trim: K }) },
+  STEPPA: { home: p(Y, K, Y, { stripes: K, pat: [['stripes', 8, K, Y]], trim: K }), away: p(W, W, W, { acc: Y, trim: K }) },
+  PARKHEAD: { home: p(0x178a43, W, W, { stripes: W, pat: [['hoops', 9, 0x178a43, W]], trim: W }), away: p(K, K, K, { acc: E, trim: E, slv: { ops: [['cuff', E]] } }) },
+  // ---------- nazionali ----------
+  N_ITALIA: { home: p(0x1f5fc4, W, 0x1f5fc4, { slv: { ops: [['cuff', E], ['cuff2', R]] }, acc: W, trim: W }), away: p(W, B, W, { acc: B, trim: B }) },
+  N_FRANCIA: { home: p(0x223a8c, W, R, { acc: R, trim: W }), away: p(W, 0x223a8c, W, { acc: 0x223a8c, trim: 0x223a8c }) },
+  N_SPAGNA: { home: p(0xc8102e, N, N, { slv: { ops: [['cuff', Y]] }, acc: Y, trim: Y }), away: p(C, C, C, { acc: R, trim: R }) },
+  N_GERMANIA: { home: p(W, K, W, { pat: [['band', 0.36, 0.15, [K, R, Y]]], acc: K, trim: K }), away: p(N, N, N, { acc: A, trim: A }) },
+  N_INGHILTERRA: { home: p(W, N, W, { acc: N, trim: N }), away: p(R, W, R, { acc: W, trim: W }) },
+  N_PORTOGALLO: { home: p(0xb8121f, E, 0xb8121f, { slv: { ops: [['cuff', E]] }, acc: E, trim: E }), away: p(W, W, W, { pat: [['band', 0.38, 0.14, [E, R]]], acc: E, trim: E }) },
+  N_OLANDA: { home: p(O, W, O, { acc: K, trim: K }), away: p(N, N, N, { acc: O, trim: O }) },
+  N_BELGIO: { home: p(0xc8102e, 0xc8102e, 0xc8102e, { slv: { ops: [['cuff', K], ['cuff2', Y]] }, acc: K, trim: K }), away: p(A, 0x7a5230, W, { acc: W, trim: W }) },
+  N_CROAZIA: { home: p(W, W, B, { stripes: R, pat: [['checks', R]], slv: { c: [R, W] }, trim: B }), away: p(N, N, N, { acc: R, trim: R }) },
+  N_SVIZZERA: { home: p(R, W, R, { acc: W, trim: W }), away: p(W, W, W, { acc: R, trim: R }) },
+  N_DANIMARCA: { home: p(0xc8102e, W, 0xc8102e, { slv: { ops: [['cuff', W]] }, acc: W, trim: W }), away: p(W, 0xc8102e, W, { acc: R, trim: R }) },
+  N_SVEZIA: { home: p(Y, B, Y, { slv: { ops: [['cuff', B]] }, acc: B, trim: B }), away: p(N, N, N, { acc: Y, trim: Y }) },
+  N_NORVEGIA: { home: p(R, W, N, { pat: [['cross', W, 0.09, 0.42, 0.18], ['cross', N, 0.045, 0.42, 0.09]], acc: N, trim: W }), away: p(W, N, W, { acc: N, trim: N }) },
+  N_POLONIA: { home: p(W, R, W, { acc: R, trim: R }), away: p(R, W, R, { acc: W, trim: W }) },
+  N_SERBIA: { home: p(0xb8202a, 0xb8202a, 0xb8202a, { acc: B, trim: W }), away: p(W, W, W, { acc: R, trim: B }) },
+  N_TURCHIA: { home: p(W, W, W, { pat: [['band', 0.38, 0.2, [R]]], acc: R, trim: R }), away: p(R, R, R, { pat: [['band', 0.38, 0.2, [W]]], acc: W, trim: W }) },
+  N_ARGENTINA: { home: p(W, K, W, { stripes: A, pat: [['stripes', 10, A, W]], trim: K }), away: p(N, N, N, { acc: A, trim: A }) },
+  N_BRASILE: { home: p(Y, B, W, { slv: { ops: [['cuff', E]] }, acc: E, trim: E }), away: p(B, W, B, { acc: Y, trim: Y }) },
+  N_URUGUAY: { home: p(A, K, K, { acc: K, trim: W }), away: p(W, W, W, { acc: A, trim: A }) },
+  N_COLOMBIA: { home: p(Y, B, R, { slv: { ops: [['cuff', R], ['cuff2', B]] }, acc: B, trim: B }), away: p(K, K, K, { acc: Y, trim: Y }) },
+  N_MESSICO: { home: p(0x1a7a4a, W, R, { acc: R, trim: W }), away: p(W, W, W, { acc: E, trim: E }) },
+  N_STATI_UNITI: { home: p(W, N, W, { pat: [['sides', [R, N], 0.04]], acc: N, trim: N }), away: p(N, N, N, { acc: R, trim: R }) },
+  N_GIAPPONE: { home: p(0x1a3fa0, W, 0x1a3fa0, { acc: W, trim: W }), away: p(W, W, W, { pat: [['bolt', 0x8fb4e8]], acc: B, trim: B }) },
+  N_MAROCCO: { home: p(0xb8121f, E, 0xb8121f, { slv: { ops: [['cuff', E]] }, acc: E, trim: E }), away: p(W, W, W, { acc: E, trim: E }) },
+};
+export function applyKits(teams) { for (const t of teams) { const k = KITS[t.key]; if (k) { if (k.home) t.home = k.home; if (k.away) t.away = k.away; } } return teams; }
+
+const hx = n => '#' + n.toString(16).padStart(6, '0');
+// disegna il busto srotolato (davanti al centro) in un riquadro w x h
+export function paintTorso(c, k, w, h) {
+  const X = x => (x + 0.5) * w, Yy = y => y * h, rect = (col, x0, x1, y0, y1) => { c.fillStyle = hx(col); c.fillRect(X(x0), Yy(y0), (x1 - x0) * w, (y1 - y0) * h); };
+  const wrap = f => { for (const d of [-1, 0, 1]) f(d); }; // continuo sulla schiena
+  const poly = (col, pts) => wrap(d => { c.fillStyle = hx(col); c.beginPath(); pts.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](X(x + d), Yy(y))); c.closePath(); c.fill(); });
+  rect(k.shirt, -0.5, 0.5, 0, 1);
+  if (!k.pat && k.type !== 0 && k.stripes != null && k.stripes !== k.shirt) { for (let i = 0; i < 6; i++) rect(k.stripes, -0.5 + i / 6 + 1 / 12, -0.5 + (i + 1) / 6, 0, 1); return; }
+  for (const [op, ...a] of k.pat || []) {
+    if (op === 'band') { const [y, hh, cs] = a; cs.forEach((q, i) => rect(q, -0.5, 0.5, y + hh * i / cs.length, y + hh * (i + 1) / cs.length)); }
+    else if (op === 'halves') { rect(a[0], -0.5, 0, 0, 1); rect(a[1], 0, 0.5, 0, 1); }
+    else if (op === 'diagonal') { poly(a[0], [[-0.25, 0], [0.25, 0], [-0.25, 1]]); poly(a[0], [[-0.25, 0], [-0.75, 0], [-0.25, 1]]); }
+    else if (op === 'checks') for (let i = 0; i < 12; i++) for (let j = 0; j < 7; j++) { if ((i + j) % 2) rect(a[0], -0.5 + i / 12, -0.5 + (i + 1) / 12, j / 7, (j + 1) / 7); }
+    else if (op === 'quarters') { rect(a[0], -0.5, 0, 0, 0.52); rect(a[1], 0, 0.5, 0, 0.52); rect(a[1], -0.5, 0, 0.52, 1); rect(a[0], 0, 0.5, 0.52, 1); }
+    else if (op === 'cross') { const [q, cw, y, hh] = a; rect(q, -cw / 2, cw / 2, 0, 1); rect(q, -0.25, 0.25, y - hh / 2, y + hh / 2); }
+    else if (op === 'sash') { const [cs, t] = a, n = cs.length; cs.forEach((q, i) => { const o0 = -t / 2 + t * i / n, o1 = -t / 2 + t * (i + 1) / n; for (const s of [1, -1]) { const b = s > 0 ? 0 : -0.5; // s=-1: la schiena, stessa spalla
+      poly(q, [[b - s * 0.25, 0.08 + o0], [b + s * 0.25, 0.86 + o0], [b + s * 0.25, 0.86 + o1], [b - s * 0.25, 0.08 + o1]]); } }); }
+    else if (op === 'hoops') { const [n, q0, q1] = a; for (let i = 0; i < n; i++) rect(i % 2 ? q1 : q0, -0.5, 0.5, i / n, (i + 1) / n); }
+    else if (op === 'stripes') { const [n, q0, q1] = a; for (let i = 0; i < n; i++) { const x = -0.5 + i / n - 0.5 / n; wrap(d => rect(i % 2 ? q1 : q0, x + d, x + d + 1 / n, 0, 1)); } }
+    else if (op === 'pins') { const [cs, n, t] = a; for (let i = 0; i < n; i++) { const x = -0.5 + (i + 0.5) / n; cs.forEach((q, j) => rect(q, x + (j - cs.length / 2) * t, x + (j + 1 - cs.length / 2) * t, 0, 1)); } }
+    else if (op === 'centre') { const [cs, t] = a; for (const x of [0, 0.5]) wrap(d => cs.forEach((q, j) => rect(q, x + d - t / 2 + t * j / cs.length, x + d - t / 2 + t * (j + 1) / cs.length, 0, 1))); }
+    else if (op === 'sides') { const [cs, t] = a; for (const s of [-1, 1]) cs.forEach((q, j) => { const m = t * 2 * (1 - j / cs.length); rect(q, s * 0.25 - m, s * 0.25 + m, 0.2, 1); }); }
+    else if (op === 'shoulders') rect(a[0], -0.5, 0.5, 0, a[1]);
+    else if (op === 'fade') { const [cs, n, y0, y1] = a; for (let i = 0; i < n; i++) { const x = -0.5 + (i + 0.5) / n, q = hx(cs[i % cs.length]), g = c.createLinearGradient(0, Yy(y0), 0, Yy(y1)); g.addColorStop(0, q + '00'); g.addColorStop(0.75, q + 'ff'); c.fillStyle = g; c.fillRect(X(x - 0.25 / n), Yy(y0), w * 0.5 / n, Yy(1 - y0)); } }
+    else if (op === 'diamonds') { const [q, y, hh] = a; rect(q, -0.5, 0.5, y - hh * 0.16, y + hh * 0.16); for (let i = 0; i < 12; i++) { const x = -0.5 + i / 12; poly(q, [[x, y - hh / 2], [x + 0.042, y], [x, y + hh / 2], [x - 0.042, y]]); } }
+    else if (op === 'spikes') { const [q, y, hh] = a; for (let i = 0; i < 16; i++) { const x = -0.5 + i / 16; poly(q, [[x - 0.02, y - 0.01], [x + 0.02, y - 0.01], [x, y + hh]]); } }
+    else if (op === 'lattice') { const [cs, t] = a; c.lineWidth = t * w; cs.forEach((q, j) => { c.strokeStyle = hx(q); for (let i = -4; i < 12; i++) for (const s of [1, -1]) { const x = -0.5 + i / 8 + j * 0.02; c.beginPath(); c.moveTo(X(x), 0); c.lineTo(X(x + s * 0.5), h); c.stroke(); } }); }
+    else if (op === 'bolt') for (const b of [0, 0.5]) poly(a[0], [[b - 0.2, 0.14], [b + 0.03, 0.4], [b - 0.02, 0.46], [b + 0.2, 0.82], [b - 0.06, 0.56], [b - 0.01, 0.49], [b - 0.2, 0.26]]);
+    else if (op === 'sidebolt') for (const s of [-0.25, 0.25]) poly(a[0], [[-0.03, 0.2], [0.075, 0.2], [0.03, 0.46], [0.085, 0.46], [-0.03, 1], [0.005, 0.58], [-0.075, 0.58]].map(([x, y]) => [s + x * 1.2, y]));
+    else if (op === 'drops') { const [cs, y1] = a; for (const x of [-0.17, -0.13, -0.09, 0.09, 0.13, 0.17]) for (const b of [0, 0.5]) wrap(d => { const g = c.createLinearGradient(0, 0, 0, Yy(y1)); g.addColorStop(0, hx(cs[0])); g.addColorStop(1, hx(cs[1])); c.fillStyle = g; c.fillRect(X(x + b + d - 0.009), 0, 0.018 * w, Yy(y1)); }); }
+    else if (op === 'chev') { const [cs, y] = a, t = 0.09; cs.forEach((q, i) => { const o = y + i * (t + 0.04); for (const b of [0, 0.5]) poly(q, [[b - 0.25, o], [b, o + 0.2], [b + 0.25, o], [b + 0.25, o + t], [b, o + 0.2 + t], [b - 0.25, o + t]]); }); }
+    else if (op === 'shards') { let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 26; i++) { const x = r() - 0.5, y = r(), z = 0.03 + r() * 0.05; poly(a[0][i % 2], [[x, y], [x + z, y + 0.05], [x + z * 0.4, y + 0.16], [x - z * 0.5, y + 0.1]]); } }
+  }
+}
+// manica srotolata: y 0 = spalla, 1 = bordo; side 0 = sinistra di chi guarda, 1 = destra
+export function paintSleeve(c, k, side, w, h) {
+  const sl = k.slv || {}, r = (col, y0, y1) => { c.fillStyle = hx(col); c.fillRect(0, y0 * h, w, (y1 - y0) * h); };
+  r(sl.c ? sl.c[side] : k.shirt, 0, 1);
+  for (const [op, ...a] of sl.ops || []) {
+    if (op === 'cuff') r(a[0], 0.8, 1); else if (op === 'cuff2') r(a[0], 0.68, 0.8);
+    else if (op === 'top') r(a[0], 0, a[1]);
+    else if (op === 'hoop') { const [cs, y, hh] = a; cs.forEach((q, i) => r(q, y + hh * i / cs.length, y + hh * (i + 1) / cs.length)); }
+    else if (op === 'line') { const t = a[1] * 0.5 * w, x = (side ? 0.75 : 0.25) * w; c.fillStyle = hx(a[0]); c.fillRect(x - t / 2, 0, t, h); } // riga lungo l'esterno della manica
+    else if (op === 'veins') { c.strokeStyle = hx(a[0]); c.lineWidth = w * 0.03; for (let i = 0; i < 6; i++) { c.beginPath(); c.moveTo(i * w / 5 - w * 0.1, 0); c.quadraticCurveTo(i * w / 5 + w * 0.12, h * 0.4, i * w / 5 - w * 0.04, h); c.stroke(); } }
+  }
+}
+export const kitKey = k => [k.shirt, k.stripes, JSON.stringify(k.pat || 0), JSON.stringify(k.slv || 0)].join('_');
+// maglietta piatta vista da davanti, per i menu
+export function paintShirt(c, k, w, h) {
+  const q = document.createElement('canvas'); q.width = w * 4; q.height = h; paintTorso(q.getContext('2d'), k, w * 4, h);
+  const s = document.createElement('canvas'); s.width = s.height = 32; const L = w / 46, sy = v => v * h / 46;
+  const pt = l => { c.beginPath(); l.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x * L, sy(y))); c.closePath(); };
+  const body = [[14, 5], [32, 5], [35, 7], [35, 43], [11, 43], [11, 7]], sl = [[[11, 7], [1, 17], [7, 24], [12, 19]], [[35, 7], [45, 17], [39, 24], [34, 19]]];
+  sl.forEach((l, i) => { c.save(); pt(l); c.clip(); paintSleeve(s.getContext('2d'), k, i, 32, 32); const [a, b, d] = [l[0], l[1], l[3]]; c.setTransform((d[0] - a[0]) * L / 32, sy(d[1] - a[1]) / 32, (b[0] - a[0]) * L / 32, sy(b[1] - a[1]) / 32, a[0] * L, sy(a[1])); c.drawImage(s, -8, 0, 48, 33); c.restore(); });
+  c.save(); pt(body); c.clip(); c.drawImage(q, w, 0, w * 2, h, 11 * L, sy(5), 24 * L, sy(38)); c.restore();
+  if (k.trim != null) { pt([[18, 5], [28, 5], [23, 11]]); c.fillStyle = hx(k.trim); c.fill(); }
+  pt([[14, 5], [32, 5], [35, 7], [45, 17], [39, 24], [35, 19], [35, 43], [11, 43], [11, 19], [7, 24], [1, 17], [11, 7]]); c.lineWidth = Math.max(1, w / 28); c.strokeStyle = '#000'; c.stroke();
+}

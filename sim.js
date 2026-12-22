@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v130';
+export const VERSION = 'v131';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -658,7 +658,7 @@ function setRestart(g, type, team, x, z, forcedTaker) {
       }
     }
   }
-  if (team === 0) g.controlled = taker.id;
+  if (team === 0 && !g.solo) g.controlled = taker.id;
 }
 
 // v48: posizioni a palla ferma di SWOS (rimesse laterali, angoli, rimesse dal fondo, portiere con la palla):
@@ -870,7 +870,7 @@ function doPending(g) {
   const pd = g.pending; g.pending = null;
   if (!pd) return;
   for (const p of g.players) if (p.off) { p.x = -HW - 6; p.z = -40 + p.id * 2; p.vx = p.vz = 0; }
-  if (g.players[g.controlled].off) g.controlled = active(g).find(p => p.team === 0 && p.role !== 'GK').id;
+  if (!g.solo && g.players[g.controlled].off) g.controlled = active(g).find(p => p.team === 0 && p.role !== 'GK').id;
   { const o = g.players[pd.offender]; if (o && o.off && o.team === 1 && !o.cov) { o.cov = true; cpuCover(g, o); } } // v127
   if (pd.type === 'penalty') setPenalty(g, pd.team); else setFreeKick(g, pd.team, pd.x, pd.z);
 }
@@ -1486,7 +1486,7 @@ export function step(g, input, dtReal) {
   if (g.leavers) g.leavers = g.leavers.filter(L => !L.done);
   if (g.subSeq) { const done = updateSubSeq(g, dt, input); g.modeT -= dt; g.time -= dt; if (!done) { g.prevFire = !!input.fire; return; } }
   if (g.mode === 'play') for (const p of g.players) if (p.enterTo) p.enterTo = null;
-  const inp = { dx: input.dx || 0, dz: input.dz || 0, fire: !!input.fire };
+  let inp = { dx: input.dx || 0, dz: input.dz || 0, fire: !!input.fire }; if (g.solo) inp = soloInput(g, inp, dt);
   g.inp = inp;
   // v51: rigore contro di te: la leva destra/sinistra sceglie il lato del tuffo del portiere
   if ((g.cfg.pkGuide || g.so) && inp.dx && ((g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && g.restart.team === 1) ||
@@ -1600,12 +1600,12 @@ function updateSupport(g) {
     g.support[team] = null;
     if (g.mode !== 'play' || g.gkHold || g.so) continue;
     if (g.passTo && g.players[g.passTo.id].team === team && g.lastTouch.team === team) continue; // c'e' gia' il ricevitore del passaggio
-    const ctl = team === 0 ? g.players[g.controlled] : chaserOf(g, team);
+    const ctl = team === 0 && !g.solo ? g.players[g.controlled] : chaserOf(g, team);
     const kicker = g.kick && g.kick.t < 1 && g.kick.team === team ? g.kick.by : -1;   // SWOS: chi ha calciato e' escluso per 1 s
     let best = null, bd = 1e9;
     for (const p of active(g)) {
       if (p.team !== team || p.role === 'GK' || p.state !== 'run' || p.off) continue;
-      if ((ctl && p.id === ctl.id) || p.id === kicker) continue;
+      if ((ctl && p.id === ctl.id) || p.id === kicker || (g.solo && p.id === g.solo.id)) continue;
       const d = dist2(p, g.ball); if (d < bd) { bd = d; best = p; }
     }
     if (best) g.support[team] = best.id;
@@ -1613,7 +1613,7 @@ function updateSupport(g) {
 }
 function supportMove(g, p) {
   const b = g.ball, team = p.team;
-  const ctl = team === 0 ? g.players[g.controlled] : chaserOf(g, team);
+  const ctl = team === 0 && !g.solo ? g.players[g.controlled] : chaserOf(g, team);
   const dP = dist2(p, b), dC = ctl ? dist2(ctl, b) : 1e9;
   if (dC <= SUPPORT_R && dC <= dP && dP <= SUPPORT_R) {   // vicino al compagno con la palla: si ferma e guarda il pallone
     p.dvx = p.dvz = 0; const n = norm(b.x - p.x, b.z - p.z); if (n.x || n.z) { p.fx = n.x; p.fz = n.z; }
@@ -1623,6 +1623,7 @@ function supportMove(g, p) {
   aiTryHeader(g, p);
 }
 function selectControlled(g) {
+  if (g.solo) { g.controlled = g.solo.id; return; } // v131: carriera: comandi sempre e solo il tuo giocatore
   if (g.mode === 'restart' && g.restart.team === 0) { g.controlled = g.restart.taker; return; }
   if (g.gkHold) { const k = g.players[g.gkHold.id]; if (k.team === 0) { g.controlled = k.id; return; } }
   if (g.hold.on || g.mode === 'foul' || g.mode === 'card') return;
@@ -1662,6 +1663,7 @@ function selectControlled(g) {
 
 function humanControl(g, inp, dt) {
   const p = g.players[g.controlled];
+  if (g.solo && soloControl(g, p, inp, dt)) return; // v131
   const oldF = { x: p.fx, z: p.fz }; // direzione prima della leva: serve per la rovesciata (leva indietro)
   const b = g.ball, c = g.cfg;
   const pressed = inp.fire && !g.prevFire;
@@ -1877,6 +1879,124 @@ function afterRestartKick(g, type) {
 }
 
 // ---------- intelligenza artificiale ----------
+// ---------- v131 (LAB): prova della carriera: controlli un solo giocatore ----------
+// g.solo = { id, w: peso nella squadra 0..1, call: secondi di chiamata attiva, nag: quanto hai insistito, press, back, mute }
+export function setSolo(g, id, w) { g.solo = { id, w, w0: w, call: 0, nag: 0, press: 0, pressId: -1, back: 0, mute: false, say: null }; g.controlled = id; }
+const soloSay = (g, txt, t) => { g.solo.say = { txt, t0: g.time || 0 }; g.events.push({ type: 'soloCall', what: t }); };
+// il fuoco senza palla: conta chi ha la palla, poi se il gesto serve davvero; altrimenti e' una chiamata (e il gesto non parte)
+function soloInput(g, inp, dt) {
+  const s = g.solo, p = g.players[s.id], b = g.ball, c = g.cfg;
+  s.call = Math.max(0, s.call - dt); s.press = Math.max(0, s.press - dt); s.back = Math.max(0, s.back - dt); s.nag = Math.max(0, s.nag - dt * 0.22);
+  if (g.lastTouch.team === 1) s.call = 0;
+  if (!inp.fire) { s.mute = false; s.raw = false; return inp; }
+  const edge = !s.raw; s.raw = true;
+  if (s.mute) return { ...inp, fire: false };
+  if (!edge || p.off) return inp;
+  const mute = () => { s.mute = true; return { ...inp, fire: false }; };
+  const callBall = () => { if (g.lastTouch.team !== 0 && g.mode === 'play') return; s.nag = Math.min(4, s.nag + 1); s.call = 2.2; const o = nearestOpponent(g, p); soloSay(g, o.d < 2.5 ? 'QUI!' : 'PASSA!', 'pass'); };
+  if (g.gkHold && g.gkHold.id === p.id) return inp;
+  if (g.mode === 'restart' && g.restart) { if (g.restart.taker === p.id || (p.role === 'GK' && pkManual(g))) return inp; if (g.restart.team === 0) callBall(); return mute(); }
+  if (g.gkHold && g.players[g.gkHold.id].team === 0) { callBall(); return mute(); }
+  if (g.mode !== 'play') return mute();
+  if (p.state !== 'run') return inp;
+  if (p.role === 'GK' && pkManual(g)) return inp;
+  const d = dist2(p, b), lt = g.lastTouch, mate = lt.team === 0 && lt.id !== p.id ? g.players[lt.id] : null, bs = Math.hypot(b.vx, b.vz);
+  const mateHas = mate && (g.dribbler === mate.id || (dist2(mate, b) < 2 && bs < 14)) && dist2(mate, b) < d;
+  // dove sara' la palla rispetto a te nel prossimo mezzo secondo
+  let md = d, mt = 0, my = b.y; for (let t = 0; t <= 0.55; t += 0.05) { const x = b.x + b.vx * t, z = b.z + b.vz * c.vScale * t, y = Math.max(0, b.y + (b.vy || 0) * t - c.gravity * t * t / 2), q = Math.hypot(x - p.x, z - p.z); if (q < md) { md = q; mt = t; my = y; } }
+  if (mateHas) { callBall(); return mute(); }                                   // 1. palla a un compagno: la chiami
+  if (d < 2.4 && b.y < 1.0) return inp;                                          // palla tua: comandi normali
+  const hasDir = inp.dx || inp.dz, a = g.teams[0].attack;
+  if (p.role !== 'GK' && b.y >= 1.4 && my >= 1.2 && my <= 3.4 && md < 2.8 && d <= 6.6) { // 2. palla alta in arrivo: colpo di testa verso la porta, o via dall'area
+    const og = oppGoalZ(g, 0), own = Math.abs(p.z - ownGoalZ(g, 0)) < 30, dir = hasDir ? { x: inp.dx, z: inp.dz } : own ? norm(Math.sign(b.x || 1) * 0.6, a) : norm(-b.x * 0.8, (og - p.z) / c.vScale);
+    startHeader(g, p, dir, true, norm(b.x + b.vx * mt - p.x, (b.z - p.z) / c.vScale + b.vz * mt)); return inp;
+  }
+  if (lt.team === 0 && md < 1.4 && my < 1.1 && bs > 3) { g.hold = { on: true, t: 0, dir: hasDir ? { x: inp.dx, z: inp.dz } : { x: p.fx, z: p.fz }, play: true, kicked: false }; g.prevFire = true; return inp; } // 3. passaggio in arrivo: tiro o passaggio di prima
+  if (p.role === 'GK') return soloKeeperFire(g, p, inp, callBall) ? { ...inp } : mute();
+  if (lt.team === 0 && (g.passTo && g.passTo.id !== p.id || !g.passTo) && bs > 4) { callBall(); return mute(); }
+  // 4. palla agli avversari o vagante: scivolata solo se ci arrivi davvero
+  if (b.y < 1.8 && d > 0.8 && p.slideCool <= 0) {
+    for (let t = 0.04; t <= 0.4; t += 0.04) { const x = b.x + b.vx * t, z = b.z + b.vz * c.vScale * t, q = Math.hypot(x - p.x, z - p.z), run = c.slideSpeed * t - c.slideDecel * t * t / 2;
+      if (q <= run + 0.7) { const n = norm(x - p.x, z - p.z); if (hasDir && (n.x * inp.dx + n.z * inp.dz) / (Math.hypot(inp.dx, inp.dz) || 1) < 0.35) break; startSlide(g, p, n); p.slideHold = 0; return inp; } }
+  }
+  // 5. troppo lontano: niente gesto a vuoto; con la palla agli avversari chiedi il pressing a un compagno
+  if (lt.team === 1) { const m = active(g).filter(q => q.team === 0 && q.role !== 'GK' && q.id !== p.id).sort((x, y) => dist2(x, b) - dist2(y, b))[1]; if (m) { s.press = 3; s.pressId = m.id; soloSay(g, 'PRESSA!', 'press'); } }
+  else callBall();
+  return mute();
+}
+function soloKeeperFire(g, k, inp, callBall) { // portiere: tuffo, uscita bassa, altrimenti richiama i difensori
+  const b = g.ball, c = g.cfg, a = g.teams[0].attack, z0 = ownGoalZ(g, 0), fK = (k.z - z0) * a, d = dist2(k, b), bs = Math.hypot(b.vx, b.vz);
+  const def = gkCross(g, k, Math.max(0.2, fK)), on = def && !def.past && def.t < 0.95 && Math.abs(def.x) < PITCH.goalW / 2 + 2.2;
+  if (g.lastTouch.team === 1 && on && bs > 8) { g.solo.dq = { sd: inp.dx ? Math.sign(inp.dx) : 0, t: 1.1 }; soloDive(g, k); return true; }
+  if (d < 5.5 && b.y < 1.2 && g.lastTouch.team === 1 && k.slideCool <= 0) { startSlide(g, k, norm(b.x + b.vx * 0.15 - k.x, b.z + b.vz * 0.15 - k.z)); k.slideHold = 0; return true; }
+  if (g.lastTouch.team === 0) { callBall(); return false; }
+  g.solo.back = 4; soloSay(g, 'DIETRO!', 'back'); return false;
+}
+// il tuffo premuto un po' in anticipo aspetta il momento giusto; senza leva va dal lato dove passa la palla
+const SOLO_DV = 14; // metri al secondo del tuffo, per calcolare quando staccare
+function soloDive(g, k) {
+  const q = g.solo.dq, a = g.teams[0].attack, fK = (k.z - ownGoalZ(g, 0)) * a, def = gkCross(g, k, Math.max(0.2, fK));
+  if (g.mode !== 'play' || k.state !== 'run' || g.gkHold || !def || def.past || g.lastTouch.team !== 1) { g.solo.dq = null; return; }
+  const dx = def.x - k.x;
+  if (Math.abs(dx) < 0.75 && (!q.sd || q.sd === Math.sign(dx))) { // palla addosso: niente tuffo laterale (la scavalcava), salta o la aspetta in piedi
+    if (def.t > 0.2) { k.dvx = clamp(dx * 6, -4, 4); return; }
+    g.solo.dq = null; if (def.y > 1.5) { k.state = 'dive'; k.diveTried = false; k.diveHit = false; k.st = 0.4; k.vx = dx * 3; k.vz = 0; k.fx = 0; k.fz = a; k.diveDir = 0; k.afterDive = true; k.diveHigh = true; k.diveC = true; g.events.push({ type: 'dive' }); }
+    return;
+  }
+  if (def.t > clamp(Math.abs(dx) / SOLO_DV, 0.1, 0.38)) return;
+  g.solo.dq = null; const sd = q.sd || Math.sign(dx) || 1; gkDive(g, k, { ...def, x: k.x + sd }, dist2(k, g.ball)); k.dvx = k.dvz = 0;
+}
+// movimento del tuo giocatore quando non muovi la leva: incontro al passaggio per te; il portiere si piazza da solo (ma il tuffo e' tuo)
+function soloControl(g, p, inp, dt) {
+  if (p.off) return true;
+  const has = inp.dx || inp.dz, b = g.ball;
+  if (g.mode === 'restart' && g.restart && g.restart.team === 0 && g.restart.taker !== p.id && !(g.gkHold && g.gkHold.id === p.id)) {
+    if (p.role === 'GK') { aiKeeper(g, p, dt); return true; }
+    if (g.restart.type === 'kickoff') { p.dvx = p.dvz = 0; return true; }
+    if (!has && p.rt) { goTo(g, p, p.rt.x, p.rt.z, 1); return true; }
+    return false;
+  }
+  if (p.role === 'GK') {
+    if (g.solo.dq) { g.solo.dq.t -= dt; if (g.solo.dq.t <= 0) g.solo.dq = null; else soloDive(g, p); if (p.state === 'dive') return true; }
+    if (g.mode === 'foul' || g.mode === 'card' || g.mode === 'goal') return false;
+    if (pkManual(g) || (g.mode === 'restart' && g.restart.taker !== p.id)) { aiKeeper(g, p, dt); return true; }
+    if (g.gkHold && g.gkHold.id === p.id) return false;
+    if (g.mode === 'play' && !has && !g.hold.on && p.state === 'run' && !(g.lastTouch.id === p.id && dist2(p, b) < 2.5)) { aiKeeper(g, p, dt); return true; }
+    return false;
+  }
+  if (g.gkHold && !has) { const t = holdPos(g, p); goTo(g, p, t.x, t.z, 0.85); return true; }
+  if (g.mode === 'play' && !has && !g.hold.on && p.state === 'run' && g.passTo && g.passTo.id === p.id && g.lastTouch.team === 0 && dist2(p, b) > 1.2 && Math.hypot(b.vx, b.vz) > 3) { aiPlayer(g, p, dt); return true; }
+  return false;
+}
+// quanto sei una buona scelta per chi ha la palla: distanza, marcatura, linea di passaggio, fuorigioco
+function soloView(g, from) {
+  const q = g.players[g.solo.id], a = g.teams[0].attack; if (q.off || q.id === from.id || q.state !== 'run') return null;
+  const dx = q.x - from.x, dz = q.z - from.z, d = Math.hypot(dx, dz); let lane = 99;
+  for (const o of active(g)) if (o.team !== 0) { const t = clamp(((o.x - from.x) * dx + (o.z - from.z) * dz) / (d * d || 1), 0, 1); lane = Math.min(lane, Math.hypot(from.x + dx * t - o.x, from.z + dz * t - o.z)); }
+  return { q, d, lane, free: nearestOpponent(g, q).d, off: g.cfg.offside && q.z * a > 0 && q.z * a > offsideLine(g, 0) + 0.3, prog: (q.z - from.z) * a };
+}
+function soloWants(g, from, maxD) { // palla ferma o in mano al portiere: ti accontenta se l'hai chiesta e ti fidi abbastanza
+  if (!g.solo || from.team !== 0 || g.solo.call <= 0 || g.players[g.solo.id].role === 'GK') return null;
+  const v = soloView(g, from); return v && v.d > 2 && v.d < 12 + (maxD - 12) * (0.4 + g.solo.w) && v.free > 2.2 - g.solo.w * 1.5 ? v.q : null;
+}
+function soloFeed(g, p) { // decisione di un compagno col pallone (ogni ~0,3 s)
+  const s = g.solo, w = clamp(s.w - Math.max(0, s.nag - 1.5) * 0.15, 0.05, 1), v = soloView(g, p); if (!v || v.d < 3) return false;
+  const gk = v.q.role === 'GK', maxD = 15 + w * 27, need = 3.2 - w * 2.2; let P = 0;
+  if (v.d <= maxD && !v.off) {
+    if (s.call > 0) P = v.free >= need && v.lane > 2.4 - w * 1.2 ? 0.45 + w * 0.5 : 0.04 + w * 0.22;   // hai chiamato
+    else if (!gk) P = v.free >= need && v.lane > 2 ? 0.03 + w * w * 0.3 : 0;                             // non hai chiamato: ti cercano se conti
+    if (v.prog < -12 && s.call <= 0) P *= 0.3;
+  }
+  if (rnd() >= P) return false;
+  s.call = 0; p.progT = 0;
+  const b = g.ball, c = g.cfg, dir = norm(v.q.x - b.x, (v.q.z - b.z) / c.vScale); p.fx = dir.x; p.fz = dir.z;
+  if (!gk && v.d > 14 && (v.lane < 1.8 || v.d > 27)) { const fl = 2 * c.crossVy / c.gravity, dist = Math.hypot(v.q.x + v.q.vx * 0.5 - b.x, (v.q.z + v.q.vz * 0.5 - b.z) / c.vScale); doKick(g, p, 'cross', dist / fl + c.ballAirFric * fl / 2, dir, false); g.passTo = { id: v.q.id, from: p.id, ctl: null }; } // palla alta sopra gli avversari
+  else doKick(g, p, 'pass', 0, norm(v.q.x - p.x, v.q.z - p.z), false, v.q);
+  return true;
+}
+// il peso cambia durante la partita: gol, assist, parate, passaggi riusciti e palle perse
+export function soloEvent(g, k) { if (g.solo) g.solo.w = clamp(g.solo.w + ({ goal: 0.12, assist: 0.08, save: 0.04, pass: 0.008, lost: -0.012, own: -0.08 }[k] || 0), 0.05, 1); }
+
 function nearestOpponent(g, p) {
   let best = null, bd = 1e9;
   for (const o of active(g)) if (o.team !== p.team) {
@@ -1886,11 +2006,12 @@ function nearestOpponent(g, p) {
 }
 
 function chaserOf(g, team) {
-  const b = g.ball;
+  const b = g.ball, me = g.solo && team === 0 ? g.players[g.solo.id] : null;
+  if (me && !me.off && g.lastTouch.team === 0 && ((g.lastTouch.id === me.id && dist2(me, b) < 3) || (g.passTo && g.passTo.id === me.id))) return me; // v131: palla tua o in arrivo a te: i compagni non te la tolgono
   const px = b.x + b.vx * 0.3, pz = b.z + b.vz * 0.3 * g.cfg.vScale;
   let best = null, bd = 1e9;
   for (const p of active(g)) {
-    if (p.team !== team || p.role === 'GK' || p.state === 'down') continue;
+    if (p.team !== team || p.role === 'GK' || p.state === 'down' || p === me) continue;
     const d = Math.hypot(p.x - px, p.z - pz);
     if (d < bd) { bd = d; best = p; }
   }
@@ -1943,11 +2064,11 @@ function aiPlayer(g, p, dt) {
   if (g.mode === 'goal') { const t = tacticalPos(g, p); goTo(g, p, t.x, t.z, 0.5); return; }
   if (g.gkHold) { const t = holdPos(g, p); goTo(g, p, t.x, t.z, 0.85); return; }
 
-  const chaser = p.team === 0 ? null : chaserOf(g, p.team);
+  const cpu = p.team !== 0 || !!g.solo, chaser = cpu ? chaserOf(g, p.team) : null;
   const nearBall = dist2(p, b) < 1.2 && b.y < 0.8;
 
   // v42: con la palla vicina il computer la gioca solo se e' sua; se e' tua ci va addosso per rubartela (prima "scappava" in avanti)
-  if (nearBall && p.team !== 0 && g.lastTouch.team === p.team && !((g.time || 0) - (p.kickT ?? -9) < 0.4)) { aiWithBall(g, p); return; } // v55/v56: chi ha appena calciato non ricalcia subito (doppio calcio del rigore)
+  if (nearBall && cpu && g.lastTouch.team === p.team && !((g.time || 0) - (p.kickT ?? -9) < 0.4)) { aiWithBall(g, p); return; } // v55/v56: chi ha appena calciato non ricalcia subito (doppio calcio del rigore)
   // v27: chi riceve il passaggio va incontro alla traiettoria del pallone
   if (g.passTo && g.passTo.id === p.id && g.mode === 'play' && g.lastTouch.team === p.team) {
     const sp = Math.hypot(b.vx, b.vz);
@@ -1982,10 +2103,12 @@ function aiPlayer(g, p, dt) {
     return;
   }
   // v40: palla vicina e non nostra: ci si va sopra (in SWOS nessuno guarda passare il pallone)
-  if (p.team !== 0 && g.lastTouch.team !== p.team && dist2(p, b) < 6 && b.y < 2) {
+  if (g.solo && p.team === 0 && g.solo.press > 0 && g.solo.pressId === p.id && g.lastTouch.team === 1) { goTo(g, p, b.x + b.vx * 0.2, b.z + b.vz * 0.2 * c.vScale, 1); return; } // v131: pressing chiesto da te
+  if (cpu && g.lastTouch.team !== p.team && dist2(p, b) < 6 && b.y < 2) {
     goTo(g, p, b.x + b.vx * 0.15, b.z + b.vz * 0.15 * c.vScale, 1); aiTryHeader(g, p); return;
   }
   const t = tacticalPos(g, p);
+  if (g.solo && g.solo.back > 0 && p.team === 0 && p.role === 'DF') t.z = clamp(t.z - g.teams[0].attack * 7, -HL + 6, HL - 6); // v131: il portiere ha richiamato i difensori
   // v40: niente statue: piccoli aggiustamenti continui attorno alla posizione, come in SWOS
   const ph = (g.time || 0) * 0.55 + p.id * 1.7;
   goTo(g, p, t.x + Math.sin(ph) * 1.6, t.z + Math.cos(ph * 0.8) * 1.4, 0.85);
@@ -1993,7 +2116,7 @@ function aiPlayer(g, p, dt) {
 
 function aiTryHeader(g, p) {
   const b = g.ball, c = g.cfg;
-  if (p.team === 0 && !(g.hFireT > 0)) return;           // v86 (SWOS): la tua squadra colpisce di testa solo se premi il fuoco
+  if (p.team === 0 && !g.solo && !(g.hFireT > 0)) return;           // v86 (SWOS): la tua squadra colpisce di testa solo se premi il fuoco
   if (p.state !== 'run' || p.cool > 0) return;
   // v86: tuffo di SWOS: parte se tra un attimo la palla sara' tra 1,8 e 3,4 m e a portata di tuffo
   const t = 0.1, bx = b.x + b.vx * t, bz = b.z + b.vz * t * c.vScale, by = b.y + (b.vy || 0) * t - 0.5 * c.gravity * t * t;
@@ -2001,7 +2124,7 @@ function aiTryHeader(g, p) {
   // v88: come in SWOS il computer si tuffa di testa su cross, lanci e rimesse (palla che scende o vola piatta all'altezza
   // della testa, 2-2,7 m), non su un tiro che si sta ancora alzando appena calciato: prima ribatteva di testa
   // meta' dei tuoi tiri (nei tuoi registri SWOS succede circa 1 volta su 8, portiere compreso)
-  if (p.team === 1) {
+  if (p.team === 1 || g.solo) {
     const justShot = g.kick && g.kick.team !== p.team && g.kick.t < 0.45 && (g.kick.kind === 'shot' || g.kick.kind === 'punt');
     if (justShot || (b.vy || 0) > 2.5 || b.y < 2.0 || b.y > 2.8) return;
     if (rnd() > 0.35 + 0.4 * c.aiSkill) return;
@@ -2030,6 +2153,7 @@ function aiWithBall(g, p) {
     const opp = nearestOpponent(g, p);
     const stuck = p.progT > 1.5;
     const oppAhead = opp.o && ((opp.o.z - p.z) * a > -0.5) && opp.d < 4;
+    if (g.solo && p.team === 0 && soloFeed(g, p)) return; // v131: carriera: la palla al tuo giocatore
     if ((dGoal < 24 && Math.abs(b.x) < 20 && rnd() < 0.25 + c.aiSkill * 0.5) || (dGoal < 32 && Math.abs(b.x) < 16 && rnd() < 0.12)) {
       const side = rnd() < 0.5 ? -1 : 1;
       const aim = norm(side * (PITCH.goalW / 2 - 0.9) - b.x, (og - b.z) / c.vScale);
@@ -2099,7 +2223,7 @@ function bestForwardMate(g, p) {
       const ux = m.x - p.x, uz = m.z - p.z, t = clamp(((o.x - p.x) * ux + (o.z - p.z) * uz) / (d * d), 0, 1);
       lane = Math.min(lane, Math.hypot(p.x + ux * t - o.x, p.z + uz * t - o.z));
     }
-    const s = prog * 0.6 + Math.min(pressure, 8) * 1.5 - d * 0.15 + rnd() * 3 - (lane < 2.2 ? 12 : lane < 3.5 ? 5 : 0);
+    const s = (g.solo && m.id === g.solo.id ? (g.solo.w - 0.5) * 14 : 0) + prog * 0.6 + Math.min(pressure, 8) * 1.5 - d * 0.15 + rnd() * 3 - (lane < 2.2 ? 12 : lane < 3.5 ? 5 : 0);
     if (s > bs) { bs = s; best = m; }
   }
   return best;
@@ -2115,7 +2239,7 @@ function aiThrowIn(g, p) {
   const ix = -Math.sign(b.x) || 1, bt = toSw(g, p.team, b.x, b.z);
   const S = Math.SQRT1_2;
   const dirs = bt.Y < 342 ? [[0, a], [ix * S, a * S]] : bt.Y < 556 ? [[ix, 0], [ix * S, a * S]] : [[ix * S, -a * S], [ix, 0]];
-  let best = null, bd = 1e9;
+  let best = soloWants(g, p, 26), bd = best ? -1 : 1e9;
   for (const [dx, dz] of dirs) {
     let near = null, nd = 1e9;
     for (const q of active(g)) {
@@ -2139,7 +2263,7 @@ function aiRestartKick(g, p) {
   const type = g.restart.type;
   const og = oppGoalZ(g, p.team);
   const helper = type === 'goalkick' && g.restart.helper != null ? g.players[g.restart.helper] : null;
-  const t = helper || bestForwardMate(g, p) || findPassTarget(g, p, { x: p.fx, z: p.fz }, 80);
+  const t = soloWants(g, p, 34) || helper || bestForwardMate(g, p) || findPassTarget(g, p, { x: p.fx, z: p.fz }, 80);
   let kind = type === 'throw' && !C5 ? 'throw' : 'pass';
   let dir = t ? norm(t.x - p.x, t.z - p.z) : { x: p.fx, z: p.fz };
   let power = 0, spin = 0;
@@ -2248,8 +2372,8 @@ function aiKeeper(g, k, dt) {
     k.dvx = k.dvz = 0;
     g.gkHold.t += dt;
     if (dropBall(g, k)) return;
-    if (k.team === 1 && g.gkHold.t > 1.8) {
-      const t = bestForwardMate(g, k);
+    if ((k.team === 1 || g.solo) && g.gkHold.t > 1.8) {
+      const t = soloWants(g, k, 34) || bestForwardMate(g, k);
       g.gkHold = null; b.y = 0.8;
       if (t && rnd() < 0.6) { const d = norm(t.x - k.x, t.z - k.z); k.fx = d.x; k.fz = d.z; doKick(g, k, 'throw', 0.3, d, false, t); }
       else { const d = norm(-k.x * 0.1 + (rnd() - 0.5) * 0.6, a); k.fx = d.x; k.fz = d.z; doKick(g, k, 'punt', 0.4 + rnd() * 0.4, d, false); }
@@ -2314,7 +2438,7 @@ function aiKeeper(g, k, dt) {
     goTo(g, k, tx, tz, 1); return;
   }
   // palla al piede del portiere: rinvio lungo
-  if (g.mode === 'play' && k.team === 1 && g.lastTouch.id === k.id && (g.time || 0) - (k.clearT || -9) > 1 && dist2(k, b) < 1.3 && b.y < 0.5 && Math.hypot(b.vx, b.vz) < 12 && !(k.team === 0 && g.controlled === k.id)) {
+  if (g.mode === 'play' && (k.team === 1 || g.solo) && g.lastTouch.id === k.id && (g.time || 0) - (k.clearT || -9) > 1 && dist2(k, b) < 1.3 && b.y < 0.5 && Math.hypot(b.vx, b.vz) < 12 && !(k.team === 0 && g.controlled === k.id)) {
     const d = norm(-k.x * 0.15 + (rnd() - 0.5) * 0.8, a); k.fx = d.x; k.fz = d.z;
     doKick(g, k, 'punt', 0.3 + rnd() * 0.4, d, false); k.clearT = g.time || 0; return;
   }
@@ -2332,7 +2456,7 @@ function aiKeeper(g, k, dt) {
 // v48: come in SWOS e' il contatore dei fotogrammi (50 al secondo), con un punto di partenza casuale per partita:
 // cosi' la lunghezza del tuffo cambia ogni 4 fotogrammi e non a ogni controllo
 // v55: rigore in corso (resta vero anche se il tiro viene ricalcolato, finche' la palla non la tocca la difesa)
-const pkManual = g => !!g.cfg.pkGuide && ((g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && g.restart.team === 1) || (g.mode === 'play' && ((g.kick && g.kick.penalty && g.kick.team === 1 && !g.kick.touched) || (g.penLive && g.lastTouch.team === 1)))); // v115
+const pkManual = g => !!g.cfg.pkGuide && ((g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && g.restart.team === 1) || (g.mode === 'play' && ((g.kick && g.kick.penalty && g.kick.team === 1 && !g.kick.touched) || (g.penLive && g.lastTouch.team === 1)))) && (!g.solo || g.players[g.solo.id].role === 'GK'); // v115 (v131: in carriera solo se sei il portiere)
 const penOn = (g, k) => ((g.kick && g.kick.penalty && !g.kick.touched) || g.penLive) && g.lastTouch.team !== k.team && g.kick.team !== k.team;
 const gkTick = g => { if (g.tickOff == null) g.tickOff = Math.floor(rnd() * 65536); return (Math.floor((g.time || 0) * 50) + g.tickOff) & 0xFFFF; };
 // dove la palla attraversa il piano a distanza f dalla linea di porta di questo portiere (come UpdateBallVariables: solo gravita')
@@ -2392,7 +2516,7 @@ function gkSwos(g, k, dt) {
     // F. parata: palla troppo alta -> si sposta piano dove passera'; poi decide se tuffarsi
     if (b.y > 16 * SW_Z) { if (notHigh) dest = { x: notHigh.x, z: notHigh.z }; sp = T.ns * SW_V; }
     else if (!dest && notHigh) { dest = { x: notHigh.x, z: notHigh.z }; sp = T.ns * SW_V; }
-    if (def && gkShouldDive(g, k, def, T, tickDive)) { gkDive(g, k, def, dist); return; }
+    if (def && !(g.solo && k.id === g.solo.id) && gkShouldDive(g, k, def, T, tickDive)) { gkDive(g, k, def, dist); return; }
   }
   if (dest) {
     if ((dest.z - z0) * a < 0.3) dest.z = z0 + a * 0.3;
@@ -2911,8 +3035,8 @@ function checkBallOut(g) {
       const scorer = g.teams[0].attack === end ? 0 : 1;
       g.score[scorer]++;
       if (g.lastShot && g.lastShot.team === scorer) { g.stats[scorer].onTarget++; const sp0 = g.lastShot.id != null && g.players[g.lastShot.id]; if (sp0 && sp0.name === g.lastShot.name) pst(g, sp0).sot++; }
-      { const lt = g.players[g.lastTouch.id]; // v110: gol, autogol, assist e gol subiti per le pagelle
-        if (lt && lt.team === scorer) { pst(g, lt).g++; const A = g.lastAssist; if (A && A.team === scorer && A.name !== lt.name && (g.time || 0) - A.t < 8) { const ap = g.players.find(q => q.team === scorer && q.name === A.name); if (ap) pst(g, ap).a++; } }
+      let assistId = null; { const lt = g.players[g.lastTouch.id]; // v110: gol, autogol, assist e gol subiti per le pagelle
+        if (lt && lt.team === scorer) { pst(g, lt).g++; const A = g.lastAssist; if (A && A.team === scorer && A.name !== lt.name && (g.time || 0) - A.t < 8) { const ap = g.players.find(q => q.team === scorer && q.name === A.name); if (ap) { pst(g, ap).a++; assistId = ap.id; } } }
         else if (lt) { const lk = g.lastKickBy && g.players[g.lastKickBy.id]; if (lk && lk.team === scorer && (lt.role === 'GK' || lk.kind === 'shot')) pst(g, lk).g++; else pst(g, lt).og++; } // respinta o deviazione dopo un tiro: il gol e' di chi ha tirato
         for (const q of active(g)) if (q.team !== scorer) pst(g, q).ga++; g.lastAssist = null; }
       g.lastShot = null; g.pendingPass = null;
@@ -2921,7 +3045,7 @@ function checkBallOut(g) {
       g.hold.on = false;
       { const lt = g.players[g.lastTouch.id], lk = g.lastKickBy && g.players[g.lastKickBy.id]; // v116: palla entrata dopo la parata o una deviazione su tiro: gol di chi ha tirato (non autogol)
         const by = lt && lt.team !== scorer && lk && lk.team === scorer && (lt.role === 'GK' || g.lastKickBy.kind === 'shot') ? lk.id : g.lastTouch.id;
-        g.events.push({ type: 'goal', team: scorer, by }); }
+        g.events.push({ type: 'goal', team: scorer, by, assist: assistId }); }
       { const lt = g.players[g.lastTouch.id], lk = g.lastKickBy && g.players[g.lastKickBy.id];
         const hero = lt && lt.team === scorer ? lt : (lk && lk.team === scorer ? lk : active(g).filter(q => q.team === scorer && q.role !== 'GK').sort((a2, b2) => dist2(a2, b) - dist2(b2, b))[0]);
         if (g.train) { for (const q of g.players) q.mood = null; g.hero = null; } else setMoods(g, scorer, hero); } /* v124: in allenamento niente esultanze */

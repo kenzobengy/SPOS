@@ -4,19 +4,22 @@ import * as S from './sim.js';
 import * as A from './audio.js';
 import { TEAMS as TEAMS96 } from './teams.js';
 import { TEAMS_SA2526F, TEAMS_LL2526F } from './teams2526f.js';
+import { TEAMS_SB2526F, TEAMS_EU2526F, TEAMS_NZ2526F } from './teams2526eu.js';
+import { applyKits, paintTorso, paintSleeve, paintShirt, kitKey } from './kits.js';
 // v103: raccolte di squadre: Stagione 25/26 (Serie A e Liga con nomi inventati) e Classici 96/97 (con il Palermo di riferimento)
 for (const T of TEAMS96) T.league = T.league || 'SA9697';
-const TEAMS = [...TEAMS_SA2526F, ...TEAMS_LL2526F, ...TEAMS96];
+const TEAMS = applyKits([...TEAMS_SA2526F, ...TEAMS_SB2526F, ...TEAMS_LL2526F, ...TEAMS_EU2526F, ...TEAMS_NZ2526F, ...TEAMS96]); /* v131: maglie vere */
 const COLLS = [
-  { id: '2526', name: 'STAGIONE 25/26', leagues: [{ id: 'SA2526F', name: 'SERIE A' }, { id: 'LL2526F', name: 'LIGA' }] },
+  { id: '2526', name: 'STAGIONE 25/26', leagues: [{ id: 'SA2526F', name: 'SERIE A' }, { id: 'SB2526F', name: 'SERIE B' }, { id: 'LL2526F', name: 'LIGA' }, { id: 'EU2526F', name: 'EUROPA', noLg: true }, { id: 'NZ2526F', name: 'NAZIONALI', noLg: true }] }, /* v131: Serie B, squadre europee e nazionali (queste due senza campionato: amichevoli e coppa) */
   { id: '9697', name: 'CLASSICI 96/97', leagues: [{ id: 'SA9697', name: 'SERIE A 96/97' }] },
 ];
 const teamsOf = lg => TEAMS.filter(t => t.league === lg);
+const tsLeagues = c => tsMode === 'league' ? c.leagues.filter(l => !l.noLg) : c.leagues; // v131: Europa e Nazionali: solo amichevoli e coppa
 const compName = lg => { for (const c of COLLS) for (const l of c.leagues) if (l.id === lg) return l.id === 'SA9697' ? 'SERIE A 1996/97' : l.name + ' 25/26'; return 'CAMPIONATO'; };
 const leagueTeams = lg => teamsOf(lg).filter(t => t.key !== 'PALERMO'); // il Palermo 96/97 e' fuori dal campionato (squadra di riferimento)
 // v76: condizioni della partita di coppa (a caso) al posto di quelle scelte nelle opzioni
 let MO = null;
-const stadOf = k => STADI[k] || (T => { if (!T || T.league === 'SA9697') return ['', 'small']; const city = (T.full || T.name).split(' ').slice(-1)[0]; // v103: squadre nuove: stadio inventato secondo la forza
+const stadOf = k => STADI[k] || (T => { if (!T || T.league === 'SA9697') return ['', 'small']; if (T.league === 'NZ2526F') return ['Stadio Nazionale', 'big']; const city = (T.full || T.name).split(' ').slice(-1)[0]; // v103: squadre nuove: stadio inventato secondo la forza
   return ['Comunale di ' + city, T.rating > 29 ? 'big' : T.rating > 24 ? 'mid' : 'small']; })(TEAMS.find(t => t.key === k));
 let rndStad = null; // v116: stadio 'A caso' in amichevole: estratto a ogni partita
 const curStadium = () => (MO && MO.stadium) || (settings.stadium === 'CASUALE' ? (rndStad || (rndStad = ['small', 'mid', 'big'][Math.floor(Math.random() * 3)])) : settings.stadium);
@@ -109,12 +112,14 @@ const colDist = (x, y) => Math.hypot(((x >> 16) & 255) - ((y >> 16) & 255), (((x
 const kitAvg = k => { const c = kitMain(k); const r = c.reduce((s, x) => s + ((x >> 16) & 255), 0) / c.length, g2 = c.reduce((s, x) => s + ((x >> 8) & 255), 0) / c.length, b = c.reduce((s, x) => s + (x & 255), 0) / c.length; return (Math.round(r) << 16) | (Math.round(g2) << 8) | Math.round(b); };
 const kitSep = (a, b) => colDist(kitAvg(a), kitAvg(b)); // colore medio della maglia (strisce comprese): quello che l'occhio vede da lontano
 const kitClash = (a, b) => kitSep(a, b) < 95;
+const kitCols = k => ({ shirt: k.shirt, shorts: k.shorts, socks: k.socks, stripes: k.type === 2 ? k.stripes : null, pat: k.pat, slv: k.slv, trim: k.trim, acc: k.acc }); // v131: anche disegni, maniche e colletto
 function setKits() {
   const A0 = teamByKey(match.t0), B0 = teamByKey(match.t1);
   // v96: si prova prima maglia, seconda maglia e infine una maglia bianca di riserva: si usa la prima ben distinguibile
   const WHITE = { type: 0, shirt: 0xf4f4f4, stripes: 0xf4f4f4, shorts: B0.home.shorts === 0xf4f4f4 ? 0x1b1b1b : B0.home.shorts, socks: 0xf4f4f4, cols: [1, 1] };
   const cands = [B0.home, B0.away, WHITE]; let kb = cands.find(k => kitSep(A0.home, k) >= 120) || cands.reduce((a, k) => kitSep(A0.home, k) > kitSep(A0.home, a) ? k : a, B0.home);
-  const K = k => ({ shirt: k.shirt, shorts: k.shorts, socks: k.socks, stripes: k.type === 2 ? k.stripes : null });
+  if (kitSep(A0.home, kb) < 95) { const DK = { ...WHITE, shirt: 0x1b1b1b, stripes: 0x1b1b1b, shorts: 0x1b1b1b, socks: 0x1b1b1b }; if (kitSep(A0.home, DK) > kitSep(A0.home, kb)) kb = DK; } // v131: contro maglie chiare a strisce, riserva scura
+  const K = kitCols;
   // v81: sul campo di lava niente maglie rosse o rosa (si confonderebbero con lava e linee): maglia bianca di riserva
   const warm = c => { const r = (c >> 16) & 255, g2 = (c >> 8) & 255, b = c & 255; return r > 150 && r > g2 * 1.5 && r > b * 1.2; };
   const hot = k => warm(k.shirt) || (k.type === 2 && warm(k.stripes));
@@ -123,7 +128,7 @@ function setKits() {
   TEAM_COLORS[0] = K(ka); TEAM_COLORS[1] = K(kb);
   if (match.train) { /* v122: allenamento: gli avversari con la casacca arancione fluo sopra la maglia (giallo fluo se la tua maglia e' arancione) */
     const bib = [0xff7a00, 0xd4ff1a].find(c => kitSep(ka, { type: 0, shirt: c }) >= 120) ?? 0xd4ff1a;
-    TEAM_COLORS[1] = { ...TEAM_COLORS[0], shirt: bib, stripes: null }; /* v127: compagni: stessi pantaloncini e calzettoni, sopra la pettorina */
+    TEAM_COLORS[1] = { ...TEAM_COLORS[0], shirt: bib, stripes: null, pat: null, slv: null, trim: null, acc: null }; /* v127: compagni: stessi pantaloncini e calzettoni, sopra la pettorina */
   }
 }
 const hexCss = c => '#' + c.toString(16).padStart(6, '0');
@@ -141,6 +146,7 @@ function newGame() {
    
     difficulty: MO ? (MO.difficulty || settings.compDiff || 'NORMALE') : settings.difficulty, referee: MO ? (MO.referee || settings.compRef) : settings.referee, pitch: S.C5 ? 'CALCETTO' : MO ? MO.pitch : settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide,
     teamsData: [match.td0 || teamByKey(match.t0), match.td1 || teamByKey(match.t1)], cup: !!match.cup, extraMode: !match.cup && !match.league ? (settings.extraMode || 'none') : 'none', humanTactic: settings.tacticChosen, poolPhysics: !!settings.poolPhysics });
+  carApply(); // v131
   setKits();
   applyTap();
   if (typeof recStart === 'function') recStart();
@@ -914,6 +920,13 @@ function stripeMat(a, b) { // strisce verticali tutto intorno al busto
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter;
   return (stripeCache[key] = new THREE.MeshToonMaterial({ map: t, gradientMap: toonGradEarly }));
 }
+const kitTex = (w, h, draw) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d')); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return new THREE.MeshToonMaterial({ map: t, gradientMap: toonGradEarly }); };
+const kitMats = {};
+function kitMat(k) { // v131: busto e maniche disegnati (fasce, croci, meta', bande...)
+  const key = kitKey(k); if (kitMats[key]) return kitMats[key];
+  const torso = kitTex(1024, 256, c => paintTorso(c, k, 1024, 256)); torso.map.offset.x = 0.5; // il davanti e' al centro del disegno
+  return (kitMats[key] = { torso, slv: [0, 1].map(i => { const m = kitTex(64, 64, c => paintSleeve(c, k, i, 64, 64)); m.map.offset.x = 0.5; return m; }) });
+}
 const lam = col => matCache[col] || (matCache[col] = new THREE.MeshToonMaterial({ color: col, gradientMap: toonGradEarly })); // v29: colori pieni (v90: tre toni da cartone)
 // ---------- v70: finestrella del cambio: primo piano a pixel dei due che si battono il cinque e del quarto uomo con la lavagnetta ----------
 const cutCam = new THREE.PerspectiveCamera(34, 16 / 10, 0.3, 400);
@@ -1244,6 +1257,7 @@ function addShorts(col, body, hips) { const sk = new THREE.Skeleton([body, hips[
 /* v127: basette: una macchia di capelli sulla tempia davanti all'orecchio, che parte da sotto la calotta e finisce a meta' orecchio */
 const BURN_GEO = [1, -1].map(sx => { const g = new THREE.SphereGeometry(0.2085, 5, 6, sx > 0 ? Math.PI - 0.42 : 0.12, 0.3, 0.84, Math.PI / 2 - 0.84); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), z = p.getZ(i), k = Math.max(0, 1 - y / 0.07); p.setZ(i, z + (0.05 - z) * 0.45 * k); } g.computeVertexNormals(); return g; });
 const NAPE_GEO = (() => { const g = new THREE.SphereGeometry(0.2085, 12, 6, Math.PI * 1.5 - 0.95, 1.9, 1.2, 0.68), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), x = p.getX(i), k = Math.max(0, Math.min(1, (0.0 - y) / 0.063)), t = Math.abs(x) / 0.17; p.setY(i, y + k * t * t * 0.045); } g.computeVertexNormals(); return g; })(); /* sfumatura sulla nuca attaccata alla calotta */
+for (const [g2, y0, hh] of [[GEO.torsoL, -0.2, 0.48], [GEO.upper, -0.16, 0.32]]) { const P = g2.attributes.position, U = g2.attributes.uv; for (let i = 0; i < P.count; i++) U.setY(i, (P.getY(i) - y0) / hh); } // v131: disegni della maglia in proporzione all'altezza
 for (const k of ['torsoL', 'shortsL', 'shortLeg', 'waist', 'trouser', 'jacket', 'sleeveU', 'sleeveF', 'hand', 'cap', 'fringe', 'lock', 'tail', 'jaw', 'goatee']) OUTLINED.add(GEO[k]);
 const badgeTex = {};
 const badgeCv = {}; // v103: la tela dello stemma (serve anche alla scelta squadre)
@@ -1257,7 +1271,7 @@ function badgeTexture(a, b) { // stemmino inventato con i colori sociali (i logh
 }
 const STYLE_FALLBACK = ['corti', 'rasati', 'medi', 'ricci', 'riga', 'corti', 'stempiato', 'lunghi'];
 function coachColors(t) { // v90: allenatore in giacca e pantaloni, cravatta e stemmino coi colori della squadra
-  const k = TEAM_COLORS[t], main = k.stripes != null && lumC(k.shirt) < 60 ? k.stripes : k.shirt, alt = k.stripes != null ? (main === k.stripes ? k.shirt : k.stripes) : k.shorts;
+  const k = TEAM_COLORS[t], main = k.stripes != null && lumC(k.shirt) < 60 ? k.stripes : k.shirt, alt = k.stripes != null ? (main === k.stripes ? k.shirt : k.stripes) : k.acc ?? k.shorts;
   // v100: circa un allenatore su tre (sempre lo stesso per squadra) in camicia e pantaloni, senza giacca, maniche arrotolate
   const key = (match && (t ? match.t1 : match.t0)) || String(t); let h = 7; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const noJacket = h % 3 === 0, shirtCol = [0xf4f4f4, 0x9cc8ec, 0x1c1c1c][(h >> 3) % 3];
@@ -1334,6 +1348,7 @@ function makePlayerMesh(p, forceColors, opts = {}) {
   if (jk) { torso.scale.set(0.93, c.puffer ? 1.5 : 1, c.puffer ? 0.8 : 0.72); if (c.puffer) torso.position.y = 1.16; // v105: giacca piu' snella; il piumino scende fino alle ginocchia
     if (suit) for (const sx of [-1, 1]) { const lp = new THREE.Mesh(GEO.lapel, lam(c.lapel || 0x3a3d44)); lp.scale.set(0.9, 1.45, 1); lp.position.set(sx * 0.06, 1.455, 0.236); lp.rotation.set(-0.12, 0, sx * 0.36); body.add(lp); } } /* revers piu' chiari lungo la V */ else if (coach) torso.scale.set(1.0, 1, 0.78); else torso.scale.set(1.1, 1, 0.78); // v92/v95: allenatore piu' snello, giacca coi revers
   if (c.stripes != null && p.role !== 'GK' && !coach) torso.material = stripeMat(c.shirt, c.stripes); // v76: maglie a strisce (Milan, Inter, Juve)
+  const km = (c.pat || c.slv) && p.role !== 'GK' && !coach ? kitMat(c) : null; if (km && c.pat) torso.material = km.torso;
   const trim = c.trim != null ? c.trim : (lumOf(c.shirt) > 160 ? c.shorts : 0xffffff);
   if (!coach) { const col = mesh(GEO.vcollar, trim, body, 0, 1.56, 0.02); col.rotation.x = Math.PI / 2 + 0.25; } // colletto davanti (niente piu' anello giallo dietro la nuca)
   if (coach) { // abito: camicia bianca, cravatta e stemmino della squadra
@@ -1355,7 +1370,7 @@ function makePlayerMesh(p, forceColors, opts = {}) {
   const shoulders = [], elbows = [];
   for (const sx of [-0.29, 0.29]) {
     const sh = new THREE.Group(); sh.position.set(sx, 1.47, 0); body.add(sh);
-    mesh(coach ? GEO.sleeveU : GEO.upper, c.shirt, sh, 0, -0.13);
+    { const sm = mesh(coach ? GEO.sleeveU : GEO.upper, c.shirt, sh, 0, -0.13); if (km && c.slv) sm.material = km.slv[sx > 0 ? 1 : 0]; }
     const el = new THREE.Group(); el.position.y = -0.28; sh.add(el);
     mesh(coach && !c.noJacket ? GEO.sleeveF : GEO.fore, p.role === 'GK' || (coach && !c.noJacket) ? c.shirt : skin, el, 0, -0.11); /* v100: senza giacca maniche arrotolate */
     if (coach && !c.noJacket && !c.track && !c.puffer) mesh(GEO.cuff, 0xf4f4f4, el, 0, -0.235); // v105: polsino bianco della camicia che spunta dalla manica
@@ -2062,12 +2077,12 @@ function updateWeather(dt, cx, cz) {
 // ---------- telecamera dall'alto ----------
 const cam = { x: 0, z: 0 };
 function updateCamera(dt, snap, ballIn) {
-  const b = ballIn || game.ball;
+  let b = ballIn || game.ball;
   { const R = game && game.mode === 'restart' && game.restart; /* v103: rimessa dal fondo: l'attesa di 1 s solo se non c'e' cambio inquadratura */
     if (R && R.type === 'goalkick' && R.wk && R.waitT == null && !replay) R.waitT = R.team === 0 && (tvMode() || spTopOn()) ? 0.15 : 1.0; }
   if (tvMode()) { updateTvCamera(dt, snap, b); return; }
   if ((spTopOn() || trPenView()) && !replay && updateTvCamera(dt, snap, b, true)) return; /* v125: rigori in allenamento sempre da dietro */
-  camera = orthoCam;
+  camera = orthoCam; if (game && game.solo && !replay) b = soloFocus(b); // v131
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   // su schermi molto larghi (telefoni) la vista non supera la larghezza del campo + 2.5 m per lato
   // v31: lo zoom vale anche sui telefoni (prima il limite di larghezza lo annullava) e sul cellulare si parte un 20% piu' vicini
@@ -2092,7 +2107,8 @@ function updateCamera(dt, snap, ballIn) {
   // per equilibrio fa lo stesso anche sulla fascia sinistra
   const extra = radarOverlay && radarW ? (radarW + 30) / ppu : 0;
   const lim = mx + extra;
-  const want = THREE.MathUtils.clamp(tx * (lim / Math.max(1, HW - 4)), -lim, lim);
+  let want = THREE.MathUtils.clamp(tx * (lim / Math.max(1, HW - 4)), -lim, lim);
+  { const me = soloMe(); if (me && !me.off && !replay && viewW > 20) want = THREE.MathUtils.clamp(THREE.MathUtils.clamp(want, me.x - viewW / 2 + 4 + extra, me.x + viewW / 2 - 4), -lim, lim); } // v131: carriera: il tuo giocatore sempre visibile, mai sotto il radar
   cam.x += (want - cam.x) * k;
   cam.x = THREE.MathUtils.clamp(cam.x, -lim, lim);
   const D = 150;
@@ -2128,12 +2144,12 @@ function setPieceCam(g) {
     const r = g.restart, gz = g.teams[r.team].attack * HL;
     // v55: punizioni dalla meta' campo avversaria in poi (in SWOS da li' si puo' tirare in porta)
     const near = r.type === 'penalty' || r.type === 'goalkick' || (r.type === 'freekick' && g.ball.z * g.teams[r.team].attack > 0);
-    if (near && (r.team === 0 || r.type === 'penalty')) { spc.on = true; spc.ext = false; spc.gz = gz; spc.taker = r.taker; spc.t = 0; spc.penOut = false; spc.pen = r.type === 'penalty'; spc.gk = r.type === 'goalkick'; spc.endT = null; spc.passT = null; spc.shotT = null; return true; }
+    if (near && (r.type === 'penalty' || (r.team === 0 && (!g.solo || r.taker === g.solo.id)))) { spc.on = true; spc.ext = false; spc.gz = gz; spc.taker = r.taker; spc.t = 0; spc.penOut = false; spc.pen = r.type === 'penalty'; spc.gk = r.type === 'goalkick'; spc.endT = null; spc.passT = null; spc.shotT = null; return true; }
     spc.on = false; return false;
   }
   if (trPenView() && spc.on && spc.pen) return true; /* v125: rigori in allenamento: la vista da dietro resta dal primo all'ultimo tiro (niente voli tra un rigore e l'altro) */
   // v57: rimessa del portiere con la palla in mano: vista da dietro anche qui (FIFA/PES)
-  if (g.gkHold && g.mode === 'play' && g.players[g.gkHold.id].team === 0) { const k = g.players[g.gkHold.id]; spc.on = true; spc.gz = g.teams[k.team].attack * HL; spc.taker = k.id; spc.t = 0; spc.pen = false; spc.gk = true; spc.hold = true; spc.endT = null; return true; }
+  if (g.gkHold && g.mode === 'play' && g.players[g.gkHold.id].team === 0 && (!g.solo || g.gkHold.id === g.solo.id)) { const k = g.players[g.gkHold.id]; spc.on = true; spc.gz = g.teams[k.team].attack * HL; spc.taker = k.id; spc.t = 0; spc.pen = false; spc.gk = true; spc.hold = true; spc.endT = null; return true; }
   spc.hold = false;
   if (!spc.on) return false;
   if (g.gkHold && !spc.gk) { spc.on = spc.ext = false; return false; } // v117: azione da punizione: se il portiere avversario blocca si torna subito alla vista dall'alto (il tuo passa prima dalla vista del rinvio)
@@ -2215,7 +2231,7 @@ function updateTvCamera(dt, snap, b, onlySet) {
   tvc.bp = null; tvc.lk = null;
   return tvSide(dt, snap, b);
 }
-function behindFollow(dt, snap, b) { // v90: telecamera di gioco da dietro: sempre dritta verso la porta avversaria, non ruota mai
+function behindFollow(dt, snap, b) { if (game && game.solo && !replay) b = soloFocus(b); // v90: telecamera di gioco da dietro: sempre dritta verso la porta avversaria, non ruota mai
   { const a = game.teams[0].attack, w1 = renderer.domElement.clientWidth || 1, h1 = renderer.domElement.clientHeight || 1;
     tvCam.aspect = w1 / h1; tvCam.fov = (isPhone() ? 44 : 50) / (settings.zoom || 1); tvCam.updateProjectionMatrix();
     const tx = THREE.MathUtils.clamp(b.x + (b.vx || 0) * 0.2, -HW + 6, HW - 6), tz = THREE.MathUtils.clamp(b.z + (b.vz || 0) * 0.25, -HL - 2, HL + 2);
@@ -2229,6 +2245,7 @@ function behindFollow(dt, snap, b) { // v90: telecamera di gioco da dietro: semp
   }
 }
 function tvSide(dt, snap, b) {
+  if (game && game.solo && !replay) b = soloFocus(b);
   const w = renderer.domElement.clientWidth || 1, h = renderer.domElement.clientHeight || 1;
   const far = settings.camera === 'tvfar';
   // v52: piu' stretta sull'azione, come PES/FIFA; segue la palla anche in larghezza e anticipa dove va il gioco
@@ -2613,7 +2630,7 @@ function placeMessage() {
 let menuName = 'platform';        // menu aperto; null durante la partita
 let optionsReturn = 'menu';
 const focusIdx = {};
-const OVERLAYS = ['hllib', 'platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'soorder', 'htsubs', 'train', 'lghist', 'replay', 'replayask', 'quitask', 'bye', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
+const OVERLAYS = ['hllib', 'platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'soorder', 'htsubs', 'train', 'career', 'lghist', 'replay', 'replayask', 'quitask', 'bye', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
 const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'frecce + Alt / Option'], touch: ['Touch', 'joystick a schermo'] };
 
 function navItems() {
@@ -2644,7 +2661,7 @@ function renderFocus() {
   if (!(ptrNavM === menuName && performance.now() - ptrNavT < 400)) items[i].scrollIntoView({ block: 'nearest' });
 }
 // v99: ambiente dei menu separato dalla partita (sfondo proprio) e musica solo li'
-const MENU_ENV = ['quitask', 'hllib', 'platform', 'menu', 'train', 'teamsel', 'lineup', 'leagueview', 'lghist', 'cupview', 'compopts', 'pitchsel', 'present'];
+const MENU_ENV = ['quitask', 'hllib', 'platform', 'menu', 'train', 'career', 'teamsel', 'lineup', 'leagueview', 'lghist', 'cupview', 'compopts', 'pitchsel', 'present'];
 const matchLive = () => !!(started && game && game.mode !== 'fulltime');
 const mkMus = f => { try { const a = new Audio((window.SPOS_AUDIO_BASE || '') + 'sfx/' + f); a.loop = true; a.preload = 'auto'; return a; } catch (e) { return null; } };
 const menuMus0 = mkMus('menu.mp3'); // musica dei menu' principali
@@ -2677,6 +2694,7 @@ function showMenu(name) {
   document.body.classList.toggle('menu-pitchsel', name === 'pitchsel'); document.body.classList.toggle('menu-leagueview', name === 'leagueview');
   if (name === 'menu' && game && game.train) { game.train = null; started = false; } // v117: uscendo dall'allenamento
   if (name === 'menu' && trSave) { trSave = null; trFrom = null; } // v125
+  if (name === 'menu' && typeof carEnd === 'function' && (carSel || carCam)) carEnd(); // v131
   if (name === 'menu' && S.C5 && c5Played) { try { sessionStorage.removeItem('spos_c5'); sessionStorage.setItem('spos_tomenu', '1'); } catch (e) {} location.reload(); return; } // v118: con il link ?c5=1 si resta nel calcio a 5 (prima ricaricava all'infinito) // v117: finito il calcio a 5 si torna al campo normale
   if (name !== 'bench') document.body.classList.remove('benchmini', 'benchpick'); // v111
   for (const o of OVERLAYS) $(o).classList.toggle('show', o === name);
@@ -2784,7 +2802,45 @@ $('pitchgo').addEventListener('click', () => { saveSettings();
 let pitchBackTo = null;
 $('pitchback').addEventListener('click', () => { const b = pitchBackTo; pitchBackTo = null; if (b === 'teamsel' && !started) openTeamSel('friendly'); else showMenu(started ? 'pause' : 'menu'); });
 function freshMatch() { drone = null; spPrevOn = false; autoHL = []; pendHL = []; pauseBg = null; /* v102: una partita nuova non parte con un volo dalla telecamera della partita prima (si vedeva il tunnel da sotto la tribuna) */ newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); }
-$('play').addEventListener('click', () => openTeamSel('friendly'));
+// v131 (solo LAB): prova della carriera: amichevole in cui controlli un solo giocatore
+let carSel = null, carCam = null; const CAR = { role: 'FW', w: 0.2 };
+const CAR_TXT = { GK: 'Portiere: con la leva ferma si piazza da solo. Fuoco: tuffo (la leva sceglie il lato), uscita bassa sui piedi di chi arriva, a palla lontana richiama i difensori.',
+  DF: 'Difensore: con la palla agli avversari il fuoco fa la scivolata solo se ci arrivi; da lontano chiede il pressing a un compagno.', MF: 'Centrocampista: chiama palla col fuoco quando ce l\'ha un compagno; smarcati, o non te la passano.', FW: 'Attaccante: chiama palla col fuoco; sul cross in arrivo il fuoco diventa colpo di testa verso la porta.' };
+function renderCareer() { document.querySelectorAll('#career [data-car]').forEach(b => b.classList.toggle('sel', String(CAR[b.dataset.car]) === b.dataset.val)); $('cartxt').textContent = CAR_TXT[CAR.role]; }
+document.querySelectorAll('#career [data-car]').forEach(b => b.addEventListener('click', () => { CAR[b.dataset.car] = b.dataset.car === 'w' ? +b.dataset.val : b.dataset.val; renderCareer(); }));
+$('carbtn').addEventListener('click', () => { carSel = null; renderCareer(); showMenu('career'); focusIdx.career = 0; renderFocus(); });
+$('carback').addEventListener('click', () => showMenu('menu'));
+$('cargo').addEventListener('click', () => { carSel = { ...CAR }; openTeamSel('friendly'); $('tstitle').textContent = 'CARRIERA (PROVA) · SCEGLI LE SQUADRE'; });
+function carApply() { // dopo la creazione della partita: scelgo il titolare del ruolo voluto
+  if (!LAB || !carSel || !match || match.cup || match.league || match.train || S.C5) return;
+  const L = game.players.filter(p => p.team === 0 && p.role === carSel.role), want = { DF: 'D', MF: 'M', FW: 'A' }[carSel.role], p = L.find(q => q.pos === want) || L[0]; if (!p) return;
+  S.setSolo(game, p.id, carSel.w); game.cfg.injuries = false; game.cfg.pkGuide = true;
+  if (carSel.role === 'GK' && settings.camera === 'swos' && carCam == null) { carCam = settings.camera; settings.camera = 'behind'; resize(); } // il portiere dall'alto non vede il gioco: vista da dietro solo per questa partita
+  setTimeout(() => { if (game && game.solo) message(`CONTROLLI SOLO ${p.name.toUpperCase()} (N. ${p.num})`, 4); }, 2700);
+}
+function carEnd() { carSel = null; if (carCam != null) { settings.camera = carCam; carCam = null; saveSettings(); resize(); } }
+const soloMe = () => game && game.solo ? game.players[game.solo.id] : null;
+// la telecamera segue la palla ma non perde mai di vista il tuo giocatore
+function soloFocus(b) {
+  const p = soloMe(); if (!p || p.off || replay || !game || game.mode === 'fulltime' || game.mode === 'halftime' || game.mode === 'goal' || game.so) return b;
+  const cl = THREE.MathUtils.clamp, k = settings.camera, a = game.teams[0].attack; let z, x = b.x;
+  if (k === 'behind') { const u = cl(b.z * a, p.z * a - 34, p.z * a + 5); z = u * a; x = cl(b.x, p.x - 15, p.x + 15); }
+  else if (k === 'tvnear' || k === 'tvfar') { const m = Math.max(6, (cam.len || 50) / 2 - 7); z = cl(b.z, p.z - m, p.z + m); x = cl(b.x, p.x - 12, p.x + 14); }
+  else { const m = Math.max(5, (cam.len || 40) / 2 - 9); z = cl(b.z, p.z - m, p.z + m); }
+  return { x, z, y: b.y, vx: x === b.x ? b.vx : 0, vz: z === b.z ? b.vz : 0 };
+}
+const callTag = (() => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true })); spr.scale.set(3, 1.5, 1); spr.renderOrder = 4002; spr.visible = false; scene.add(spr); return { spr, cv, tex, txt: '', t: -9 }; })();
+function soloShow() { // fumetto della chiamata e peso nella squadra
+  const g = game, me = soloMe(), hud = $('solohud'); hud.style.display = me && started && !menuName && !replay && !intro ? 'block' : 'none';
+  if (!me) { callTag.spr.visible = false; return; }
+  const n = Math.round(g.solo.w * 5 * 2) / 2, tx = 'PESO NELLA SQUADRA ' + '★'.repeat(Math.floor(n)) + (n % 1 ? '½' : '') + '☆'.repeat(5 - Math.ceil(n)); if (hud.textContent !== tx) hud.textContent = tx;
+  const y = g.solo.say; callTag.spr.visible = !!y && !replay && g.mode !== 'fulltime' && g.time - y.t0 < 0.9 && !me.off; if (!callTag.spr.visible) return;
+  if (callTag.txt !== y.txt) { callTag.txt = y.txt; const c = callTag.cv.getContext('2d'); c.clearRect(0, 0, 256, 128); c.fillStyle = '#fff'; c.strokeStyle = '#111'; c.lineWidth = 5; c.beginPath(); c.ellipse(128, 54, 118, 46, 0, 0, Math.PI * 2); c.fill(); c.stroke(); c.beginPath(); c.moveTo(105, 94); c.lineTo(128, 124); c.lineTo(145, 94); c.fill(); c.stroke();
+    c.fillStyle = '#111'; c.font = 'bold 40px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(y.txt, 128, 56); callTag.tex.needsUpdate = true; }
+  const top = camera === orthoCam; callTag.spr.scale.set(top ? 6 : 3, top ? 3 : 1.5, 1); callTag.spr.position.set(me.x, top ? 3 : 4.2, me.z - (top ? 3.6 : 0)); // dall'alto piu' grande e sopra la testa
+}
+$('play').addEventListener('click', () => { carEnd(); openTeamSel('friendly'); });
 // ---------- v117: allenamento (prove e sfide) e campi speciali da sbloccare ----------
 const UNLOCK = { atk1: 'c5', def1: 'lava', atk2: 'space', def2: 'happy' }, UNL_NAME = { c5: 'Calcio a 5 indoor', lava: 'Vulcano', space: 'Spazio', happy: 'Happy Hour' };
 const CH_TXT = { atk1: ['Attacco facile', 'Segna 2 gol in 2 minuti'], def1: ['Difesa facile', 'Fai piu\' punti dell\'attacco in 1 minuto e mezzo'], atk2: ['Attacco difficile', 'Segna 4 gol in 2 minuti'], def2: ['Difesa difficile', 'Fai piu\' punti dell\'attacco in 2 minuti e mezzo'] };
@@ -2841,7 +2897,7 @@ function trainEnd(T) {
   message(msg, 4); setTimeout(() => { if (game && game.train) { started = false; document.body.classList.remove('training'); openTrain(); } }, 2600);
 }
 
-$('cupbtn').addEventListener('click', () => openTeamSel('cup'));
+$('cupbtn').addEventListener('click', () => { carEnd(); openTeamSel('cup'); });
 $('trainbtn').addEventListener('click', () => { trLeague = false; trFrom = null; openTrain(); });
 $('hlmenu').addEventListener('click', () => openHLLib('menu'));
 $('lghl').addEventListener('click', () => openHLLib('league'));
@@ -2860,13 +2916,7 @@ $('trexit').addEventListener('click', () => { if (rec && !rec.saved && rec.in &&
 // ---------- v76: selezione squadre stile SWOS ----------
 const friendlySquad = {};   // v77: l'ultima formazione scelta per ogni squadra (amichevoli)
 let tsMode = 'friendly', tsSel = {};   // key -> 'cpu' (rossa) | 'me' (blu)
-function shirtIcon(cv, T) {
-  const c = cv.getContext('2d'), k = T.home; cv.width = cv.height = 46; c.clearRect(0, 0, 46, 46);
-  const path = () => { c.beginPath(); c.moveTo(14, 6); c.lineTo(32, 6); c.lineTo(44, 14); c.lineTo(38, 22); c.lineTo(34, 19); c.lineTo(34, 42); c.lineTo(12, 42); c.lineTo(12, 19); c.lineTo(8, 22); c.lineTo(2, 14); c.closePath(); };
-  path(); c.fillStyle = hexCss(k.shirt); c.fill(); c.save(); path(); c.clip();
-  if (k.type === 2) { c.fillStyle = hexCss(k.stripes); for (let x = 4; x < 46; x += 8) c.fillRect(x, 0, 4, 46); }
-  c.restore(); path(); c.lineWidth = 2; c.strokeStyle = '#000'; c.stroke();
-}
+function shirtIcon(cv, T) { cv.width = cv.height = 46; paintShirt(cv.getContext('2d'), T.home, 46, 46); } // v131
 // v103: scelta squadre stile FIFA/PES: casa a sinistra (tu), trasferta a destra (computer);
 // per lato: Raccolta, Campionato e squadra (stemma inventato, giocatore in 3D che gira con la maglia, reparti e stelle)
 const TS = { side: [null, null] };
@@ -2874,9 +2924,9 @@ const teamBars = T => { const p11 = T.players.slice(0, 11), av = (rs, f) => { co
   const sc = v => Math.round(Math.max(20, Math.min(99, 30 + v / 7 * 69)));
   return [sc(av(['FW'], k => (k.sho + k.fin + k.spd + k.ctl) / 4)), sc(av(['MF'], k => (k.pas + k.ctl + k.spd + k.tac) / 4)), sc(av(['DF'], k => (k.tac + k.hea + k.spd + k.pow) / 4))]; };
 const teamStars = T => Math.max(1, Math.min(5, Math.round((T.rating - 14) / 3.6)));
-function tsPos(k) { const T = teamByKey(k), ci = Math.max(0, COLLS.findIndex(c => c.leagues.some(l => l.id === T.league))), li = Math.max(0, COLLS[ci].leagues.findIndex(l => l.id === T.league));
+function tsPos(k) { const T = teamByKey(k), ci = Math.max(0, COLLS.findIndex(c => c.leagues.some(l => l.id === T.league))), li = Math.max(0, tsLeagues(COLLS[ci]).findIndex(l => l.id === T.league));
   return { ci, li, ti: Math.max(0, teamsOf(T.league).findIndex(t => t.key === k)) }; }
-const tsTeam = S0 => { const lg = COLLS[S0.ci].leagues[S0.li].id, L = tsMode === 'friendly' ? teamsOf(lg) : leagueTeams(lg); return L[((S0.ti % L.length) + L.length) % L.length]; };
+const tsTeam = S0 => { const lg = tsLeagues(COLLS[S0.ci])[S0.li].id, L = tsMode === 'friendly' ? teamsOf(lg) : leagueTeams(lg); return L[((S0.ti % L.length) + L.length) % L.length]; };
 function openTeamSel(mode) {
   tsMode = mode; MO = null;
   $('tstitle').textContent = mode === 'cup' ? 'COPPA · SCEGLI LA TUA SQUADRA' : mode === 'league' ? 'CAMPIONATO · SCEGLI LA TUA SQUADRA' : 'AMICHEVOLE · SCEGLI LE SQUADRE';
@@ -2905,7 +2955,7 @@ function openTeamSel(mode) {
 function tsCycle(sd, row, d) {
   const S0 = TS.side[sd]; if (!S0) return;
   if (row === 'coll') { S0.ci = (S0.ci + d + COLLS.length) % COLLS.length; S0.li = 0; S0.ti = 0; }
-  else if (row === 'lg') { const n = COLLS[S0.ci].leagues.length; S0.li = (S0.li + d + n) % n; S0.ti = 0; }
+  else if (row === 'lg') { const n = tsLeagues(COLLS[S0.ci]).length; S0.li = (S0.li + d + n) % n; S0.ti = 0; }
   else S0.ti += d;
   // campionato e coppa: una raccolta sola (amichevoli: si possono mischiare)
   tsRender();
@@ -2914,12 +2964,12 @@ function tsRender() {
   const keys = [];
   document.querySelectorAll('#tsduel .tsside').forEach((col, sd) => {
     const S0 = TS.side[sd], T = tsTeam(S0); keys[sd] = T.key; S0.ti = Math.max(0, (tsMode === 'friendly' ? teamsOf(T.league) : leagueTeams(T.league)).findIndex(t => t.key === T.key));
-    col.querySelector('.r-coll .tsv').textContent = COLLS[S0.ci].name; col.querySelector('.r-lg .tsv').textContent = COLLS[S0.ci].leagues[S0.li].name;
+    col.querySelector('.r-coll .tsv').textContent = COLLS[S0.ci].name; col.querySelector('.r-lg .tsv').textContent = tsLeagues(COLLS[S0.ci])[S0.li].name;
     col.querySelector('.tsname').textContent = T.name; col.querySelector('.tsfull').textContent = T.full || '';
     col.querySelector('.tsstars').textContent = '★'.repeat(teamStars(T)) + '☆'.repeat(5 - teamStars(T));
     col.querySelector('.tscoach').textContent = `Modulo ${T.tactic.replace(/(\d)(?=\d)/g, '$1-')} · all. ${T.coach}`;
     teamBars(T).forEach((v, i) => { const b = col.querySelectorAll('.tsbar')[i]; b.querySelector('u').style.width = v + '%'; b.querySelector('em').textContent = v; });
-    { const cv = col.querySelector('.crest'), c = cv.getContext('2d'), k = T.home, a = k.shirt, b2 = k.type === 2 && k.stripes != null && k.stripes !== k.shirt ? k.stripes : k.shorts !== k.shirt ? k.shorts : 0xffffff;
+    { const cv = col.querySelector('.crest'), c = cv.getContext('2d'), k = T.home, a = k.shirt, b2 = k.type === 2 && k.stripes != null && k.stripes !== k.shirt ? k.stripes : k.acc ?? (k.shorts !== k.shirt ? k.shorts : 0xffffff);
       c.clearRect(0, 0, 72, 80); badgeTexture(a, b2); c.drawImage(badgeCv[a + '_' + b2], 0, 0, 72, 80);
       c.font = 'bold 22px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 4; c.strokeStyle = '#000'; c.fillStyle = '#fff'; c.strokeText(T.name[0], 36, 36); c.fillText(T.name[0], 36, 36); }
   });
@@ -2944,7 +2994,7 @@ function tsAnim(dt) {
       let kit = T.home; if (sd === 1 && tsFigKeys[0]) { const H = teamByKey(tsFigKeys[0]).home; if (kitSep(H, T.home) < 120 && kitSep(H, T.away) > kitSep(H, T.home)) kit = T.away; }
       const mk = k + (kit === T.home ? 'h' : 'a');
       if (!tsMeshes[mk]) { const star = T.players.filter(p => p.role !== 'GK').reduce((a, p) => (p.price || 0) > (a.price || 0) ? p : a, T.players[1]);
-        const m = makePlayerMesh({ id: 7 + sd, role: 'MF', team: 0, name: star.name, teamName: T.name, skin: star.skin }, { shirt: kit.shirt, shorts: kit.shorts, socks: kit.socks, stripes: kit.type === 2 ? kit.stripes : null });
+        const m = makePlayerMesh({ id: 7 + sd, role: 'MF', team: 0, name: star.name, teamName: T.name, skin: star.skin }, kitCols(kit));
         scene.remove(m.root); scene.remove(m.blob); m.root.scale.setScalar(1); tsMeshes[mk] = m.root; }
       for (const q in tsMeshes) { if (tsMeshes[q].parent === tsScene) tsScene.remove(tsMeshes[q]); }
       const R = tsMeshes[mk]; tsScene.add(R); R.rotation.y = tsAng + sd * 0.8;
@@ -3188,7 +3238,7 @@ const SLOT_ROLE = i => i === 0 ? 'POR' : '';
 const youthCache = {};
 function youthOf(key) { return youthCache[key] || (youthCache[key] = Y.makeYouth(teamByKey(key))); }
 const SK_IT = { spd: 'VELOCITA\'', ctl: 'CONTROLLO', pas: 'PASSAGGIO', sho: 'TIRO', fin: 'FINALIZZAZIONE', pow: 'POTENZA', tac: 'CONTRASTO', hea: 'TESTA' };
-const withYouth = (squad, key, src) => { const have = new Set(squad.map(p => p.name)); return squad.concat((src || youthOf(key)).filter(p => !have.has(p.name)).map(p => ({ ...p, sk: { ...p.sk } }))); };
+const withYouth = (squad, key, src) => { if (teamByKey(key).league === 'NZ2526F') return squad; /* v131: la nazionale non ha la Primavera */ const have = new Set(squad.map(p => p.name)); return squad.concat((src || youthOf(key)).filter(p => !have.has(p.name)).map(p => ({ ...p, sk: { ...p.sk } }))); };
 let LU = null;   // v77: formazione per la coppa e per l'amichevole
 // v109: rigorista e tiratore di punizioni scelti, ricordati per squadra
 function spSave(team, k, name) { settings.spk = settings.spk || {}; const o = settings.spk[team] = settings.spk[team] || {}; o[k] = name || null; saveSettings(); }
@@ -3309,7 +3359,7 @@ function startIntro(go, info) {
   if (kind === 2) { coin = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.025, 16), new THREE.MeshLambertMaterial({ color: 0xe0b040, emissive: 0x3a2a00 })); coin.visible = false; scene.add(coin); }
   intro = { t: 0, go, rows, kp, fk, sg, balls, kind, coin, win: Math.random() < 0.5 ? 0 : 1, plan: warmPlan(rows, kp, sg, kind), tC: 1.0, tEnd: IT.END, skip: -1, fire: true, prev: {}, snap: null, gp: {} };
   let box = $('intro'); if (!box) { box = document.createElement('div'); box.id = 'intro'; document.body.appendChild(box); }
-  const crest = t => { const k = TEAM_COLORS[t] || {}, a = k.shirt ?? 0xffffff, b2 = k.stripes != null && k.stripes !== a ? k.stripes : k.shorts !== a ? k.shorts : 0xffffff; badgeTexture(a, b2); return badgeCv[a + '_' + b2]; };
+  const crest = t => { const k = TEAM_COLORS[t] || {}, a = k.shirt ?? 0xffffff, b2 = k.stripes != null && k.stripes !== a ? k.stripes : k.acc ?? (k.shorts !== a ? k.shorts : 0xffffff); badgeTexture(a, b2); return badgeCv[a + '_' + b2]; };
   const nm = t => (teamByKey(t === 0 ? match.t0 : match.t1) || { name: g.teams[t].name }).name;
   const stad = info.stadium || (MO && MO.stadiumName) || stadOf(match.t0)[0] || '';
   const form = t => { // formazione: stemma, nome, modulo, allenatore e campetto con le posizioni
@@ -3549,7 +3599,7 @@ function introPost() {
 function showPresentationList(go, info = {}) {
   presentGo = go; const g = game;
   const nm = t => (teamByKey(t === 0 ? match.t0 : match.t1) || { name: g.teams[t].name }).name;
-  const kitSw = t => { const k = TEAM_COLORS[t] || {}; const a = hexc(k.shirt || 0xffffff), b = k.stripes != null ? hexc(k.stripes) : a; return `<span class="kitsw" style="background:${b === a ? a : `repeating-linear-gradient(90deg,${a} 0 5px,${b} 5px 10px)`}"></span>`; };
+  const kitSw = t => { const k = TEAM_COLORS[t] || {}, cv = document.createElement('canvas'); cv.width = 52; cv.height = 52; paintShirt(cv.getContext('2d'), { ...k, shirt: k.shirt ?? 0xffffff }, 52, 52); return `<span class="kitsw" style="width:28px;height:28px;border:0;background:url(${cv.toDataURL()}) center/contain no-repeat"></span>`; }; // v131
   const tn = t => { const k = TEAM_COLORS[t] || {}, nc = nameColors(k); return `<span class="tn" style="color:${nc.fg};${nameOutline(nc.ol, 2)};outline:2px solid ${nc.ol}">${nm(t)}</span>`; }; // v104: leggibile
   const cond = (t, name) => { if (!league || !match.league) return ''; const key = t === 0 ? match.t0 : match.t1, s = league.ps[key] && league.ps[key][name]; if (!s) return ''; const c = Math.round(s.c * 100), col = c > 60 ? '#6fe36f' : c > 35 ? '#ffd23a' : '#ff5040'; return ` <span style="color:${col}">${c}%</span>${s.inj > 0 ? ' <span style="color:#ff5040">✚</span>' : ''}`; };
   const col = t => {
@@ -4034,11 +4084,12 @@ function drawFrame(g = game) {
   let cp = g.players[g.controlled];
   // v90: rigore contro: il rombo va sul tuo portiere (con la leva scegli il lato del tuffo, il fuoco non serve)
   const penAg = (g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && g.restart.team === 1) || (g.mode === 'play' && g.kick && g.kick.penalty && g.kick.team === 1 && !g.kick.touched);
-  if (penAg) { const gk = g.players.find(q => q.team === 0 && q.role === 'GK' && !q.off); if (gk) cp = gk; }
+  if (penAg && (!g.solo || g.players[g.solo.id].role === 'GK')) { const gk = g.players.find(q => q.team === 0 && q.role === 'GK' && !q.off); if (gk) cp = gk; }
   // v90: stanchezza: verde, giallo, rosso, rosso lampeggiante (rischio infortunio)
   { const fat = !!(g.cfg && g.cfg.fatigue), en = fat ? (cp.en ?? 1) : 1, col = en > 0.6 ? 0x6fe36f : en > 0.35 ? 0xffd23a : 0xff3b30;
     marker.material.color.setHex(fat ? col : 0xffffff);
     marker.material.opacity = 1; if (fat && en < 0.12 && Math.floor(performance.now() / 180) % 2) marker.material.color.setHex(0x661010); }
+  soloShow(); // v131
   marker.visible = g.mode !== 'fulltime' && g.mode !== 'replay' && !intro; // v109: niente rombo durante l'ingresso in campo
   marker.position.set(cp.x, 2.75 + Math.sin(performance.now() / 180) * 0.08, cp.z);
   marker.rotation.y = performance.now() / 400;
@@ -4054,6 +4105,10 @@ function handleEvents() {
     leagueEvent(e);
     if (e.type === 'injury' && cup && cup.playing && game.players[e.player] && game.players[e.player].team === 0) cup.injNow.add(game.players[e.player].name);
     // v62: suoni
+    if (game.solo) { const id = game.solo.id, me = game.players[id]; // v131: il peso nella squadra cambia con quello che fai
+      if (e.type === 'goal') { if (e.by === id) S.soloEvent(game, me.team === e.team ? 'goal' : 'own'); else if (e.team === 0 && e.assist === id) S.soloEvent(game, 'assist'); }
+      else if (e.type === 'save' && me.role === 'GK' && Math.hypot(game.ball.x - me.x, game.ball.z - me.z) < 4) S.soloEvent(game, 'save'); else if (e.type === 'tackleWon' && e.id === id) S.soloEvent(game, 'pass');
+      else if (e.type === 'card' && e.card !== 'yellow' && e.player === id) setTimeout(() => message('ESPULSO: LA PARTITA CONTINUA SENZA DI TE', 3), 2200); }
     if (e.type === 'kick') { const k = e.kind; if (k === 'shot' || k === 'punt' || k === 'cross' || k === 'lob') A.sKick(k === 'shot' ? 0.95 : 0.75); else A.sKick(0.45, true); if (k === 'shot') lastShotT = game.time; }
     else if (e.type === 'header') A.sHeader();
     else if (e.type === 'slide') A.sSlide(['BAGNATO', 'FANGOSO'].includes(game.cfg.pitchType));
@@ -4609,7 +4664,7 @@ function benchCamera(dt) {
 }
 // v90b: panchina come concordato: prima si sceglie in 3D (freccia) chi entra o l'allenatore; poi si apre il menu':
 // giocatore -> chi esce dal campo; allenatore -> moduli e scambi di posizione tra i titolari
-function openBench() { bcam.p = null; if (!started) return; if (!(game && game.htFlow)) fadeBlack(false, true); bn.out = bn.in = null; bn.stage = 'pick'; bn.pickI = 0; renderBench(); focusIdx.bench = 0; showMenu('bench'); fitBench(); }
+function openBench() { if (game && game.solo && started) { message('I CAMBI LI DECIDE L\'ALLENATORE', 1.4); return; } /* v131: carriera */ bcam.p = null; if (!started) return; if (!(game && game.htFlow)) fadeBlack(false, true); bn.out = bn.in = null; bn.stage = 'pick'; bn.pickI = 0; renderBench(); focusIdx.bench = 0; showMenu('bench'); fitBench(); }
 // v127: caselle della panchina tutte uguali e ferme: la misura del carattere si calcola una volta sola (prima cambiava di continuo tra una e due righe)
 const fitCv = document.createElement('canvas').getContext('2d'), fitW = (t, px) => { fitCv.font = `bold ${px}px Arial`; return fitCv.measureText(t).width; };
 function fitBench() {
