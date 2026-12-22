@@ -982,6 +982,10 @@ cambia inquadratura (c)=Change camera (C)
 cambia inquadratura=Change camera
 differenze tra i tasti=Key differences
 sinistra=left
+{}: ci si allena tra compagni, una meta' con la pettorina (la squadra che alleni)={}: team-mates train together, half of them in bibs (the team you coach)
+superando una sfida, la tua squadra recupera il 5% di fatica (una volta per giornata).=Passing a challenge gives your team back 5% of its energy (once per matchday).
+il 5% di fatica per questa giornata è già stato recuperato: le sfide si possono rifare, ma senza altro recupero.=The 5% energy for this matchday has already been recovered: you can repeat the challenges, but with no further recovery.
++5% di fatica recuperata=+5% energy recovered
 senza palla: scivolata · palla alta: colpo di testa · p o esc = pausa=Without the ball: slide tackle · high ball: header · P or Esc = pause
 (in casa)=(home)
 (in trasferta)=(away)

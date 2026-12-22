@@ -2835,7 +2835,7 @@ function carEnd() { carSel = null; if (carCam != null) { if (settings.camera !==
 const shirtUrl = {};
 const carUI = makeCarUI({ $, TEAMS, team: teamByKey, message: (...a) => message(...a), get SK_IT() { return SK_IT; },
   show: keep => { const f = focusIdx.car || 0, y = $('carbody').scrollTop; showMenu('car'); focusIdx.car = keep ? f : 0; renderFocus(); $('carbody').scrollTop = keep ? y : 0; },
-  menu: () => { league = null; showMenu('menu'); }, play: (C, st) => careerPlay(C, st),
+  menu: () => { league = null; showMenu('menu'); }, train: C => { league = C.L; trLeague = true; trFrom = 'car'; openTrain(); }, play: (C, st) => careerPlay(C, st),
   trial: () => { renderCareer(); showMenu('career'); focusIdx.career = 0; renderFocus(); },
   shirt: k => shirtUrl[k] || (shirtUrl[k] = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 52; paintShirt(cv.getContext('2d'), kitCols(teamByKey(k).home), 52, 52); return cv.toDataURL(); })()),
   face: p => faceIcon({ ...p, id: 0 }, 'CARRIERA') });
@@ -2919,10 +2919,11 @@ function trainSides(kind, me) {
   const a = pack(gkA, A), d = pack(gkD, D); if (kind === 'pk' || kind === 'fk') { const o = spOf(T.name); a.pk = o.pk || null; a.fk = o.fk || null; }
   return mineAtk ? [a, d] : [d, a];
 }
+const carKey = C => C.season + '-' + C.pos; // una volta tra una partita e l'altra
 function openTrain() {
-  const [me] = trainTeams(); $('trteam').textContent = `${teamByKey(me).name}: ci si allena tra compagni, una meta' con la pettorina ${trFrom === 'cup' ? '(la tua squadra della coppa)' : trLeague ? '(la tua squadra del campionato)' : '(l\'ultima squadra scelta in amichevole)'}`;
+  const [me] = trainTeams(); $('trteam').textContent = `${teamByKey(me).name}: ci si allena tra compagni, una meta' con la pettorina ${trFrom === 'car' ? '(la squadra che alleni)' : trFrom === 'cup' ? '(la tua squadra della coppa)' : trLeague ? '(la tua squadra del campionato)' : '(l\'ultima squadra scelta in amichevole)'}`;
   $('trch').innerHTML = Object.keys(CH_TXT).map(k => `<button class="nav trb" data-k="${k}">${CH_TXT[k][0]}${settings.trainWon && settings.trainWon[k] ? ' ✓' : ''}<small>${CH_TXT[k][1]} · sblocca: ${UNL_NAME[UNLOCK[k]]}${unlocked(UNLOCK[k]) ? ' (gia\' sbloccato)' : ''}</small></button>`).join('');
-  $('trbonus').textContent = trLeague && league ? 'Superando una sfida, la tua squadra del campionato recupera il 5% di fatica (una volta per giornata).' : '';
+  $('trbonus').textContent = trFrom === 'car' && carUI.C ? (carUI.C.trainBonus === carKey(carUI.C) ? 'Il 5% di fatica per questa giornata è già stato recuperato: le sfide si possono rifare, ma senza altro recupero.' : 'Superando una sfida, la tua squadra recupera il 5% di fatica (una volta per giornata).') : trLeague && league ? 'Superando una sfida, la tua squadra del campionato recupera il 5% di fatica (una volta per giornata).' : '';
   document.querySelectorAll('#train .trb').forEach(b => b.onclick = () => startTraining(b.dataset.k));
   showMenu('train'); focusIdx.train = 0; renderFocus();
 }
@@ -2945,7 +2946,8 @@ function trainEnd(T) {
   let msg = T.done.win ? 'SFIDA SUPERATA!' : T.done.tie ? 'PAREGGIO · SFIDA NON SUPERATA' : 'SFIDA NON SUPERATA';
   if (T.done.win) { settings.trainWon = { ...(settings.trainWon || {}), [T.kind]: true };
     const u = UNLOCK[T.kind]; if (u && !(settings.unlocked && settings.unlocked[u])) { settings.unlocked = { ...(settings.unlocked || {}), [u]: true }; msg += ' · SBLOCCATO: ' + UNL_NAME[u].toUpperCase(); }
-    if (trLeague && league && league.trainBonus !== league.round) { league.trainBonus = league.round; const ps = league.ps[league.me] || {}; for (const n in ps) ps[n].c = Math.min(1, (ps[n].c ?? 1) + 0.05); LG.save(league); msg += ' · CAMPIONATO: +5% DI FATICA RECUPERATA'; }
+    if (trFrom === 'car' && carUI.C) { const C = carUI.C; if (C.trainBonus !== carKey(C)) { C.trainBonus = carKey(C); const ps = C.L.ps[C.me] || {}; for (const n in ps) ps[n].c = Math.min(1, (ps[n].c ?? 1) + 0.05); K.saveC(C); msg += ' · +5% DI FATICA RECUPERATA'; } } // v137: carriera da allenatore
+    else if (trLeague && league && league.trainBonus !== league.round) { league.trainBonus = league.round; const ps = league.ps[league.me] || {}; for (const n in ps) ps[n].c = Math.min(1, (ps[n].c ?? 1) + 0.05); LG.save(league); msg += ' · CAMPIONATO: +5% DI FATICA RECUPERATA'; }
     saveSettings(); }
   message(msg, 4); setTimeout(() => { if (game && game.train) { started = false; document.body.classList.remove('training'); openTrain(); } }, 2600);
 }
@@ -2961,7 +2963,7 @@ $('cuptrain').addEventListener('click', () => { if (!cup || cup.champ || !cupNex
 function trainExit() { /* v125: uscendo dall'allenamento (Indietro o dalla pausa) si torna da dove si era entrati */
   if (game && game.train) { game.train = null; started = false; document.body.classList.remove('training'); }
   if (trSave) { MO = trSave.MO; cup = trSave.cup; match = trSave.match; trSave = null; }
-  const from = trFrom; trFrom = null; trLeague = false;
+  const from = trFrom; trFrom = null; trLeague = false; if (from === 'car' && carUI.C) { carUI.home(); return; }
   if (from === 'league' && league) showLeague(); else if (from === 'cup' && cup) showCup(); else showMenu('menu');
 }
 $('trback').addEventListener('click', trainExit);
