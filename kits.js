@@ -122,6 +122,8 @@ export const KITS = {
   KARABAKH: { home: p(K, K, K, { slv: { ops: [['cuff', W]] }, acc: W, trim: W }), away: p(W, W, W, { acc: K, trim: K }) },
   STEPPA: { home: p(Y, K, Y, { stripes: K, pat: [['stripes', 8, K, Y]], trim: K }), away: p(W, W, W, { acc: Y, trim: K }) },
   PARKHEAD: { home: p(0x178a43, W, W, { stripes: W, pat: [['hoops', 9, 0x178a43, W]], trim: W }), away: p(K, K, K, { acc: E, trim: E, slv: { ops: [['cuff', E]] } }) },
+  // v133: campionati esteri: le divise vengono dai dati di SWOS (world2526.js); qui solo quelle che la sua tavolozza non sa fare
+  VIOLETS: { home: p(V, V, V, { acc: W, trim: W }) }, PUCELA: { home: p(V, W, V, { stripes: W, pat: [['stripes', 10, V, W]], trim: V }) }, EWOOD: { home: p(B, W, B, { stripes: W, pat: [['halves', B, W]], slv: { c: [W, B] }, trim: B }) },
   // ---------- nazionali ----------
   N_ITALIA: { home: p(0x1f5fc4, W, 0x1f5fc4, { slv: { ops: [['cuff', E], ['cuff2', R]] }, acc: W, trim: W }), away: p(W, B, W, { acc: B, trim: B }) },
   N_FRANCIA: { home: p(0x223a8c, W, R, { acc: R, trim: W }), away: p(W, 0x223a8c, W, { acc: 0x223a8c, trim: 0x223a8c }) },

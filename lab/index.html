@@ -134,7 +134,7 @@
   .soord .sohint { font-size: 12px; opacity: .8; margin: 0 0 6px; }
   .sorows { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(6, auto); grid-auto-flow: column; gap: 4px 10px; max-height: 60vh; overflow: auto; }
   .sorows button { text-align: left; padding: 6px 10px; font-size: 14px; }
-  .sorows button b { display: inline-block; min-width: 1.6em; color: #1e6423; }
+  .sorows button b { display: inline-block; min-width: 1.6em; color: #ffe94a; } .sorows button.focus b { color: #10260e; } #compopts [data-pitch], #compopts .optbtns button { text-shadow: 0 1px 2px #000; } /* v133 */
   .sorows button.sel { background: #ffe94a; color: #000; }
   .hts .htcols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; } /* v117: cambi all'intervallo stile formazione */
   .hts .htt { color: #ffe94a; font-weight: bold; font-size: 12px; letter-spacing: 1px; margin: 4px 0; }
@@ -351,6 +351,10 @@
   .carnext { background: rgba(0,0,0,.3); border-radius: 8px; padding: 8px 10px; } .carnext div { font-size: 16px; font-weight: bold; color: #ffe94a; margin: 3px 0; } .carweek { background: rgba(255,233,74,.12); border-radius: 8px; padding: 4px 10px 8px; margin-bottom: 8px; } .carweek .sect { margin-top: 4px; }
   .carp table { width: 100%; border-collapse: collapse; font-size: 13px; } .carp td, .carp th { padding: 2px 4px; text-align: right; } .carp td:nth-child(2), .carp th:nth-child(2) { text-align: left; } .carp tr.me { background: rgba(255,233,74,.25); font-weight: bold; } .carp tr.zup td:first-child, .carp tr.zc1 td:first-child { border-left: 4px solid #6fe36f; } .carp tr.zc2 td:first-child { border-left: 4px solid #5ab4ff; } .carp tr.zdn td:first-child { border-left: 4px solid #ff5040; }
   .cartree { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px 18px; font-size: 13px; } .cartree .mine { color: #ffe94a; font-weight: bold; } .cartree .mygr { order: -1; } #carbody button.skrow { display: flex; justify-content: space-between; gap: 14px; } .skn { min-width: 130px; text-align: left; } .skd { color: #ffe94a; letter-spacing: 2px; } .st-primavera { color: #ffb04a; } .st-panchina { color: #ffd23a; } .st-titolare { color: #6fe36f; } .st-fermo { color: #ff5040; }
+  .carp .carteam small.rl { color: #cfe8c4; }
+  :where(.overlay button, #notebox button) { background: #1c3a17; color: #fff; border: 1px solid #3f8a35; border-radius: 6px; } /* v133: nessun pulsante resta bianco se gli manca lo stile (specificita' zero: non tocca gli altri) */
+  .trb { background: #1c3a17; color: #fff; border: 1px solid #3f8a35; border-radius: 7px; padding: 10px 12px; font: bold 14px Arial, sans-serif; cursor: pointer; } .trb small { display: block; margin-top: 3px; font-weight: normal; font-size: 11px; color: #cfe8c4; } .trb.focus small { color: #10260e; } /* v133: i pulsanti dell'allenamento erano bianchi */
+  #carbody .optbtns.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
   #solohud .fx { display: block; } #solohud .up { color: #6fe36f; } #solohud .dn { color: #ff6a5a; }
   @media (max-width: 640px) { .carcols { grid-template-columns: 1fr; } }
   .lgv { max-width: 980px; } .lgcols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; font-size: 13px; }

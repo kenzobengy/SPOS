@@ -5,12 +5,13 @@ import * as A from './audio.js';
 import { TEAMS as TEAMS96 } from './teams.js';
 import { TEAMS_SA2526F, TEAMS_LL2526F } from './teams2526f.js';
 import { TEAMS_SB2526F, TEAMS_EU2526F, TEAMS_NZ2526F } from './teams2526eu.js';
+import { WORLD, MOVE } from './world2526.js'; // v133: campionati esteri
 import { applyKits, paintTorso, paintSleeve, paintShirt, kitKey } from './kits.js';
 // v103: raccolte di squadre: Stagione 25/26 (Serie A e Liga con nomi inventati) e Classici 96/97 (con il Palermo di riferimento)
 for (const T of TEAMS96) T.league = T.league || 'SA9697';
-const TEAMS = applyKits([...TEAMS_SA2526F, ...TEAMS_SB2526F, ...TEAMS_LL2526F, ...TEAMS_EU2526F, ...TEAMS_NZ2526F, ...TEAMS96]); /* v131: maglie vere */
+const TEAMS = applyKits([...TEAMS_SA2526F, ...TEAMS_SB2526F, ...TEAMS_LL2526F, ...TEAMS_EU2526F.map(t => MOVE[t.key] ? { ...t, league: MOVE[t.key] } : t), ...WORLD, ...TEAMS_NZ2526F, ...TEAMS96]); /* v131: maglie vere */
 const COLLS = [
-  { id: '2526', name: 'STAGIONE 25/26', leagues: [{ id: 'SA2526F', name: 'SERIE A' }, { id: 'SB2526F', name: 'SERIE B' }, { id: 'LL2526F', name: 'LIGA' }, { id: 'EU2526F', name: 'EUROPA', noLg: true }, { id: 'NZ2526F', name: 'NAZIONALI', noLg: true }] }, /* v131: Serie B, squadre europee e nazionali (queste due senza campionato: amichevoli e coppa) */
+  { id: '2526', name: 'STAGIONE 25/26', leagues: [{ id: 'SA2526F', name: 'SERIE A' }, { id: 'SB2526F', name: 'SERIE B' }, { id: 'LL2526F', name: 'LIGA' }, { id: 'ES2', name: 'LIGA 2' }, { id: 'EN1', name: 'INGHILTERRA 1' }, { id: 'EN2', name: 'INGHILTERRA 2' }, { id: 'DE1', name: 'GERMANIA 1' }, { id: 'DE2', name: 'GERMANIA 2' }, { id: 'FR1', name: 'FRANCIA 1' }, { id: 'FR2', name: 'FRANCIA 2' }, { id: 'NL1', name: 'OLANDA 1' }, { id: 'NL2', name: 'OLANDA 2' }, { id: 'EU2526F', name: 'ALTRE EUROPEE', noLg: true }, { id: 'NZ2526F', name: 'NAZIONALI', noLg: true }] }, /* v131: Serie B, squadre europee e nazionali (queste due senza campionato: amichevoli e coppa) */
   { id: '9697', name: 'CLASSICI 96/97', leagues: [{ id: 'SA9697', name: 'SERIE A 96/97' }] },
 ];
 const teamsOf = lg => TEAMS.filter(t => t.league === lg);
@@ -19,7 +20,7 @@ const compName = lg => { for (const c of COLLS) for (const l of c.leagues) if (l
 const leagueTeams = lg => teamsOf(lg).filter(t => t.key !== 'PALERMO'); // il Palermo 96/97 e' fuori dal campionato (squadra di riferimento)
 // v76: condizioni della partita di coppa (a caso) al posto di quelle scelte nelle opzioni
 let MO = null;
-const stadOf = k => STADI[k] || (T => { if (!T || T.league === 'SA9697') return ['', 'small']; if (T.league === 'NZ2526F') return ['Stadio Nazionale', 'big']; const city = (T.full || T.name).split(' ').slice(-1)[0]; // v103: squadre nuove: stadio inventato secondo la forza
+const stadOf = k => STADI[k] || (T => { if (!T || T.league === 'SA9697') return ['', 'small']; if (T.league === 'NZ2526F') return ['Nazionale', 'big']; const city = (T.full || T.name).split(' ').slice(-1)[0]; // v103: squadre nuove: stadio inventato secondo la forza
   return ['Comunale di ' + city, T.rating > 29 ? 'big' : T.rating > 24 ? 'mid' : 'small']; })(TEAMS.find(t => t.key === k));
 let rndStad = null; // v116: stadio 'A caso' in amichevole: estratto a ogni partita
 const curStadium = () => (MO && MO.stadium) || (settings.stadium === 'CASUALE' ? (rndStad || (rndStad = ['small', 'mid', 'big'][Math.floor(Math.random() * 3)])) : settings.stadium);
@@ -2836,27 +2837,29 @@ const carUI = makeCarUI({ $, TEAMS, team: teamByKey, message: (...a) => message(
   face: p => faceIcon({ ...p, id: 0 }, 'CARRIERA') });
 let carPlay = null; // partita della carriera in corso: { kind, m }
 function careerPlay(C, st) {
-  const c = C.cur, m = c.m, opp = m.h === C.me ? m.a : m.h; league = C.L; cup = null;
+  const c = C.cur, m = c.m, me = c.me || C.me, opp = m.h === me ? m.a : m.h; league = C.L; cup = null;
   if (!st) { leagueLineup(); return; }
-  const P = C.pl, T = teamByKey(C.me), O = teamByKey(opp), prim = st === 'PRIMAVERA', cp = l => l.map(p => ({ ...p, sk: { ...p.sk } }));
-  const ST = prim ? ['dei Giovani', 'small'] : c.final ? ['Olimpico', 'big'] : stadOf(m.h);
-  let mine; if (prim) { mine = K.primavera(C.me, C.season).filter(p => p.name !== P.name); const i = Math.max(0, mine.findIndex((p, k) => k < 11 && p.role === P.role)); const out = mine[i]; mine[i] = { ...P, sk: { ...P.sk } }; mine.splice(11, 0, out); mine = mine.slice(0, 16); } else mine = K.lineFor(C);
-  carPlay = { kind: st, w0: 0 }; carSel = { name: P.name, role: P.role, w: Math.min(0.85, prim ? 0.3 + C.trust * 0.006 : 0.08 + C.trust * 0.0072) };
-  match = { t0: C.me, t1: opp, cup: false, league: !prim, car: st, tie: !prim && c.ko, td0: { ...T, name: prim ? T.name + ' U19' : T.name, tactic: T.tactic, players: mine }, td1: { ...O, name: prim ? O.name + ' U19' : O.name, players: cp(prim ? K.primavera(opp, C.season) : LG.cpuEleven(C.L, O)) } };
-  MO = { ...compConditions(leagueMonth(C.L)), stadium: ST[1], tod: prim ? 'day' : ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
+  const P = C.pl, T = teamByKey(me), O = teamByKey(opp), naz = !!c.nat, u19 = st === 'PRIMAVERA', prim = u19 || naz, tag = u19 ? ' U19' : naz && c.u ? ' U21' : '', cp = l => l.map(p => ({ ...p, sk: { ...p.sk } }));
+  const ST = u19 || (naz && c.u) ? ['dei Giovani', 'small'] : c.final ? ['Olimpico', 'big'] : stadOf(m.h);
+  let mine; if (naz) mine = K.natLine(C, me); else if (prim) { mine = K.primavera(C.me, C.season).filter(p => p.name !== P.name); const i = Math.max(0, mine.findIndex((p, k) => k < 11 && p.role === P.role)); const out = mine[i]; mine[i] = { ...P, sk: { ...P.sk } }; mine.splice(11, 0, out); mine = mine.slice(0, 16); } else mine = K.lineFor(C);
+  carPlay = { kind: st, w0: 0 }; carSel = { name: P.name, role: P.role, w: Math.min(0.85, naz ? (c.u ? 0.5 : 0.35) : prim ? 0.3 + C.trust * 0.006 : 0.08 + C.trust * 0.0072) };
+  match = { t0: me, t1: opp, cup: false, league: !prim, car: st, tie: !prim && c.ko, td0: { ...T, name: T.name + tag, tactic: T.tactic, players: mine }, td1: { ...O, name: O.name + tag, players: cp(naz ? K.natLine(C, opp) : prim ? K.primavera(opp, C.season) : LG.cpuEleven(C.L, O)) } };
+  MO = { ...compConditions(leagueMonth(C.L)), stadium: ST[1], tod: u19 ? 'day' : ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
   freshMatch(); if (!prim) applyLeagueToGame(); else lgPlaying = null;
   const go = () => { if (started) { resumeGame(); whistle('short', 0.3); } else startGame(); };
-  if (st === 'PANCHINA') { // si entra al 65': risultato maturato secondo la forza delle squadre
+  if (st === 'PANCHINA' || st === 'NAZ65') { // si entra al 65': risultato maturato secondo la forza delle squadre
     const x = T.rating ** 2.4, y = O.rating ** 2.4, r = x / (x + y), po = l => { let n = 0, q = Math.exp(-l), s = q; const u = Math.random(); while (u > s && n < 5) { n++; q *= l / n; s += q; } return n; }, sc = [po(0.2 + 1.6 * r), po(0.2 + 1.6 * (1 - r))], ids = [];
-    for (const t of [0, 1]) for (let i = 0; i < sc[t]; i++) { const f = game.players.filter(p => p.team === t && p.id !== game.solo.id && (p.role === 'FW' || p.role === 'MF')), q = f[Math.floor(Math.random() * f.length)]; ids.push(q.id); lgPlaying.goals.push({ team: t === 0 ? C.me : opp, name: q.name }); }
+    for (const t of [0, 1]) for (let i = 0; i < sc[t]; i++) { const f = game.players.filter(p => p.team === t && p.id !== game.solo.id && (p.role === 'FW' || p.role === 'MF')), q = f[Math.floor(Math.random() * f.length)]; ids.push(q.id); if (lgPlaying) lgPlaying.goals.push({ team: t === 0 ? C.me : opp, name: q.name }); }
     S.enterAt(game, 65, sc, ids, game.solo.id); buildPlayers(); updateCamera(0, true); started = false; go();
     setTimeout(() => message(`65': TOCCA A TE! ${T.name} ${sc[0]} - ${sc[1]} ${O.name}`, 4), 2700); return; }
-  showPresentation(() => { go(); message(prim ? 'CAMPIONATO PRIMAVERA' : `STADIO ${ST[0].toUpperCase()} · ${c.comp}`, 3); }, { stadium: ST[0] });
+  showPresentation(() => { go(); message(u19 ? 'CAMPIONATO PRIMAVERA' : `STADIO ${ST[0].toUpperCase()} · ${c.comp}`, 3); }, { stadium: ST[0] });
 }
 function careerSolo() { const p = game.players.find(q => q.team === 0 && q.name === carSel.name); if (!p) return; S.setSolo(game, p.id, carSel.w); game.cfg.injuries = false; game.cfg.pkGuide = true; carBehind(); }
 function careerDone() { // dal fischio finale alla pagina della carriera
   const C = carUI.C, kind = match.car, R = S.ratings(game), g0 = game;
-  if (C.pl && match.t0 === C.me) { const me = R.find(r => r.team === 0 && r.name === C.pl.name) || {}, p = g0.players.find(q => q.team === 0 && q.name === C.pl.name), dw = g0.solo ? g0.solo.w - g0.solo.w0 : 0;
+  const nat = C.cur && C.cur.nat ? C.cur : null;
+  if (nat) { const me = R.find(r => r.team === 0 && r.name === C.pl.name) || {}, p = g0.players.find(q => q.team === 0 && q.name === C.pl.name); K.finish(C, { gf: g0.score[0], ga: g0.score[1] }); K.afterNat(C, nat, me.v ?? 6, me.g || 0, me.a || 0, p ? Math.min(p.en ?? 0.6, kind === 'NAZ65' ? 0.85 : 0.7) : 0.6); } // v133
+  else if (C.pl && match.t0 === C.me) { const me = R.find(r => r.team === 0 && r.name === C.pl.name) || {}, p = g0.players.find(q => q.team === 0 && q.name === C.pl.name), dw = g0.solo ? g0.solo.w - g0.solo.w0 : 0;
     K.finish(C, kind === 'PRIMAVERA' ? null : careerMine(R)); K.afterMatch(C, kind, me.v ?? 6, me.g || 0, me.a || 0, p ? Math.min(p.en ?? 0.6, kind === 'PANCHINA' ? 0.85 : 0.7) : 0.6, dw); }
   else K.finish(C, careerMine(R));
   lgPlaying = null; carPlay = null; match.league = false; match.car = null; match.tie = false; started = false; carEnd(); MO = null; league = C.L; carUI.home();
