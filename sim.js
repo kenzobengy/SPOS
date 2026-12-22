@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v131';
+export const VERSION = 'v132';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -246,7 +246,7 @@ export function createGame(cfgOverrides = {}) {
     g.teams[t].name = T.name; g.teams[t].key = T.key; g.teams[t].pk = T.pk || null; g.teams[t].fk = T.fk || null; // v109
     const NS = C5 ? 5 : 11, PL = g.players.filter(p => p.team === t);
     const slots = C5 ? C5_IDS.map(k => PL[k]) : PL; // v117: nel calcio a 5 i primi 5 della formazione vanno nei 5 posti in campo
-    slots.forEach((p, i) => { const d = T.players[i]; if (!d) return; p.name = d.name; p.num = d.num; p.sk = { ...d.sk }; p.pos = d.pos; p.price = d.price; p.skin = d.skin; if (d.injured) p.injured = true; if (T.offIdx && T.offIdx.includes(i)) { p.off = true; p.c5out = true; } });
+    slots.forEach((p, i) => { const d = T.players[i]; if (!d) return; p.name = d.name; p.num = d.num; p.sk = { ...d.sk }; p.pos = d.pos; p.price = d.price; p.skin = d.skin; if (d.hairCol != null) { p.hairCol = d.hairCol; p.hairStyle = d.hairStyle; } /* v132: il tuo giocatore */ if (d.injured) p.injured = true; if (T.offIdx && T.offIdx.includes(i)) { p.off = true; p.c5out = true; } });
     if (C5) PL.forEach((p, i) => { if (!C5_IDS.includes(i)) { p.off = true; p.c5out = true; p.name = '-'; } });
     g.bench[t] = T.players.slice(NS, NS + (C5 ? 7 : 5)).map(d => d).sort((a, b) => ({ GK: 0, DF: 1, MF: 2, FW: 3 }[a.role] ?? 2) - ({ GK: 0, DF: 1, MF: 2, FW: 3 }[b.role] ?? 2)).map((d, i) => /* v125: panchina in ordine di ruolo: portiere, difensori, centrocampisti, attaccanti */ ({ name: d.name, num: d.num, role: d.role, pos: d.pos, price: d.price, sk: { ...d.sk }, skin: d.skin, injured: !!d.injured, used: false, lk: 60 + t * 11 + i * 5 }));
     if (T.tactic && TACTICS[T.tactic] && !(t === 0 && cfg.humanTactic)) setTactic(g, t, T.tactic);
@@ -1568,6 +1568,7 @@ export function step(g, input, dtReal) {
     }
   }
 
+  if (g.solo) soloTrack(g); // v132
   computeAerial(g);
   selectControlled(g);
   updateSupport(g);
@@ -1994,8 +1995,23 @@ function soloFeed(g, p) { // decisione di un compagno col pallone (ogni ~0,3 s)
   else doKick(g, p, 'pass', 0, norm(v.q.x - p.x, v.q.z - p.z), false, v.q);
   return true;
 }
-// il peso cambia durante la partita: gol, assist, parate, passaggi riusciti e palle perse
-export function soloEvent(g, k) { if (g.solo) g.solo.w = clamp(g.solo.w + ({ goal: 0.12, assist: 0.08, save: 0.04, pass: 0.008, lost: -0.012, own: -0.08 }[k] || 0), 0.05, 1); }
+// v132: il peso cambia parecchio durante la partita, e si vede: ogni cosa che fai lo alza o lo abbassa
+const SOLO_EV = { g: [0.2, 'GOL!'], a: [0.15, 'ASSIST!'], sot: [0.05, 'TIRO IN PORTA'], tk: [0.04, 'CONTRASTO VINTO'], pok: [0.02, 'PASSAGGIO RIUSCITO'], sv: [0.06, 'PARATA'], psv: [0.12, 'RIGORE PARATO!'], lo: [-0.025, 'PALLA PERSA'], fo: [-0.02, 'FALLO'], yc: [-0.05, 'AMMONITO'], rc: [-0.25, 'ESPULSO'], og: [-0.15, 'AUTOGOL'], pc: [-0.1, 'RIGORE CAUSATO'] };
+export function soloAdd(g, d, txt) { const s = g.solo; if (!s) return; s.w = clamp(s.w + d, 0.05, 1); s.fx = { d, txt, t0: g.time || 0, n: ((s.fx && s.fx.n) || 0) + 1 }; }
+function soloTrack(g) { // confronta i tuoi numeri con quelli di un attimo prima
+  const s = g.solo, p = g.players[s.id], P = pst(g, p), q = s.was || (s.was = { ...P });
+  for (const k in SOLO_EV) if (P[k] > (q[k] || 0) && !(k === 'sot' && P.g > (q.g || 0))) soloAdd(g, SOLO_EV[k][0], SOLO_EV[k][1]);
+  if (P.ga > (q.ga || 0) && (p.role === 'GK' || p.role === 'DF')) soloAdd(g, p.role === 'GK' ? -0.05 : -0.03, 'GOL SUBITO');
+  s.was = { ...P };
+}
+// v132: si entra dalla panchina a partita in corso (minuto del secondo tempo, risultato gia' maturato)
+export function enterAt(g, min, score, scorers, meId) {
+  g.half = 2; g.clock = g.cfg.halfSeconds * (min - 45) / 45; g.score[0] = score[0]; g.score[1] = score[1];
+  for (const t of g.teams) t.attack = -t.attack;
+  for (const p of g.players) if (p.id !== meId) { const P = pst(g, p); P.t = 2 * g.cfg.halfSeconds * min / 90; P.ga = score[1 - p.team]; p.en = clamp((p.en ?? 1) - 0.28, 0.25, 1); }
+  for (const id of scorers) pst(g, g.players[id]).g++;
+  setKickoff(g, 1);
+}
 
 function nearestOpponent(g, p) {
   let best = null, bd = 1e9;

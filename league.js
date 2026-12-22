@@ -2,6 +2,8 @@
 // calendario all'italiana, classifica, marcatori, condizione fisica che si trascina tra le giornate,
 // forma (frecce), infortuni e squalifiche. Il salvataggio e' nel browser (localStorage).
 import { makeYouth } from './youth.js';
+import { RENAMES } from './renames.js';
+let carSaver = null; export const setCarSaver = f => { carSaver = f; }; // v132: la carriera usa lo stesso motore del campionato ma si salva a parte
 const KEY = 'spos_league_v1';
 const rnd = Math.random;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -21,7 +23,7 @@ export function newLeague(TEAMS, myKey, short) {
   const keys = TEAMS.filter(t => t.key !== 'PALERMO').map(t => t.key);
   const sh = keys.slice(1).sort(() => rnd() - 0.5); keys.splice(1, keys.length - 1, ...sh);
   const andata = roundRobin(keys), ritorno = andata.map(r => r.map(m => ({ h: m.a, a: m.h })));
-  const L = { v: 1, me: myKey, short: !!short, round: 0, rounds: short ? andata : andata.concat(ritorno), table: {}, scorers: {}, last: [], ps: {} };
+  const L = { v: 1, nm: 132, me: myKey, short: !!short, round: 0, rounds: short ? andata : andata.concat(ritorno), table: {}, scorers: {}, last: [], ps: {} };
   for (const k of keys) {
     L.table[k] = { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 };
     const T = TEAMS.find(t => t.key === k);
@@ -38,13 +40,22 @@ export function ensureYouth(L, TEAMS) {
   return L;
 }
 // v110: campionati salvati con versioni vecchie: si completano i dati che mancano (prima a ogni versione si ripartiva da zero)
-export function upgrade(L) { if (!L) return L; L.hist = L.hist || []; L.scorers = L.scorers || {}; L.last = L.last || []; L.ps = L.ps || {};
+// v132: nomi della stagione 25/26 cambiati: il campionato salvato prosegue coi nomi nuovi
+function rename(L) {
+  if (L.nm) return; L.nm = 132; const nn = (k, n) => (RENAMES[k] && RENAMES[k][n]) || n;
+  for (const k in L.ps || {}) { const o = {}; for (const n in L.ps[k]) o[nn(k, n)] = L.ps[k][n]; L.ps[k] = o; }
+  if (L.scorers) { const o = {}; for (const id in L.scorers) { const [k, n] = id.split('|'); o[k + '|' + nn(k, n)] = L.scorers[id]; } L.scorers = o; }
+  const res = a => { for (const m of a || []) if (m.sc) m.sc = m.sc.map(([k, n]) => [k, nn(k, n)]); };
+  for (const h of L.hist || []) res(h.res); if (!(L.hist || []).some(h => h.res === L.last)) for (const m of L.last || []) if (m.sc) m.sc = m.sc.map(([k, n]) => [k, nn(k, n)]);
+  if (L.squadOrder) L.squadOrder = L.squadOrder.map(n => nn(L.me, n)); for (const q of L.lastPag || []) if (q.team) q.name = nn(q.team, q.name);
+}
+export function upgrade(L) { if (!L) return L; rename(L); L.hist = L.hist || []; L.scorers = L.scorers || {}; L.last = L.last || []; L.ps = L.ps || {};
   for (const k in L.ps) for (const n in L.ps[k]) { const s = L.ps[k][n]; for (const f of ['c', 'f', 'inj', 'sus', 'yel', 'g', 'ap']) if (s[f] == null) s[f] = f === 'c' ? 1 : 0; }
   return L; }
 export function load() { try { const s = localStorage.getItem(KEY); return s ? upgrade(JSON.parse(s)) : null; } catch (e) { return null; } }
-export function save(L) { try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) {} }
+export function save(L) { if (L.car) { if (carSaver) carSaver(L); return; } try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) {} }
 export function clear() { try { localStorage.removeItem(KEY); } catch (e) {} }
-export const myFixture = L => L.rounds[L.round] && L.rounds[L.round].find(m => m.h === L.me || m.a === L.me);
+export const myFixture = L => L.special || (L.rounds[L.round] && L.rounds[L.round].find(m => m.h === L.me || m.a === L.me));
 export const finished = L => L.round >= L.rounds.length;
 export function standings(L) {
   return Object.entries(L.table).map(([k, t]) => ({ k, ...t, dr: t.gf - t.ga })).sort((a, b) => b.pts - a.pts || b.dr - a.dr || b.gf - a.gf || a.k.localeCompare(b.k));
@@ -74,9 +85,9 @@ function teamStrength(L, T) {
 }
 const poisson = l => { let k = 0, p = Math.exp(-l), s = p, u = rnd(); while (u > s && k < 9) { k++; p *= l / k; s += p; } return k; };
 // partite senza di te: risultato verosimile in base alla forza; gol a giocatori d'attacco, condizione che cala
-function simulate(L, TEAMS, m) {
+export function simulate(L, TEAMS, m) {
   const H = TEAMS.find(t => t.key === m.h), A = TEAMS.find(t => t.key === m.a);
-  let sc = null; const sh = teamStrength(L, H), sa = teamStrength(L, A), r = sh / (sh + sa);
+  let sc = null; const sh = teamStrength(L, H), sa = teamStrength(L, A), pw = L.car ? 2.4 : 1, r = sh ** pw / (sh ** pw + sa ** pw); // v132: nella carriera la forza delle rose pesa di piu'
   const gh = poisson(0.35 + 2.3 * r + 0.25), ga = poisson(0.35 + 2.3 * (1 - r));
   for (const [T, g] of [[H, gh], [A, ga]]) {
     const xi = cpuEleven(L, T).slice(0, 11);
@@ -107,26 +118,30 @@ function record(L, r) {
   H.p++; A.p++; H.gf += r.gh; H.ga += r.ga; A.gf += r.ga; A.ga += r.gh;
   if (r.gh > r.ga) { H.w++; A.l++; H.pts += 3; } else if (r.gh < r.ga) { A.w++; H.l++; A.pts += 3; } else { H.d++; A.d++; H.pts++; A.pts++; }
 }
+// quello che la tua partita lascia ai giocatori: voti, gol, stanchezza, infortuni, cartellini (v132: anche per le coppe della carriera, senza classifica marcatori)
+export function applyMine(L, mine, cup) {
+  for (const R of mine.ratings || []) { const s = L.ps[R.team] && L.ps[R.team][R.name]; if (!s) continue; // v110: pagelle e numeri per lo storico
+    if (R.v != null) { s.vt = (s.vt || 0) + R.v; s.nv = (s.nv || 0) + 1; } s.as = (s.as || 0) + (R.a || 0);
+    if (R.role === 'GK') s.gs = (s.gs || 0) + (R.ga || 0); if ((R.role === 'GK' || R.role === 'DF') && R.min >= 60 && !R.ga) s.cs = (s.cs || 0) + 1; }
+  L.lastPag = mine.ratings || null;
+  for (const g of mine.goals) { if (!cup) addGoal(L, g.team, g.name); }
+  for (const p of mine.players) { played(L, p.team, p.name, p.en, p.sub, p.cIn); const s = L.ps[p.team][p.name]; if (!s) continue;
+    if (p.inj) s.inj = Math.max(s.inj, p.inj); if (p.red) s.sus = Math.max(s.sus, p.red); for (let i = 0; i < (p.yel || 0); i++) yellow(L, p.team, p.name); }
+}
 // fine giornata: la tua partita (dal gioco) + le altre simulate; poi recupero, forma, infortuni e squalifiche che scalano
 export function finishRound(L, TEAMS, mine) {
   const res = [];
   // squalifiche e infortuni gia' in corso scontano una giornata (prima di aggiungere quelli nuovi)
   for (const k in L.ps) for (const n in L.ps[k]) { const s = L.ps[k][n]; if (s.inj > 0) s.inj--; if (s.sus > 0) s.sus--; s._pl = false; }
   for (const m of L.rounds[L.round]) {
-    if (m.h === L.me || m.a === L.me) {
+    if (mine && (m.h === L.me || m.a === L.me)) {
       const r = { h: m.h, a: m.a, gh: m.h === L.me ? mine.gf : mine.ga, ga: m.h === L.me ? mine.ga : mine.gf, sc: mine.goals.map(g => [g.team, g.name]), mine: true };
-      for (const R of mine.ratings || []) { const s = L.ps[R.team] && L.ps[R.team][R.name]; if (!s) continue; // v110: pagelle e numeri per lo storico
-        if (R.v != null) { s.vt = (s.vt || 0) + R.v; s.nv = (s.nv || 0) + 1; } s.as = (s.as || 0) + (R.a || 0);
-        if (R.role === 'GK') s.gs = (s.gs || 0) + (R.ga || 0); if ((R.role === 'GK' || R.role === 'DF') && R.min >= 60 && !R.ga) s.cs = (s.cs || 0) + 1; }
-      L.lastPag = mine.ratings || null;
-      for (const g of mine.goals) addGoal(L, g.team, g.name);
-      for (const p of mine.players) { played(L, p.team, p.name, p.en, p.sub, p.cIn); const s = L.ps[p.team][p.name]; if (!s) continue;
-        if (p.inj) s.inj = Math.max(s.inj, p.inj); if (p.red) s.sus = Math.max(s.sus, p.red); for (let i = 0; i < (p.yel || 0); i++) yellow(L, p.team, p.name); }
+      applyMine(L, mine);
       record(L, r); res.push(r);
     } else { const r = simulate(L, TEAMS, m); record(L, r); res.push(r); }
   }
   // recupero tra una giornata e l'altra: chi ha riposato recupera di piu'; la forma cambia un po' a caso e un po' per i gol
-  for (const k in L.ps) for (const n in L.ps[k]) {
+  if (!L.car) for (const k in L.ps) for (const n in L.ps[k]) {
     const s = L.ps[k][n];
     // v94: chi non ha giocato torna al 100%; chi ha giocato recupera fino al 95% una parte di quello che ha perso
     // (piu' era stanco, piu' fa fatica), chi ha velocita' e contrasto alti recupera un po' di piu',
@@ -145,7 +160,7 @@ export function finishRound(L, TEAMS, mine) {
     } else { s.c = 1; s.streak = 0; }
     s.f = clamp(s.f + (rnd() < 0.35 ? (rnd() < 0.5 ? -1 : 1) : 0) + (s._pl && rnd() < 0.15 ? 1 : 0), -2, 2);
   }
-  for (const g of mine.goals) { const s = L.ps[g.team][g.name]; if (s && rnd() < 0.6) s.f = clamp(s.f + 1, -2, 2); }
+  for (const g of (mine && mine.goals) || []) { const s = L.ps[g.team][g.name]; if (s && rnd() < 0.6) s.f = clamp(s.f + 1, -2, 2); }
   { const st = standings(L), pos = st.findIndex(x => x.k === L.me) + 1; (L.hist = L.hist || []).push({ r: L.round + 1, res, pos, pts: (L.table[L.me] || {}).pts || 0 }); } // v110: storico giornata per giornata
   L.last = res; L.round++; save(L);
   return res;

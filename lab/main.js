@@ -34,6 +34,8 @@ import { volcanoCanvas, volcanoMaterial, volcanoFx, VOLCANO_KINDS, VOLCANO_SKY }
 import { lookFor, HAIR_COL } from './looks.js';
 import * as LG from './league.js';
 import * as Y from './youth.js';
+import * as K from './career.js'; // v132 (LAB)
+import { make as makeCarUI } from './carui.js';
 
 const { W, L } = S.PITCH;
 const HW = W / 2, HL = L / 2;
@@ -72,6 +74,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   ball: 'classico', extraMode: 'none', camFreeze: true, camTrans: 'drone', spBehindTop: true, freezeGk: true, freezeSet: true, freezeTopDown: true, freezeBehind: false, freezeSide: true, refOn: true, goalReplay: 'full', referee: 'NORMALE', compDiff: 'NORMALE', compRef: 'NORMALE', compPitch: 'STAGIONE', // v90: sottomenu' Telecamere
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
+if (settings.camBack) { settings.camera = settings.camBack; delete settings.camBack; } // v132: app chiusa durante una partita della carriera: torna la telecamera di prima
 // v103: durante il collaudo ogni nuova versione azzera campionato in corso e salvataggi (con la squadre nuove i vecchi non valgono).
 // DA RICORDARE: nelle versioni quasi definitive togliere questo azzeramento per non far perdere il gioco in corso
 // v110: il campionato in corso resta anche quando esce una versione nuova (prima ripartiva da zero a ogni versione)
@@ -145,7 +148,7 @@ function newGame() {
   game = S.createGame({ gameSpeed: settings.gameSpeed, playerSpeed: settings.playerSpeed, curve: settings.curve, halfSeconds: settings.halfSeconds, vScale: settings.vScale, offside: settings.offside, bicycle: settings.bicycle, ballControl: settings.ballControl, ballSpeed: settings.ballSpeed, headerAftertouch: false, backpass: settings.backpass, gkHoldLimit: settings.gkHoldLimit, stoppage: settings.stoppage, stoppageShow: settings.stoppageShow, injuries: settings.injuries, fatigue: !!settings.fatigue, maxSubs: settings.maxSubs || 5, refOn: match.train ? false : settings.refOn !== false, // v118: calcio a 5 tra amici e allenamento senza arbitro
    
     difficulty: MO ? (MO.difficulty || settings.compDiff || 'NORMALE') : settings.difficulty, referee: MO ? (MO.referee || settings.compRef) : settings.referee, pitch: S.C5 ? 'CALCETTO' : MO ? MO.pitch : settings.pitch, tactics: [settings.tactic, '442'], pkGuide: settings.pkGuide,
-    teamsData: [match.td0 || teamByKey(match.t0), match.td1 || teamByKey(match.t1)], cup: !!match.cup, extraMode: !match.cup && !match.league ? (settings.extraMode || 'none') : 'none', humanTactic: settings.tacticChosen, poolPhysics: !!settings.poolPhysics });
+    teamsData: [match.td0 || teamByKey(match.t0), match.td1 || teamByKey(match.t1)], cup: !!match.cup || !!match.tie, extraMode: !match.cup && !match.league && !match.car ? (settings.extraMode || 'none') : 'none', humanTactic: settings.tacticChosen, poolPhysics: !!settings.poolPhysics });
   carApply(); // v131
   setKits();
   applyTap();
@@ -1285,13 +1288,14 @@ function coachColors(t) { // v90: allenatore in giacca e pantaloni, cravatta e s
   return { shirt: jc, shorts: tr, socks: 0x151515, tie: main, badgeA: main, badgeB, lapel: new THREE.Color(jc).lerp(new THREE.Color(0xffffff), 0.22).getHex() };
 }
 const JK_STRIPE = new THREE.BoxGeometry(0.022, 0.24, 0.03);
+const HAIR_DARK = [0x2b1a0e, 0x4a2c14, 0x151515, 0x3a2a1e, 0x6b4423]; // v132: nei dati di SWOS pelle 0 = chiaro coi capelli scuri: mai biondi o rossi a caso
 const nameHash = n => { let h = 7; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) % 1000003; return h; };
 function lookParams(p, teamName) { // v117: aspetto (pelle, capelli, taglio, barba) di un giocatore: lo stesso per il campo e per le faccine
   const coach = p.role === 'COACH';
   const lk0 = p.id + (p.look || 0), nh = nameHash(p.name), lk = p.name && p.role !== 'REF' && !coach ? nh : lk0; // v117: aspetto legato al nome (prima all'ordine in formazione: capelli che cambiavano)
   const skin = p.skin != null ? SKIN_SW[p.skin][lk % SKIN_SW[p.skin].length] : SKIN[(lk * 7) % SKIN.length]; // v76: pelle dai dati di SWOS
   const L = p.role === 'REF' || coach ? null : lookFor(teamName, p.name);
-  let hair = p.hairCol != null ? p.hairCol : L ? HAIR_COL[L.h] : p.skin === 1 ? 0xd9b040 : p.skin === 2 ? 0x111111 : hairFor(skin, HAIR_COLORS[(lk * 5 + 3) % HAIR_COLORS.length]);
+  let hair = p.hairCol != null ? p.hairCol : L ? HAIR_COL[L.h] : p.skin === 1 ? 0xd9b040 : p.skin === 2 ? 0x111111 : hairFor(skin, p.skin === 0 ? HAIR_DARK[(lk * 5 + 3) % HAIR_DARK.length] : HAIR_COLORS[(lk * 5 + 3) % HAIR_COLORS.length]);
   if (L && Math.abs(lumOf(skin) - lumOf(hair)) < 30) hair = 0x141414;
   const style = L ? L.s : ({ short: 'corti', buzz: 'rasati', long: 'lunghi', curly: 'ricci', bald: 'calvo' }[p.hairStyle] || (STYLE_FALLBACK.includes(p.hairStyle) || p.hairStyle === 'calvo' || p.hairStyle === 'coda' ? p.hairStyle : null) || (p.skin === 2 ? (lk % 3 ? 'rasati' : 'corti') : STYLE_FALLBACK[(lk * 3 + (p.team ? 2 : 0)) % STYLE_FALLBACK.length]));
   const beard = L ? L.b : (p.role !== 'REF' && !coach && (lk * 13 + 5) % 6 === 0 ? ['corta', 'pizzetto', 'barba'][lk % 3] : null);
@@ -1299,7 +1303,7 @@ function lookParams(p, teamName) { // v117: aspetto (pelle, capelli, taglio, bar
 }
 const FACE_CACHE = {};
 function faceIcon(p, teamName, team = 0) { // v117: faccina accanto al nome (pelle, capelli, taglio e barba uguali al giocatore in campo)
-  const q = { ...p, team }, k = [p.name, teamName, team, p.skin, p.hairStyle].join('|'); if (FACE_CACHE[k]) return FACE_CACHE[k];
+  const q = { ...p, team }, k = [p.name, teamName, team, p.skin, p.hairStyle, p.hairCol].join('|'); if (FACE_CACHE[k]) return FACE_CACHE[k];
   const { skin, hair, style, beard } = lookParams(q, teamName), cv = document.createElement('canvas'); cv.width = cv.height = 44; const c = cv.getContext('2d');
   const hx = n => '#' + n.toString(16).padStart(6, '0');
   c.fillStyle = hx(skin); c.beginPath(); c.ellipse(22, 24, 13, 15, 0, 0, Math.PI * 2); c.fill();
@@ -2630,7 +2634,7 @@ function placeMessage() {
 let menuName = 'platform';        // menu aperto; null durante la partita
 let optionsReturn = 'menu';
 const focusIdx = {};
-const OVERLAYS = ['hllib', 'platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'soorder', 'htsubs', 'train', 'career', 'lghist', 'replay', 'replayask', 'quitask', 'bye', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
+const OVERLAYS = ['hllib', 'platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'soorder', 'htsubs', 'train', 'career', 'car', 'lghist', 'replay', 'replayask', 'quitask', 'bye', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
 const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'frecce + Alt / Option'], touch: ['Touch', 'joystick a schermo'] };
 
 function navItems() {
@@ -2661,7 +2665,7 @@ function renderFocus() {
   if (!(ptrNavM === menuName && performance.now() - ptrNavT < 400)) items[i].scrollIntoView({ block: 'nearest' });
 }
 // v99: ambiente dei menu separato dalla partita (sfondo proprio) e musica solo li'
-const MENU_ENV = ['quitask', 'hllib', 'platform', 'menu', 'train', 'career', 'teamsel', 'lineup', 'leagueview', 'lghist', 'cupview', 'compopts', 'pitchsel', 'present'];
+const MENU_ENV = ['quitask', 'hllib', 'platform', 'menu', 'train', 'career', 'car', 'teamsel', 'lineup', 'leagueview', 'lghist', 'cupview', 'compopts', 'pitchsel', 'present'];
 const matchLive = () => !!(started && game && game.mode !== 'fulltime');
 const mkMus = f => { try { const a = new Audio((window.SPOS_AUDIO_BASE || '') + 'sfx/' + f); a.loop = true; a.preload = 'auto'; return a; } catch (e) { return null; } };
 const menuMus0 = mkMus('menu.mp3'); // musica dei menu' principali
@@ -2701,12 +2705,12 @@ function showMenu(name) {
   menuName = name;
   const env = !!name && (MENU_ENV.includes(name) || (name === 'options' && !matchLive()));
   document.body.classList.toggle('menuenv', env);
-  try { const md = !env ? '' : ['leagueview', 'lghist'].includes(name) || (name === 'lineup' && LU && LU.league) || (name === 'teamsel' && tsMode === 'league') ? 'league'
+  try { const md = !env ? '' : ['leagueview', 'lghist', 'car', 'career'].includes(name) || (name === 'lineup' && LU && LU.league) || (name === 'teamsel' && tsMode === 'league') ? 'league'
       : ['cupview', 'compopts'].includes(name) || (name === 'lineup' && LU && !LU.league && !LU.friendly && !LU.train) || (name === 'teamsel' && tsMode === 'cup') ? 'cup'
       : name === 'train' || (LU && LU.train && ['lineup', 'pitchsel'].includes(name)) ? 'train'
       : ['pitchsel', 'lineup'].includes(name) || (name === 'teamsel' && tsMode === 'friendly') ? 'friendly' : ''; // v117: sfondo secondo la modalita'
     for (const k of ['league', 'cup', 'friendly', 'train']) document.body.classList.toggle('bg-' + k, md === k);
-    const mbl = document.querySelector('#menubg .mbl'); if (mbl) mbl.textContent = { league: 'CAMPIONATO', cup: 'COPPA', friendly: 'AMICHEVOLE', train: 'ALLENAMENTO' }[md] || 'SPOS'; } catch (e) {}
+    const mbl = document.querySelector('#menubg .mbl'); if (mbl) mbl.textContent = { league: ['car', 'career'].includes(name) || (LU && LU.car) ? 'CARRIERA' : 'CAMPIONATO', cup: 'COPPA', friendly: 'AMICHEVOLE', train: 'ALLENAMENTO' }[md] || 'SPOS'; } catch (e) {}
   const mus = env || (!!name && started && !!game && (name === 'pause' || name === 'stats' || name === 'pagelle' || name === 'soorder' || name === 'htsubs' || ((name === 'bench' || name === 'options') && (prevMenu === 'pause' || prevMenu === 'stats')))); // v109: musica anche in pausa, all'intervallo e a fine partita
   const trk = mus ? (env ? menuMus0 : gameMus) : null;
   if ((mus !== musWant || (trk && trk !== menuMus)) && !(name === 'present' && !musWant)) menuMusic(mus, trk);
@@ -2808,17 +2812,56 @@ const CAR_TXT = { GK: 'Portiere: con la leva ferma si piazza da solo. Fuoco: tuf
   DF: 'Difensore: con la palla agli avversari il fuoco fa la scivolata solo se ci arrivi; da lontano chiede il pressing a un compagno.', MF: 'Centrocampista: chiama palla col fuoco quando ce l\'ha un compagno; smarcati, o non te la passano.', FW: 'Attaccante: chiama palla col fuoco; sul cross in arrivo il fuoco diventa colpo di testa verso la porta.' };
 function renderCareer() { document.querySelectorAll('#career [data-car]').forEach(b => b.classList.toggle('sel', String(CAR[b.dataset.car]) === b.dataset.val)); $('cartxt').textContent = CAR_TXT[CAR.role]; }
 document.querySelectorAll('#career [data-car]').forEach(b => b.addEventListener('click', () => { CAR[b.dataset.car] = b.dataset.car === 'w' ? +b.dataset.val : b.dataset.val; renderCareer(); }));
-$('carbtn').addEventListener('click', () => { carSel = null; renderCareer(); showMenu('career'); focusIdx.career = 0; renderFocus(); });
-$('carback').addEventListener('click', () => showMenu('menu'));
+$('carbtn').addEventListener('click', () => { carSel = null; cup = null; carUI.hub(); });
+$('carback').addEventListener('click', () => carUI.hub());
 $('cargo').addEventListener('click', () => { carSel = { ...CAR }; openTeamSel('friendly'); $('tstitle').textContent = 'CARRIERA (PROVA) · SCEGLI LE SQUADRE'; });
 function carApply() { // dopo la creazione della partita: scelgo il titolare del ruolo voluto
-  if (!LAB || !carSel || !match || match.cup || match.league || match.train || S.C5) return;
+  if (!LAB || !carSel || !match || match.cup || (match.league && !match.car) || match.train || S.C5) return;
+  if (match.car) return careerSolo();
   const L = game.players.filter(p => p.team === 0 && p.role === carSel.role), want = { DF: 'D', MF: 'M', FW: 'A' }[carSel.role], p = L.find(q => q.pos === want) || L[0]; if (!p) return;
   S.setSolo(game, p.id, carSel.w); game.cfg.injuries = false; game.cfg.pkGuide = true;
-  if (carSel.role === 'GK' && settings.camera === 'swos' && carCam == null) { carCam = settings.camera; settings.camera = 'behind'; resize(); } // il portiere dall'alto non vede il gioco: vista da dietro solo per questa partita
+  carBehind();
   setTimeout(() => { if (game && game.solo) message(`CONTROLLI SOLO ${p.name.toUpperCase()} (N. ${p.num})`, 4); }, 2700);
 }
-function carEnd() { carSel = null; if (carCam != null) { settings.camera = carCam; carCam = null; saveSettings(); resize(); } }
+// v132: con un solo giocatore si parte sempre con la vista da dietro; se in partita ne scegli un'altra viene ricordata per la carriera
+function carBehind() { if (carCam != null) return; carCam = settings.camera; settings.camBack = carCam; settings.camera = settings.carCam || 'behind'; saveSettings(); resize(); }
+function carEnd() { carSel = null; if (carCam != null) { if (settings.camera !== 'behind') settings.carCam = settings.camera; else delete settings.carCam; settings.camera = carCam; carCam = null; delete settings.camBack; saveSettings(); resize(); } }
+// ---------- v132 (LAB): carriera: schermate in carui.js, motore in career.js ----------
+const shirtUrl = {};
+const carUI = makeCarUI({ $, TEAMS, team: teamByKey, message: (...a) => message(...a), get SK_IT() { return SK_IT; },
+  show: keep => { const f = focusIdx.car || 0, y = $('carbody').scrollTop; showMenu('car'); focusIdx.car = keep ? f : 0; renderFocus(); $('carbody').scrollTop = keep ? y : 0; },
+  menu: () => { league = null; showMenu('menu'); }, play: (C, st) => careerPlay(C, st),
+  trial: () => { renderCareer(); showMenu('career'); focusIdx.career = 0; renderFocus(); },
+  shirt: k => shirtUrl[k] || (shirtUrl[k] = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 52; paintShirt(cv.getContext('2d'), kitCols(teamByKey(k).home), 52, 52); return cv.toDataURL(); })()),
+  face: p => faceIcon({ ...p, id: 0 }, 'CARRIERA') });
+let carPlay = null; // partita della carriera in corso: { kind, m }
+function careerPlay(C, st) {
+  const c = C.cur, m = c.m, opp = m.h === C.me ? m.a : m.h; league = C.L; cup = null;
+  if (!st) { leagueLineup(); return; }
+  const P = C.pl, T = teamByKey(C.me), O = teamByKey(opp), prim = st === 'PRIMAVERA', cp = l => l.map(p => ({ ...p, sk: { ...p.sk } }));
+  const ST = prim ? ['dei Giovani', 'small'] : c.final ? ['Olimpico', 'big'] : stadOf(m.h);
+  let mine; if (prim) { mine = K.primavera(C.me, C.season).filter(p => p.name !== P.name); const i = Math.max(0, mine.findIndex((p, k) => k < 11 && p.role === P.role)); const out = mine[i]; mine[i] = { ...P, sk: { ...P.sk } }; mine.splice(11, 0, out); mine = mine.slice(0, 16); } else mine = K.lineFor(C);
+  carPlay = { kind: st, w0: 0 }; carSel = { name: P.name, role: P.role, w: Math.min(0.85, prim ? 0.3 + C.trust * 0.006 : 0.08 + C.trust * 0.0072) };
+  match = { t0: C.me, t1: opp, cup: false, league: !prim, car: st, tie: !prim && c.ko, td0: { ...T, name: prim ? T.name + ' U19' : T.name, tactic: T.tactic, players: mine }, td1: { ...O, name: prim ? O.name + ' U19' : O.name, players: cp(prim ? K.primavera(opp, C.season) : LG.cpuEleven(C.L, O)) } };
+  MO = { ...compConditions(leagueMonth(C.L)), stadium: ST[1], tod: prim ? 'day' : ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
+  freshMatch(); if (!prim) applyLeagueToGame(); else lgPlaying = null;
+  const go = () => { if (started) { resumeGame(); whistle('short', 0.3); } else startGame(); };
+  if (st === 'PANCHINA') { // si entra al 65': risultato maturato secondo la forza delle squadre
+    const x = T.rating ** 2.4, y = O.rating ** 2.4, r = x / (x + y), po = l => { let n = 0, q = Math.exp(-l), s = q; const u = Math.random(); while (u > s && n < 5) { n++; q *= l / n; s += q; } return n; }, sc = [po(0.2 + 1.6 * r), po(0.2 + 1.6 * (1 - r))], ids = [];
+    for (const t of [0, 1]) for (let i = 0; i < sc[t]; i++) { const f = game.players.filter(p => p.team === t && p.id !== game.solo.id && (p.role === 'FW' || p.role === 'MF')), q = f[Math.floor(Math.random() * f.length)]; ids.push(q.id); lgPlaying.goals.push({ team: t === 0 ? C.me : opp, name: q.name }); }
+    S.enterAt(game, 65, sc, ids, game.solo.id); buildPlayers(); updateCamera(0, true); started = false; go();
+    setTimeout(() => message(`65': TOCCA A TE! ${T.name} ${sc[0]} - ${sc[1]} ${O.name}`, 4), 2700); return; }
+  showPresentation(() => { go(); message(prim ? 'CAMPIONATO PRIMAVERA' : `STADIO ${ST[0].toUpperCase()} · ${c.comp}`, 3); }, { stadium: ST[0] });
+}
+function careerSolo() { const p = game.players.find(q => q.team === 0 && q.name === carSel.name); if (!p) return; S.setSolo(game, p.id, carSel.w); game.cfg.injuries = false; game.cfg.pkGuide = true; carBehind(); }
+function careerDone() { // dal fischio finale alla pagina della carriera
+  const C = carUI.C, kind = match.car, R = S.ratings(game), g0 = game;
+  if (C.pl && match.t0 === C.me) { const me = R.find(r => r.team === 0 && r.name === C.pl.name) || {}, p = g0.players.find(q => q.team === 0 && q.name === C.pl.name), dw = g0.solo ? g0.solo.w - g0.solo.w0 : 0;
+    K.finish(C, kind === 'PRIMAVERA' ? null : careerMine(R)); K.afterMatch(C, kind, me.v ?? 6, me.g || 0, me.a || 0, p ? Math.min(p.en ?? 0.6, kind === 'PANCHINA' ? 0.85 : 0.7) : 0.6, dw); }
+  else K.finish(C, careerMine(R));
+  lgPlaying = null; carPlay = null; match.league = false; match.car = null; match.tie = false; started = false; carEnd(); MO = null; league = C.L; carUI.home();
+}
+function careerMine(R) { return { gf: game.score[0], ga: game.score[1], goals: lgPlaying.goals, players: lgPlayers(), ratings: R.map(r => ({ ...r, team: r.team === 0 ? league.me : match.t1 })), win: game.winner === 0 || (game.winner == null && game.score[0] > game.score[1]) }; }
 const soloMe = () => game && game.solo ? game.players[game.solo.id] : null;
 // la telecamera segue la palla ma non perde mai di vista il tuo giocatore
 function soloFocus(b) {
@@ -2834,7 +2877,8 @@ const callTag = (() => { const cv = document.createElement('canvas'); cv.width =
 function soloShow() { // fumetto della chiamata e peso nella squadra
   const g = game, me = soloMe(), hud = $('solohud'); hud.style.display = me && started && !menuName && !replay && !intro ? 'block' : 'none';
   if (!me) { callTag.spr.visible = false; return; }
-  const n = Math.round(g.solo.w * 5 * 2) / 2, tx = 'PESO NELLA SQUADRA ' + '★'.repeat(Math.floor(n)) + (n % 1 ? '½' : '') + '☆'.repeat(5 - Math.ceil(n)); if (hud.textContent !== tx) hud.textContent = tx;
+  const n = Math.round(g.solo.w * 5 * 2) / 2, pc = Math.round(g.solo.w * 100), fx = g.solo.fx && g.time - g.solo.fx.t0 < 2.6 ? g.solo.fx : null; // v132: percentuale e freccia di quello che hai appena fatto
+  const tx = `PESO NELLA SQUADRA ${'★'.repeat(Math.floor(n))}${n % 1 ? '½' : ''}${'☆'.repeat(5 - Math.ceil(n))} ${pc}%<span class="fx ${fx ? fx.d > 0 ? 'up' : 'dn' : ''}">${fx ? `${fx.d > 0 ? '▲ +' : '▼ −'}${Math.max(1, Math.round(Math.abs(fx.d) * 100))} ${fx.txt}` : '&nbsp;'}</span>`; if (hud._tx !== tx) { hud._tx = tx; hud.innerHTML = tx; }
   const y = g.solo.say; callTag.spr.visible = !!y && !replay && g.mode !== 'fulltime' && g.time - y.t0 < 0.9 && !me.off; if (!callTag.spr.visible) return;
   if (callTag.txt !== y.txt) { callTag.txt = y.txt; const c = callTag.cv.getContext('2d'); c.clearRect(0, 0, 256, 128); c.fillStyle = '#fff'; c.strokeStyle = '#111'; c.lineWidth = 5; c.beginPath(); c.ellipse(128, 54, 118, 46, 0, 0, Math.PI * 2); c.fill(); c.stroke(); c.beginPath(); c.moveTo(105, 94); c.lineTo(128, 124); c.lineTo(145, 94); c.fill(); c.stroke();
     c.fillStyle = '#111'; c.font = 'bold 40px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(y.txt, 128, 56); callTag.tex.needsUpdate = true; }
@@ -3089,6 +3133,9 @@ function showLeague() {
 }
 $('lggo').addEventListener('click', () => {
   if (lgAsk) { lgStart(false); return; }
+  leagueLineup();
+});
+function leagueLineup() {
   const L = league, m = LG.myFixture(L); if (!m) return;
   const opp = m.h === L.me ? m.a : m.h, T = teamByKey(L.me);
   const ps = L.ps[L.me], prev = L.squadOrder;
@@ -3098,11 +3145,11 @@ $('lggo').addEventListener('click', () => {
   for (const p of pool) if (!squad.find(q => q.name === p.name)) squad.push({ ...p, sk: { ...p.sk } });
   const ok = p => LG.available(L, L.me, p.name);
   // v104: si ripropone l'undici della partita prima, nello stesso ordine: chi non c'e' resta al suo posto, segnato in rosso
-  LU = { league: true, me: L.me, opp, squad, tactic: L.tactic || T.tactic, inj: {} };
+  LU = { league: true, car: !!L.car, me: L.me, opp, squad, tactic: L.tactic || T.tactic, inj: {} };
   for (const p of squad) if (!ok(p)) { const st = ps[p.name] || {}; LU.inj[p.name] = st.inj > 0 ? 'INFORTUNATO' : 'SQUALIFICATO'; }
   if (squad.slice(0, 11).some(p => LU.inj[p.name])) setTimeout(() => message('NELL\'UNDICI C\'E\' CHI NON PUO\' GIOCARE: SOSTITUISCILO (IN ROSSO)', 3), 300);
   openLineup();
-});
+}
 // v110: storico del campionato: posizione giornata per giornata, tutti i risultati coi marcatori, i numeri dei tuoi giocatori
 let lghR = 0;
 $('lghistb').addEventListener('click', () => { lghR = Math.max(0, (league.hist || []).length - 1); renderLgHist(); showMenu('lghist'); focusIdx.lghist = 0; renderFocus(); });
@@ -3158,11 +3205,16 @@ function leagueEvent(e) {
   if (e.type === 'card') { const p = game.players[e.player]; if (p) { const c = lgPlaying.cards[p.name] || (lgPlaying.cards[p.name] = { y: 0, r: 0 }); if (e.card === 'yellow') c.y++; else c.r = e.second ? 1 : 1 + (Math.random() < 0.4 ? 1 : 0); } }
   if (e.type === 'injury') { const p = game.players[e.player]; if (p) lgPlaying.inj[p.name] = e.grave ? 3 + Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * 2); }
 }
-$('stleague').addEventListener('click', () => {
-  if (!league || !game || !lgPlaying) return;
+function lgPlayers() { // chi ha giocato: stanchezza, infortuni, cartellini
   const players = [];
   for (const p of game.players) { const c = lgPlaying.cards[p.name] || {}; players.push({ team: p.team === 0 ? league.me : match.t1, name: p.name, en: p.en ?? 1, sub: !!p.subIn, cIn: p.cIn, inj: lgPlaying.inj[p.name] || 0, red: c.r || 0, yel: c.r ? 0 : (c.y || 0) }); }
   for (const L0 of game.outList || []) players.push({ team: L0.team === 0 ? league.me : match.t1, name: L0.name, en: L0.en ?? 0.6, inj: lgPlaying.inj[L0.name] || L0.inj || 0, red: (lgPlaying.cards[L0.name] || {}).r || 0, yel: (lgPlaying.cards[L0.name] || {}).y || 0 });
+  return players;
+}
+$('stleague').addEventListener('click', () => {
+  if (match && match.car && game && carUI.C) { careerDone(); return; } // v132
+  if (!league || !game || !lgPlaying) return;
+  const players = lgPlayers();
   const ratings = S.ratings(game).map(r => ({ ...r, team: r.team === 0 ? league.me : match.t1 }));
   LG.finishRound(league, TEAMS, { gf: game.score[0], ga: game.score[1], goals: lgPlaying.goals, players, ratings });
   // v100: i ragazzi della Primavera che hanno giocato fanno esperienza e a volte migliorano
@@ -3246,7 +3298,7 @@ const spOf = team => (settings.spk && settings.spk[team]) || {};
 let luSP = null;
 function openLineup() {
   luPick = -1; luSP = null; { const o = spOf(teamByKey(LU.me).name); LU.pk = o.pk || null; LU.fk = o.fk || null; }
-  if (LU.league) $('lutitle').textContent = `FORMAZIONE · ${teamByKey(LU.me).name} - ${teamByKey(LU.opp).name} · ${compName(league.comp || teamByKey(league.me).league)}, GIORNATA ${league.round + 1}`;
+  if (LU.league) $('lutitle').textContent = `FORMAZIONE · ${teamByKey(LU.me).name} - ${teamByKey(LU.opp).name} · ${LU.car && carUI.C ? carUI.C.cur.comp + ', ' + carUI.C.cur.name : `${compName(league.comp || teamByKey(league.me).league)}, GIORNATA ${league.round + 1}`}`;
   else if (LU.friendly) $('lutitle').textContent = `FORMAZIONE · ${teamByKey(LU.me).name} - ${teamByKey(LU.opp).name} · AMICHEVOLE`;
   else { const { mine, opp } = cup.next; $('lutitle').textContent = `FORMAZIONE · ${teamByKey(cup.me).name} - ${teamByKey(opp).name}${cup.final === mine ? ' · FINALE' : ' · SEMIFINALE'}`; }
   luRender(); showMenu('lineup'); focusIdx.lineup = 0; renderFocus();
@@ -3312,14 +3364,15 @@ function luTap(i) {
   else { if (luPick !== i) { const q = LU.squad; [q[luPick], q[i]] = [q[i], q[luPick]]; } luPick = -1; }
   const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus();
 }
-$('luback').addEventListener('click', () => { if (LU.c5) { try { sessionStorage.removeItem('spos_c5'); sessionStorage.setItem('spos_tomenu', '1'); } catch (e) {} location.reload(); return; } /* v119: indietro dal calcio a 5 = torna al campo normale */ if (LU.league) showLeague(); else if (LU.friendly) { pitchBackTo = 'teamsel'; openPitchSel(() => openLineup()); } else showCup(); }); // v117: dalla formazione si torna alle condizioni
+$('luback').addEventListener('click', () => { if (LU.c5) { try { sessionStorage.removeItem('spos_c5'); sessionStorage.setItem('spos_tomenu', '1'); } catch (e) {} location.reload(); return; } /* v119: indietro dal calcio a 5 = torna al campo normale */ if (LU.car) carUI.home(); else if (LU.league) showLeague(); else if (LU.friendly) { pitchBackTo = 'teamsel'; openPitchSel(() => openLineup()); } else showCup(); }); // v117: dalla formazione si torna alle condizioni
 $('lugo').addEventListener('click', () => {
   if (LU.league) {
     if (LU.squad.slice(0, 11).some(p => LU.inj[p.name])) { message('IN CAMPO C\'E\' UN INFORTUNATO O UNO SQUALIFICATO', 1.8); return; }
     const L = league, T = teamByKey(L.me), O = teamByKey(LU.opp);
     L.squadOrder = LU.squad.map(p => p.name); L.tactic = LU.tactic; LG.save(L);
-    match = { t0: L.me, t1: LU.opp, cup: false, league: true, td0: { ...T, tactic: LU.tactic, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, 16).map(p => ({ ...p })) }, td1: { ...O, players: LG.cpuEleven(L, O).map(p => ({ ...p, sk: { ...p.sk } })) } };
-    const home = LG.myFixture(L).h, ST = stadOf(home);
+    const cc = LU.car && carUI.C ? carUI.C.cur : null; if (cc) carEnd();
+    match = { t0: L.me, t1: LU.opp, cup: false, league: true, car: cc ? 'COACH' : null, tie: !!(cc && cc.ko), td0: { ...T, tactic: LU.tactic, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, 16).map(p => ({ ...p })) }, td1: { ...O, players: LG.cpuEleven(L, O).map(p => ({ ...p, sk: { ...p.sk } })) } };
+    const home = LG.myFixture(L).h, ST = cc && cc.final ? ['Olimpico', 'big'] : stadOf(home);
     cup = null; MO = { ...compConditions(leagueMonth(L)), stadium: ST[1], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
     freshMatch(); applyLeagueToGame(); showPresentation(() => { if (started) { resumeGame(); whistle('short', 0.3); } else startGame(); message(`STADIO ${ST[0].toUpperCase()} · ${tName(L.me)} - ${tName(LU.opp)}`, 3); }, { stadium: ST[0] }); return;
   }
@@ -3837,6 +3890,7 @@ function menuAction(act) {
     else if (menuName === 'quitask') $('quitno').click();
     else if (menuName === 'bench') $('bnclose').click();
     else if (menuName === 'leagueview') $('lgquit').click();
+    else if (menuName === 'car') carUI.back(); else if (menuName === 'career') $('carback').click(); // v132
     else if (menuName === 'pagelle') $('pgback').click();
     else if (menuName === 'lghist') $('lghback').click();
     else if (menuName === 'pitchsel') { if (psOpenK) psClose(); else $('pitchback').click(); }
@@ -4106,9 +4160,7 @@ function handleEvents() {
     if (e.type === 'injury' && cup && cup.playing && game.players[e.player] && game.players[e.player].team === 0) cup.injNow.add(game.players[e.player].name);
     // v62: suoni
     if (game.solo) { const id = game.solo.id, me = game.players[id]; // v131: il peso nella squadra cambia con quello che fai
-      if (e.type === 'goal') { if (e.by === id) S.soloEvent(game, me.team === e.team ? 'goal' : 'own'); else if (e.team === 0 && e.assist === id) S.soloEvent(game, 'assist'); }
-      else if (e.type === 'save' && me.role === 'GK' && Math.hypot(game.ball.x - me.x, game.ball.z - me.z) < 4) S.soloEvent(game, 'save'); else if (e.type === 'tackleWon' && e.id === id) S.soloEvent(game, 'pass');
-      else if (e.type === 'card' && e.card !== 'yellow' && e.player === id) setTimeout(() => message('ESPULSO: LA PARTITA CONTINUA SENZA DI TE', 3), 2200); }
+      if (e.type === 'card' && e.card !== 'yellow' && e.player === id) setTimeout(() => message('ESPULSO: LA PARTITA CONTINUA SENZA DI TE', 3), 2200); }
     if (e.type === 'kick') { const k = e.kind; if (k === 'shot' || k === 'punt' || k === 'cross' || k === 'lob') A.sKick(k === 'shot' ? 0.95 : 0.75); else A.sKick(0.45, true); if (k === 'shot') lastShotT = game.time; }
     else if (e.type === 'header') A.sHeader();
     else if (e.type === 'slide') A.sSlide(['BAGNATO', 'FANGOSO'].includes(game.cfg.pitchType));
@@ -4558,10 +4610,10 @@ function openStats(final) {
   $('sthl').textContent = `Highlights (${highlights.length})`;
   $('stnew').style.display = final && !(cup && cup.playing) ? '' : 'none';
   $('stcup').style.display = final && cup && cup.playing ? '' : 'none';
-  $('stleague').style.display = final && match.league && lgPlaying ? '' : 'none';
+  $('stleague').style.display = final && ((match.league && lgPlaying) || match.car) ? '' : 'none'; $('stleague').textContent = match.car ? 'CONTINUA LA CARRIERA' : 'CONTINUA IL CAMPIONATO'; if (match.car) $('stnew').style.display = 'none';
   $('stpag').style.display = final ? '' : 'none';
   $('stclose').style.display = final ? 'none' : '';
-  $('stmenu').style.display = final && !match.league && !(cup && cup.playing) ? '' : 'none'; // v103: fine amichevole: torna al menu principale
+  $('stmenu').style.display = final && !match.league && !match.car && !(cup && cup.playing) ? '' : 'none'; // v103: fine amichevole: torna al menu principale
   statsReturn = final ? 'final' : (menuName === 'pause' ? 'pause' : 'game');
   focusIdx.stats = 0; showMenu('stats');
 }
