@@ -8,9 +8,10 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/spos-48.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/spos-192.png">
 <link rel="apple-touch-icon" href="icons/spos-apple.png">
-<meta name="apple-mobile-web-app-title" content="SPOS LAB">
+<meta name="apple-mobile-web-app-title" content="Super Peppe LAB">
 <meta name="theme-color" content="#10260e">
-<title>LAB · SPOS - Sensible Peppe of Soccer</title>
+<title>LAB · Super Peppe Old-school Soccer</title>
+<meta name="author" content="Giuseppe Madonia">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1d3b1a; font-family: "Trebuchet MS", Arial, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; }
   #app canvas { display: block; }
@@ -354,6 +355,7 @@
   .carp .carteam small.rl { color: #cfe8c4; }
   .plist { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; } #carbody button.prow { display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 8px; font-weight: normal; } #carbody button.prow.sel { border-color: #ffe94a; background: rgba(255,233,74,.14); } .prow .rr { width: 14px; color: #ffe94a; } .prow .fc { width: 26px; height: 26px; } .prow .pn { flex: 1; min-width: 0; } .prow .pn small { display: block; font-size: 11px; color: #cfe8c4; } .prow .pv { background: #2f7a2a; border-radius: 4px; padding: 1px 6px; font-weight: bold; } .prow .pr { min-width: 84px; text-align: right; font-weight: bold; color: #ffe94a; } #carbody button.prow.focus small, #carbody button.prow.focus .rr, #carbody button.prow.focus .pr { color: #10260e; } #carbody button.focus small, #carbody button.focus .skd { color: #10260e; } .neg { color: #ff6a5a; } .carp table.mon td:first-child { text-align: left; } .carp table.mon td:nth-child(2) { text-align: right; }
   :where(.overlay button, #notebox button) { background: #1c3a17; color: #fff; border: 1px solid #3f8a35; border-radius: 6px; } /* v133: nessun pulsante resta bianco se gli manca lo stile (specificita' zero: non tocca gli altri) */
+  #teamsel .r-coll { display: none !important; } /* v138: una sola raccolta */
   .trb { background: #1c3a17; color: #fff; border: 1px solid #3f8a35; border-radius: 7px; padding: 10px 12px; font: bold 14px Arial, sans-serif; cursor: pointer; } .trb small { display: block; margin-top: 3px; font-weight: normal; font-size: 11px; color: #cfe8c4; } .trb.focus small { color: #10260e; } /* v133: i pulsanti dell'allenamento erano bianchi */
   #carbody .optbtns.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
   #solohud .fx { display: block; } #solohud .up { color: #6fe36f; } #solohud .dn { color: #ff6a5a; }
@@ -478,7 +480,7 @@
 <canvas id="blurbg"></canvas>
 <div id="fade"></div>
 <div id="rpflash"></div><div id="rplabel">REPLAY</div>
-<div id="menubg"><div class="mbl">SPOS</div><div class="mbs">SENSIBLE PEPPE OF SOCCER</div></div>
+<div id="menubg"><div class="mbl">SUPER PEPPE</div><div class="mbs">SUPER PEPPE OLD-SCHOOL SOCCER</div></div>
 <div id="recclock" style="display:none"></div>
 <button id="notebtn" title="Nota per il collaudo (N)" style="display:none">✎</button>
 <div id="notebox" style="display:none"><div class="nt">NOTA PER IL COLLAUDO</div><input id="notetxt" type="text" maxlength="400" placeholder="Scrivi cosa hai notato…" autocomplete="off">
@@ -501,8 +503,8 @@
 
 <div id="platform" class="overlay show">
   <div class="panel">
-    <h1>SPOS</h1>
-    <p class="sub">Sensible Peppe of Soccer</p>
+    <h1>SUPER PEPPE</h1>
+    <p class="sub">Old-school Soccer</p>
     <p id="pfver" class="pfver"></p>
     <div class="pfhead">Su cosa giochi? <button id="infobtn" title="Differenze tra i tasti">i</button></div>
     <div class="pfs nav choice" id="pfrow">
@@ -516,6 +518,7 @@
       <b>Telefono / Tablet:</b> joystick a sinistra, tasto TIRO a destra.<br>
       <b>Gamepad:</b> si sceglie nelle Opzioni, su ogni piattaforma (levetta o croce + un tasto, Start = pausa). Funziona solo il comando scelto.<br>
       La piattaforma si sceglie qui all'avvio e non cambia durante il gioco. Lo <b>Spazio</b> è tenuto libero per funzioni future.
+      <div class="credits"><b>Super Peppe Old-school Soccer</b> · Ideato da Giuseppe Madonia · © 2026 Giuseppe Madonia</div>
       <div class="credits">Musica dei menù in partita: "Jazz Hole" – Blue Wave Theory (bluewavetheory.com), arr. Iori Branford · licenza CC-BY-SA 4.0 · opengameart.org</div>
     </div>
     <p class="startkey">Frecce per scegliere · Invio, Ctrl o Alt per confermare</p>
@@ -525,8 +528,8 @@
 
 <div id="menu" class="overlay">
   <div class="panel menu">
-    <h1>SPOS</h1>
-    <p class="sub">Sensible Peppe of Soccer</p>
+    <h1>SUPER PEPPE</h1>
+    <p class="sub">Old-school Soccer</p>
     <p id="menuinfo" class="small"></p>
     <div class="mainbtns">
       <button id="play" class="nav big">AMICHEVOLE</button>
@@ -780,7 +783,7 @@
 </div>
 <div id="leagueview" class="overlay">
   <div class="panel lgv">
-    <h2 id="lgtitle">SERIE A 1996/97</h2>
+    <h2 id="lgtitle">CAMPIONATO</h2>
     <div class="lgcols"><div id="lgtable"></div><div><div id="lgnext" class="lgnext"></div><div id="lgscout" class="lgscout"></div><div id="lglast"></div><div id="lgscorers"></div></div></div>
     <div class="btns"><button id="lggo" class="nav">GIOCA</button><button id="lgtrain" class="nav ghost">Allenamento</button><button id="lghl" class="nav ghost">Highlights</button><button id="lghistb" class="nav ghost">Storico</button><button id="lgopts" class="nav ghost">Opzioni</button><button id="lgsave" class="nav ghost">Salva con nome</button><button id="lgload" class="nav ghost">Carica</button><button id="lgexp" class="nav ghost">Esporta file</button><button id="lgimp" class="nav ghost">Importa file</button><input id="lgfile" type="file" accept=".json,application/json" style="display:none"><button id="lgquit" class="nav ghost">Esci</button><button id="lgnew" class="nav ghost">Nuovo campionato</button></div>
   </div>
@@ -805,7 +808,7 @@
 </div>
 <div id="cupview" class="overlay">
   <div class="panel cupv">
-    <h2>COPPA SPOS</h2>
+    <h2>COPPA SUPER PEPPE</h2>
     <div id="cupbr"></div>
     <div id="cupmsg" class="tsinfo"></div>
     <div class="btns"><button id="cupgo" class="nav">GIOCA</button><button id="cuptrain" class="nav ghost">Allenamento</button><button id="cuphl" class="nav ghost">Highlights</button><button id="cupopts" class="nav ghost">Opzioni</button><button id="cupquit" class="nav ghost">Esci</button></div>

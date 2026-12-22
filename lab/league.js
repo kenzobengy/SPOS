@@ -1,4 +1,4 @@
-// v93: modalita' campionato (Serie A 1996/97, come la Master League di PES):
+// v93: modalita' campionato:
 // calendario all'italiana, classifica, marcatori, condizione fisica che si trascina tra le giornate,
 // forma (frecce), infortuni e squalifiche. Il salvataggio e' nel browser (localStorage).
 import { makeYouth } from './youth.js';
@@ -20,7 +20,7 @@ function roundRobin(keys) {
   return rounds;
 }
 export function newLeague(TEAMS, myKey, short) {
-  const keys = TEAMS.filter(t => t.key !== 'PALERMO').map(t => t.key);
+  const keys = TEAMS.map(t => t.key);
   const sh = keys.slice(1).sort(() => rnd() - 0.5); keys.splice(1, keys.length - 1, ...sh);
   const andata = roundRobin(keys), ritorno = andata.map(r => r.map(m => ({ h: m.a, a: m.h })));
   const L = { v: 1, nm: 132, me: myKey, short: !!short, round: 0, rounds: short ? andata : andata.concat(ritorno), table: {}, scorers: {}, last: [], ps: {} };

@@ -1,6 +1,6 @@
-# SPOS - Sensible Peppe of Soccer
+# Super Peppe Old-school Soccer (SPOS)
 
-© kenzobengy - Tutti i diritti riservati. Il codice è visibile ma non è concesso riutilizzarlo senza permesso.
+© 2026 Giuseppe Madonia (kenzobengy) - Tutti i diritti riservati. Il codice è visibile ma non è concesso riutilizzarlo senza permesso.
 
 Gioca: https://kenzobengy.github.io/spos/
 

@@ -1,8 +1,8 @@
-// SPOS - Sensible Peppe of Soccer - logica di gioco (nessuna grafica qui dentro)
+// SPOS - Super Peppe Old-school Soccer - logica di gioco (nessuna grafica qui dentro)
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v137';
+export const VERSION = 'v138';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);

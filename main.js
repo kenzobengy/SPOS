@@ -1,33 +1,26 @@
-// SPOS - Sensible Peppe of Soccer - grafica 3D (Three.js) e comandi
+// SPOS - Super Peppe Old-school Soccer - grafica 3D (Three.js) e comandi
 import * as THREE from 'three';
 import * as S from './sim.js';
 import * as A from './audio.js';
-import { TEAMS as TEAMS96 } from './teams.js';
 import { TEAMS_SA2526F, TEAMS_LL2526F } from './teams2526f.js';
 import { TEAMS_SB2526F, TEAMS_EU2526F, TEAMS_NZ2526F } from './teams2526eu.js';
 import { WORLD, MOVE } from './world2526.js'; // v133: campionati esteri
 import { applyKits, paintTorso, paintSleeve, paintShirt, kitKey } from './kits.js';
-// v103: raccolte di squadre: Stagione 25/26 (Serie A e Liga con nomi inventati) e Classici 96/97 (con il Palermo di riferimento)
-for (const T of TEAMS96) T.league = T.league || 'SA9697';
-const TEAMS = applyKits([...TEAMS_SA2526F, ...TEAMS_SB2526F, ...TEAMS_LL2526F, ...TEAMS_EU2526F.map(t => MOVE[t.key] ? { ...t, league: MOVE[t.key] } : t), ...WORLD, ...TEAMS_NZ2526F, ...TEAMS96]); /* v131: maglie vere */
+// v138: solo squadre inventate della stagione 25/26 (tolti i classici 96/97 coi nomi veri)
+const TEAMS = applyKits([...TEAMS_SA2526F, ...TEAMS_SB2526F, ...TEAMS_LL2526F, ...TEAMS_EU2526F.map(t => MOVE[t.key] ? { ...t, league: MOVE[t.key] } : t), ...WORLD, ...TEAMS_NZ2526F]); /* v131: maglie vere */
 const COLLS = [
   { id: '2526', name: 'STAGIONE 25/26', leagues: [{ id: 'SA2526F', name: 'SERIE A' }, { id: 'SB2526F', name: 'SERIE B' }, { id: 'LL2526F', name: 'LIGA' }, { id: 'ES2', name: 'LIGA 2' }, { id: 'EN1', name: 'INGHILTERRA 1' }, { id: 'EN2', name: 'INGHILTERRA 2' }, { id: 'DE1', name: 'GERMANIA 1' }, { id: 'DE2', name: 'GERMANIA 2' }, { id: 'FR1', name: 'FRANCIA 1' }, { id: 'FR2', name: 'FRANCIA 2' }, { id: 'NL1', name: 'OLANDA 1' }, { id: 'NL2', name: 'OLANDA 2' }, { id: 'EU2526F', name: 'ALTRE EUROPEE', noLg: true }, { id: 'NZ2526F', name: 'NAZIONALI', noLg: true }] }, /* v131: Serie B, squadre europee e nazionali (queste due senza campionato: amichevoli e coppa) */
-  { id: '9697', name: 'CLASSICI 96/97', leagues: [{ id: 'SA9697', name: 'SERIE A 96/97' }] },
 ];
 const teamsOf = lg => TEAMS.filter(t => t.league === lg);
 const tsLeagues = c => tsMode === 'league' ? c.leagues.filter(l => !l.noLg) : c.leagues; // v131: Europa e Nazionali: solo amichevoli e coppa
-const compName = lg => { for (const c of COLLS) for (const l of c.leagues) if (l.id === lg) return l.id === 'SA9697' ? 'SERIE A 1996/97' : l.name + ' 25/26'; return 'CAMPIONATO'; };
-const leagueTeams = lg => teamsOf(lg).filter(t => t.key !== 'PALERMO'); // il Palermo 96/97 e' fuori dal campionato (squadra di riferimento)
+const compName = lg => { for (const c of COLLS) for (const l of c.leagues) if (l.id === lg) return l.name + ' 25/26'; return 'CAMPIONATO'; };
+const leagueTeams = lg => teamsOf(lg), hasTeam = k => TEAMS.some(t => t.key === k), lgOk = L => !!L && hasTeam(L.me); // v138: i campionati salvati coi classici non si possono piu' aprire
 // v76: condizioni della partita di coppa (a caso) al posto di quelle scelte nelle opzioni
 let MO = null;
-const stadOf = k => STADI[k] || (T => { if (!T || T.league === 'SA9697') return ['', 'small']; if (T.league === 'NZ2526F') return ['Nazionale', 'big']; const city = (T.full || T.name).split(' ').slice(-1)[0]; // v103: squadre nuove: stadio inventato secondo la forza
+const stadOf = k => (T => { if (!T) return ['', 'small']; if (T.league === 'NZ2526F') return ['Nazionale', 'big']; const city = (T.full || T.name).split(' ').slice(-1)[0]; // v103: squadre nuove: stadio inventato secondo la forza
   return ['Comunale di ' + city, T.rating > 29 ? 'big' : T.rating > 24 ? 'mid' : 'small']; })(TEAMS.find(t => t.key === k));
 let rndStad = null; // v116: stadio 'A caso' in amichevole: estratto a ogni partita
 const curStadium = () => (MO && MO.stadium) || (settings.stadium === 'CASUALE' ? (rndStad || (rndStad = ['small', 'mid', 'big'][Math.floor(Math.random() * 3)])) : settings.stadium);
-// v95: lo stadio di casa vero di ogni squadra (stagione 1996/97), diviso per grandezza
-const STADI = { MILAN: ['San Siro', 'big'], INTER: ['San Siro', 'big'], JUVENTUS: ['Delle Alpi', 'big'], ROMA: ['Olimpico', 'big'], LAZIO: ['Olimpico', 'big'], NAPOLI: ['San Paolo', 'big'],
-  FIORENTINA: ['Franchi', 'mid'], BOLOGNA: ["Dall'Ara", 'mid'], SAMPDORIA: ['Marassi', 'mid'], CAGLIARI: ["Sant'Elia", 'mid'], UDINESE: ['Friuli', 'mid'], VERONA: ['Bentegodi', 'mid'], PALERMO: ['La Favorita', 'mid'],
-  ATALANTA: ["Atleti Azzurri d'Italia", 'small'], PARMA: ['Tardini', 'small'], PERUGIA: ['Curi', 'small'], PIACENZA: ['Garilli', 'small'], REGGIANA: ['Giglio', 'small'], VICENZA: ['Menti', 'small'] };
 const curTod = () => (MO && MO.tod) || settings.tod;
 import { drawSprite, dir8, SW, SH } from './sprites.js';
 import { createSpace, spaceGroundTexture } from './space.js';
@@ -77,6 +70,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   inputBy: { win: 'keyboard', mac: 'keyboard', touch: 'touch' } }; // comando scelto per ogni piattaforma
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) {}
 if (settings.camBack) { settings.camera = settings.camBack; delete settings.camBack; } // v132: app chiusa durante una partita della carriera: torna la telecamera di prima
+if (settings.tsLast) settings.tsLast = settings.tsLast.filter(hasTeam); // v138: squadre tolte
 I18N.start(settings.lang); // v136: lingua del dispositivo, o quella scelta nelle opzioni
 // v103: durante il collaudo ogni nuova versione azzera campionato in corso e salvataggi (con la squadre nuove i vecchi non valgono).
 // DA RICORDARE: nelle versioni quasi definitive togliere questo azzeramento per non far perdere il gioco in corso
@@ -111,7 +105,7 @@ if (settings.audioOn === undefined) settings.audioOn = true; if (settings.sfxVol
 if (!LAB) { settings.debugRec = false; settings.debugVideo = false; settings.sprites = '3d'; document.body.classList.add('nolab'); } // v114: fuori dal LAB sempre omini 3D (la scelta sprite SWOS e' solo del collaudo)
 // ---------- v76: squadre vere, maglie, amichevole e coppa ----------
 const teamByKey = k => TEAMS.find(t => t.key === k) || TEAMS[0];
-let match = { t0: 'INTER', t1: 'MILAN', cup: false };
+let match = { t0: 'PANORMUS', t1: 'LAGUNA', cup: false };
 // v90: controllo dei colori troppo simili (non solo uguali): distanza tra i colori principali delle maglie
 const kitMain = k => [k.shirt, ...(k.type === 2 && k.stripes != null ? [k.stripes] : [])];
 const colDist = (x, y) => Math.hypot(((x >> 16) & 255) - ((y >> 16) & 255), (((x >> 8) & 255) - ((y >> 8) & 255)) * 1.2, ((x & 255) - (y & 255)) * 0.8);
@@ -688,25 +682,20 @@ function adTexture(i) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const adMats = ADS.map((_, i) => new THREE.MeshBasicMaterial({ map: adTexture(i) }));
-// v23: cartellone con il nome del gioco, logo tutto nostro (uno ogni 5 cartelloni)
-function sposBoardTexture() {
+// v138: il nome del gioco per intero su due cartelloni vicini: SUPER PEPPE | OLD-SCHOOL SOCCER
+function nameBoardTexture(parts, ballRight) {
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 56;
-  const c = cv.getContext('2d');
+  const c = cv.getContext('2d'), bx = ballRight ? 478 : 34;
   const g = c.createLinearGradient(0, 0, 0, 56); g.addColorStop(0, '#0d3a1c'); g.addColorStop(1, '#06210f');
   c.fillStyle = g; c.fillRect(0, 0, 512, 56);
   c.fillStyle = '#ffe94a'; c.fillRect(0, 0, 512, 4); c.fillRect(0, 52, 512, 4);
-  // pallone stilizzato
-  c.beginPath(); c.arc(34, 28, 15, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
-  c.fillStyle = '#111111'; c.beginPath();
-  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 2 * Math.PI / 5; c.lineTo(34 + 6 * Math.cos(a), 28 + 6 * Math.sin(a)); }
-  c.fill();
-  c.textBaseline = 'middle'; c.font = 'bold 30px Arial';
-  const parts = [['SENSIBLE ', '#ffffff'], ['PEPPE', '#ffe94a'], [' OF SOCCER', '#ffffff']];
-  let w = parts.reduce((t, q) => t + c.measureText(q[0]).width, 0), x = 60 + (452 - w) / 2;
-  for (const [t, col] of parts) { c.lineWidth = 5; c.strokeStyle = '#000'; c.strokeText(t, x, 30); c.fillStyle = col; c.fillText(t, x, 30); x += c.measureText(t).width; }
+  c.beginPath(); c.arc(bx, 28, 15, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill(); // pallone stilizzato
+  c.fillStyle = '#111111'; c.beginPath(); for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 2 * Math.PI / 5; c.lineTo(bx + 6 * Math.cos(a), 28 + 6 * Math.sin(a)); } c.fill();
+  c.textBaseline = 'middle'; let f = 42, w; do { c.font = `bold ${f}px Arial`; w = parts.reduce((t, q) => t + c.measureText(q[0]).width, 0); f--; } while (w > 432);
+  let x = (ballRight ? 6 : 56) + (450 - w) / 2; for (const [t, col] of parts) { c.lineWidth = 5; c.strokeStyle = '#000'; c.strokeText(t, x, 30); c.fillStyle = col; c.fillText(t, x, 30); x += c.measureText(t).width; }
   const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; return tx;
 }
-const sposMat = new THREE.MeshBasicMaterial({ map: sposBoardTexture() });
+const nameMats = [nameBoardTexture([['SUPER ', '#ffffff'], ['PEPPE', '#ffe94a']], false), nameBoardTexture([['OLD-SCHOOL ', '#ffffff'], ['SOCCER', '#ffe94a']], true)].map(map => new THREE.MeshBasicMaterial({ map }));
 const boardMeshes = [];
 // v104: retro dei cartelloni (pannello scuro a colori alterni con una piccola scritta) e due cavalletti che lo reggono:
 // cosi' visti da dietro o di taglio nei cambi d'inquadratura non sono piu' una striscia sottile
@@ -723,12 +712,12 @@ function addBoardBack(m, bw) {
   for (const sx of [-0.34, 0.34]) { const leg = new THREE.Mesh(legGeo, legMat); leg.scale.y = Lg; leg.rotation.x = tilt;
     leg.position.set(sx * bw, 0.5 - Math.cos(tilt) * Lg / 2, -0.04 - Math.sin(tilt) * Lg / 2); m.add(leg); }
 }
-function boardRow(len, place, gap) {
+function boardRow(len, place, gap, rev) { // rev: lato in cui, guardando dal campo, si legge al contrario rispetto all'ordine dei cartelloni
   const n = Math.round(len / 9), bw = len / n; // v92: i cartelloni riempiono esattamente il lato, gli angoli sono curvi
   for (let k = 0; k < n; k++) {
     if (gap && Math.abs(-len / 2 + bw * k + bw / 2) < gap) continue; // v90: varco per il sottopassaggio
-    const spos = k % 5 === 2; // uno ogni 5: il cartellone di SPOS
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(bw, 1), spos ? sposMat : adMats[k % adMats.length]);
+    const s0 = len === W ? 1 : 2, j = k % 5 === s0 && k + 1 < n ? 0 : k % 5 === s0 + 1 ? 1 : -1; // due ogni 5: il nome del gioco (dietro le porte: ai due lati, mai coperto dalla rete)
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(bw, 1), j >= 0 ? nameMats[rev ? 1 - j : j] : adMats[k % adMats.length]);
     place(m, -len / 2 + bw * k + bw / 2); addBoardBack(m, bw); scene.add(m); boardMeshes.push(m);
   }
 }
@@ -736,8 +725,8 @@ const BOARD = 3; // cartelloni a 3 m dalle linee
 // v90: cartelloni inclinati all'indietro come in SWOS: quelli laterali si vedono anche dall'alto (scritte in verticale sullo schermo)
 const BT_END = 0.35, BT_SIDE = 1.0;
 boardRow(W, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(t, 0.5 * Math.cos(BT_END), -HL - BOARD); m.rotation.x = -BT_END; });
-boardRow(W, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(t, 0.5 * Math.cos(1.15), HL + BOARD); m.rotation.y = Math.PI; m.rotation.x = -1.15; }); // v96: quelli in basso piu' inclinati: dall'alto si vedono
-boardRow(L, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(-HW - BOARD, 0.5 * Math.cos(BT_SIDE), t); m.rotation.y = Math.PI / 2; m.rotation.x = -BT_SIDE; }, 4.6);
+boardRow(W, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(t, 0.5 * Math.cos(1.15), HL + BOARD); m.rotation.y = Math.PI; m.rotation.x = -1.15; }, 0, true); // v96: quelli in basso piu' inclinati: dall'alto si vedono
+boardRow(L, (m, t) => { m.rotation.order = 'YXZ'; m.position.set(-HW - BOARD, 0.5 * Math.cos(BT_SIDE), t); m.rotation.y = Math.PI / 2; m.rotation.x = -BT_SIDE; }, 4.6, true);
 { // v92: angoli curvi: un cartellone a quarto di cerchio unisce quello laterale con quello di fondo
   const SEG = 6, R = BOARD, chord = 2 * R * Math.sin(Math.PI / 4 / SEG) + 0.02;
   let k = 0;
@@ -2715,7 +2704,7 @@ function showMenu(name) {
       : name === 'train' || (LU && LU.train && ['lineup', 'pitchsel'].includes(name)) ? 'train'
       : ['pitchsel', 'lineup'].includes(name) || (name === 'teamsel' && tsMode === 'friendly') ? 'friendly' : ''; // v117: sfondo secondo la modalita'
     for (const k of ['league', 'cup', 'friendly', 'train']) document.body.classList.toggle('bg-' + k, md === k);
-    const mbl = document.querySelector('#menubg .mbl'); if (mbl) mbl.textContent = { league: ['car', 'career'].includes(name) || (LU && LU.car) ? 'CARRIERA' : 'CAMPIONATO', cup: 'COPPA', friendly: 'AMICHEVOLE', train: 'ALLENAMENTO' }[md] || 'SPOS'; } catch (e) {}
+    const mbl = document.querySelector('#menubg .mbl'); if (mbl) mbl.textContent = { league: ['car', 'career'].includes(name) || (LU && LU.car) ? 'CARRIERA' : 'CAMPIONATO', cup: 'COPPA', friendly: 'AMICHEVOLE', train: 'ALLENAMENTO' }[md] || 'SUPER PEPPE'; } catch (e) {}
   const mus = env || (!!name && started && !!game && (name === 'pause' || name === 'stats' || name === 'pagelle' || name === 'soorder' || name === 'htsubs' || ((name === 'bench' || name === 'options') && (prevMenu === 'pause' || prevMenu === 'stats')))); // v109: musica anche in pausa, all'intervallo e a fine partita
   const trk = mus ? (env ? menuMus0 : gameMus) : null;
   if ((mus !== musWant || (trk && trk !== menuMus)) && !(name === 'present' && !musWant)) menuMusic(mus, trk);
@@ -3005,7 +2994,7 @@ function openTeamSel(mode) {
       row.addEventListener('pointerup', e => { if (x0 != null && Math.abs(e.clientX - x0) > 35) tsCycle(sd, row.dataset.row, e.clientX < x0 ? 1 : -1); x0 = null; });
     });
   });
-  tsRender(); showMenu('teamsel'); focusIdx.teamsel = 2; renderFocus();
+  tsRender(); showMenu('teamsel'); focusIdx.teamsel = 1; renderFocus();
 }
 function tsCycle(sd, row, d) {
   const S0 = TS.side[sd]; if (!S0) return;
@@ -3072,7 +3061,7 @@ $('tsgo').addEventListener('click', () => {
   LU = { friendly: true, me, opp: cpu, squad: prev ? prev.squad : withYouth(T.players.map(p => ({ ...p, sk: { ...p.sk } })), me), tactic: T.tactic, inj: {} }; // v86: si parte sempre dalla tattica della squadra (Inter 4-4-2), come SWOS
   pitchBackTo = 'teamsel'; openPitchSel(() => openLineup()); // v117: amichevole: prima le condizioni della partita, poi la formazione
 });
-// ---------- v93: campionato di Serie A 1996/97 ----------
+// ---------- v93: campionato ----------
 let league = null, lgPlaying = null;
 let lgAsk = null; // squadra scelta, in attesa della durata (34 giornate o solo andata)
 function askLeagueLen(me) {
@@ -3086,7 +3075,7 @@ function lgStart(short) { const me = lgAsk; lgAsk = null; $('lggo').textContent 
 $('leaguebtn').addEventListener('click', () => showLeagueStart());
 // v102: entrando nel campionato si sceglie: continuare quello in corso, caricarne uno salvato (o da file) o iniziarne uno nuovo
 function showLeagueStart() {
-  const cur = LG.load(), slots = LG.slots();
+  const cur0 = LG.load(), cur = lgOk(cur0) ? cur0 : null, slots = LG.slots().filter(q => hasTeam(q.me));
   $('lgtitle').textContent = 'CAMPIONATO'; $('lgnext').textContent = ''; $('lglast').innerHTML = ''; $('lgscorers').innerHTML = ''; $('lgtable').innerHTML = '';
   const add = (txt, fn, off) => { const b = document.createElement('button'); b.className = 'nav lgslot' + (off ? ' off' : ''); b.textContent = txt; b.addEventListener('click', () => { if (!off) fn(); }); $('lgtable').appendChild(b); };
   if (cur && !LG.finished(cur)) add(`CONTINUA · ${teamByKey(cur.me).name} · giornata ${cur.round + 1} di ${cur.rounds.length}`, () => { league = cur; showLeague(); });
@@ -3111,11 +3100,11 @@ $('lgexp').addEventListener('click', () => { if (!league) { message('NESSUN CAMP
 $('lgimp').addEventListener('click', () => $('lgfile').click());
 $('lgfile').addEventListener('change', async () => { const f = $('lgfile').files[0]; $('lgfile').value = ''; if (!f) return;
   try { const d = JSON.parse(await f.text()), L = d && d.kind === 'league' ? d.L : d;
-    if (!L || !L.me || !Array.isArray(L.rounds) || !L.table || !teamByKey(L.me)) throw new Error('file non valido');
+    if (!L || !L.me || !Array.isArray(L.rounds) || !L.table || !lgOk(L)) throw new Error('file non valido');
     league = L; LG.save(L); LG.saveAs(L, f.name.replace(/\.json$/i, '').slice(0, 40)); message('CAMPIONATO IMPORTATO', 1.6); showLeague();
-  } catch (e) { message('FILE NON VALIDO: NON E\' UN CAMPIONATO DI SPOS', 2); } });
+  } catch (e) { message('FILE NON VALIDO: NON E\' UN CAMPIONATO DI SUPER PEPPE', 2); } });
 function showSlots() {
-  const list = LG.slots();
+  const list = LG.slots().filter(q => hasTeam(q.me));
   $('lgtitle').textContent = 'CARICA UN CAMPIONATO SALVATO'; $('lgnext').textContent = ''; $('lglast').innerHTML = ''; $('lgscorers').innerHTML = '';
   $('lgtable').innerHTML = list.length ? '' : '<p>Nessun salvataggio.</p>';
   for (const sl of list) { const b = document.createElement('button'); b.className = 'nav lgslot';
@@ -3281,7 +3270,7 @@ function showCup() {
     <div class="cupcol">${cupBox(cup.final, 'FINALE')}</div>
     <div class="cupchamp">${cup.champ ? `<div class="cup">🏆</div>${teamByKey(cup.champ).name}<br>${cup.champ === cup.me ? 'CAMPIONI!' : 'vince la coppa'}` : '<div class="cup" style="opacity:.3">🏆</div>'}</div>`;
   const out = !mine && !cup.champ;
-  $('cupmsg').textContent = cup.champ ? (cup.champ === cup.me ? 'Hai vinto la Coppa SPOS!' : 'Coppa finita') : mine ? `Prossima partita: ${teamByKey(mine.a).name} - ${teamByKey(mine.b).name} · in caso di pareggio supplementari e rigori` : out ? 'Sei stato eliminato' : '';
+  $('cupmsg').textContent = cup.champ ? (cup.champ === cup.me ? 'Hai vinto la Coppa Super Peppe!' : 'Coppa finita') : mine ? `Prossima partita: ${teamByKey(mine.a).name} - ${teamByKey(mine.b).name} · in caso di pareggio supplementari e rigori` : out ? 'Sei stato eliminato' : '';
   $('cupgo').textContent = cup.champ ? 'NUOVA COPPA' : mine ? 'GIOCA' : 'AVANTI'; $('cuptrain').style.display = !cup.champ && mine ? '' : 'none'; /* v125 */
   showMenu('cupview'); const it = navItems(); focusIdx.cupview = Math.max(0, it.indexOf($('cupgo'))); renderFocus();
 }
@@ -5116,7 +5105,7 @@ function ipRestore() {
   const b = game.ball; b.x = sv.b[0]; b.y = sv.b[1]; b.z = sv.b[2]; IP.save = null;
 }
 requestAnimationFrame(frame);
-$('ver').textContent = 'SPOS ' + S.VERSION; { const pv = $('pfver'); if (pv) pv.textContent = 'versione ' + S.VERSION.replace(/^v/, ''); } // v115
+$('ver').textContent = 'SPOS ' + S.VERSION; { const pv = $('pfver'); if (pv) pv.textContent = 'versione ' + S.VERSION.replace(/^v/, '') + ' · © 2026 Giuseppe Madonia'; } // v115
 // accesso per i collaudi automatici (non usato dal gioco)
 window.__spos = { get rec() { return rec; }, recDownload, get game() { return game; }, get highlights() { return highlights; }, get replay() { return replay; } };
 

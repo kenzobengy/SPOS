@@ -1,4 +1,4 @@
-// v131: maglie disegnate squadra per squadra (casa e trasferta): Serie A 96/97 + Palermo, Serie A e Liga 25/26. Niente stemmi ne' sponsor.
+// v131: maglie disegnate squadra per squadra (casa e trasferta): stagione 25/26. Niente stemmi ne' sponsor.
 // Ogni divisa: shirt = colore base; stripes = secondo colore principale (solo se pesa quanto il primo: serve per capire quando due maglie si somigliano);
 // pat = disegni sul busto; slv = maniche; trim = colletto; acc = colore che accompagna (stemmino, bandiere).
 // Busto: x da -0.5 a 0.5 (0 = davanti al centro, +-0.25 = fianchi, +-0.5 = dietro al centro), y da 0 (spalle) a 1 (vita).
@@ -6,26 +6,6 @@ const W = 0xf4f4f4, K = 0x1b1b1b, B = 0x2350c8, N = 0x1b2a5e, R = 0xd8262a, G = 
 const NAP = 0x3f9fe2, ROMA = 0x8b1a1a;
 const p = (shirt, shorts, socks, x = {}) => ({ type: x.stripes != null ? 2 : 0, shirt, stripes: shirt, shorts, socks, cols: [0, 0], ...x });
 export const KITS = {
-  // ---------- 96/97 ----------
-  MILAN: { away: p(W, W, W, { pat: [['centre', [R, K], 0.1]], slv: { ops: [['cuff', R], ['cuff2', K]] }, acc: R, trim: R }) },
-  ATALANTA: { away: p(W, B, W, { pat: [['band', 0.36, 0.2, [B, K]]], acc: B, trim: B }) },
-  BOLOGNA: { away: p(W, W, W, { pat: [['sash', [R, B], 0.2]], acc: R, trim: B }) },
-  CAGLIARI: { home: p(R, B, B, { stripes: B, pat: [['halves', R, B]], slv: { c: [B, R] }, trim: N }), away: p(W, B, W, { slv: { ops: [['cuff', R], ['cuff2', B]] }, acc: R, trim: B }) },
-  FIORENTINA: { away: p(W, W, W, { slv: { ops: [['line', V, 0.9]] }, acc: V, trim: V }) },
-  INTER: { away: p(W, W, W, { pat: [['band', 0.34, 0.24, [B, K, B, K]]], slv: { ops: [['hoop', [B, K, B], 0.45, 0.3]] }, acc: B, trim: B }) },
-  JUVENTUS: { away: p(B, B, B, { pat: [['shoulders', Y, 0.24]], slv: { ops: [['top', Y, 0.55], ['cuff', Y]] }, acc: Y, trim: Y }) },
-  LAZIO: { away: p(Y, N, Y, { slv: { c: [N, N] }, acc: N, trim: N }) },
-  NAPOLI: { home: p(NAP, W, NAP, { pat: [['diamonds', W, 0.44, 0.2]], slv: { ops: [['hoop', [B], 0.45, 0.12]] }, acc: W, trim: W }), away: p(W, NAP, W, { pat: [['shoulders', NAP, 0.16], ['spikes', NAP, 0.16, 0.3]], slv: { ops: [['top', NAP, 0.35]] }, acc: NAP, trim: NAP }) },
-  PARMA: { home: p(W, W, W, { pat: [['shoulders', B, 0.25], ['shoulders', Y, 0.2]], slv: { ops: [['top', Y, 0.3], ['hoop', [B, W, Y, B], 0.3, 0.4]] }, acc: B, trim: B }), away: p(Y, B, Y, { slv: { c: [B, B] }, acc: B, trim: B }) },
-  PERUGIA: { home: p(R, R, R, { pat: [['pins', [W], 8, 0.014]], acc: W, trim: W }), away: p(0xb9bcc2, 0xb9bcc2, 0xb9bcc2, { pat: [['pins', [R, W], 8, 0.022]], acc: R, trim: R }) },
-  PIACENZA: { away: p(W, W, W, { slv: { ops: [['cuff', R], ['cuff2', O]] }, acc: R, trim: R }) },
-  REGGIANA: { home: p(G, G, G, { pat: [['pins', [B], 12, 0.016]], acc: B, trim: B }), away: p(B, B, B, { acc: G, trim: G }) },
-  ROMA: { away: p(W, W, W, { pat: [['pins', [ROMA, O], 6, 0.034]], acc: ROMA, trim: ROMA }) },
-  SAMPDORIA: { home: p(B, W, W, { pat: [['band', 0.36, 0.26, [W, R, K, W]]], acc: W, trim: W }), away: p(W, B, W, { pat: [['band', 0.36, 0.26, [B, R, K, B]]], acc: B, trim: B }) },
-  UDINESE: { away: p(B, B, B, { slv: { ops: [['cuff', W]] }, acc: W, trim: W }) },
-  VERONA: { home: p(N, N, N, { pat: [['band', 0.38, 0.2, [Y]]], acc: Y, trim: Y }), away: p(Y, Y, Y, { slv: { ops: [['cuff', N]] }, acc: N, trim: N }) },
-  VICENZA: { away: p(W, R, W, { slv: { ops: [['cuff', R]] }, acc: R, trim: R }) },
-  PALERMO: { away: p(W, W, W, { pat: [['pins', [0xf4a6c8, K], 8, 0.012]], acc: 0xf4a6c8, trim: 0xf4a6c8 }) },
   // ---------- Serie A 25/26 ----------
   OROBICA: { away: p(C, C, C, { pat: [['fade', [K, B], 8, 0.35, 1]], acc: B, trim: K }) },
   FELSINA: { away: p(W, W, W, { pat: [['pins', [R, N], 10, 0.01]], acc: R, trim: N }) },
