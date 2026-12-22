@@ -1529,7 +1529,7 @@ function poseTarget(m, o) {
     m.hips[0].rotation.x = m.hips[1].rotation.x = -0.15; m.knees[0].rotation.x = m.knees[1].rotation.x = 1.55;
     m.shoulders[0].rotation.set(-1.5, 0, 0.35); m.shoulders[1].rotation.set(-1.5, 0, -0.35); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -1.9; // mani sul viso
   }
-  if (o.lean && Math.abs(o.lean) > 0.01) { m.body.rotation.z += o.lean * 0.2; m.body.position.y -= Math.abs(o.lean) * 0.07; const lk = o.lean > 0 ? 1 : 0; m.knees[lk].rotation.x += Math.abs(o.lean) * 0.5; m.hips[lk].rotation.x -= Math.abs(o.lean) * 0.25; }
+  if (o.lean && Math.abs(o.lean) > 0.01) { m.body.rotation.z += o.lean * 0.12; m.body.position.y -= Math.abs(o.lean) * 0.05; const lk = o.lean > 0 ? 1 : 0; m.knees[lk].rotation.x += Math.abs(o.lean) * 0.5; m.hips[lk].rotation.x -= Math.abs(o.lean) * 0.25; }
   if (o.holding) { m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -1.2; m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.6; }
   if (o.throwin) { // rimessa laterale: palla sopra la testa con due mani, poi lancio in avanti
     const k = o.throwin; // 1 = carica dietro la testa, 0 = braccia in avanti dopo il lancio
@@ -2613,7 +2613,7 @@ function placeMessage() {
 let menuName = 'platform';        // menu aperto; null durante la partita
 let optionsReturn = 'menu';
 const focusIdx = {};
-const OVERLAYS = ['hllib', 'platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'soorder', 'htsubs', 'train', 'lghist', 'replay', 'replayask', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
+const OVERLAYS = ['hllib', 'platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'soorder', 'htsubs', 'train', 'lghist', 'replay', 'replayask', 'quitask', 'bye', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
 const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'frecce + Alt / Option'], touch: ['Touch', 'joystick a schermo'] };
 
 function navItems() {
@@ -2644,20 +2644,29 @@ function renderFocus() {
   if (!(ptrNavM === menuName && performance.now() - ptrNavT < 400)) items[i].scrollIntoView({ block: 'nearest' });
 }
 // v99: ambiente dei menu separato dalla partita (sfondo proprio) e musica solo li'
-const MENU_ENV = ['hllib', 'platform', 'menu', 'train', 'teamsel', 'lineup', 'leagueview', 'lghist', 'cupview', 'compopts', 'pitchsel', 'present'];
+const MENU_ENV = ['quitask', 'hllib', 'platform', 'menu', 'train', 'teamsel', 'lineup', 'leagueview', 'lghist', 'cupview', 'compopts', 'pitchsel', 'present'];
 const matchLive = () => !!(started && game && game.mode !== 'fulltime');
 const mkMus = f => { try { const a = new Audio((window.SPOS_AUDIO_BASE || '') + 'sfx/' + f); a.loop = true; a.preload = 'auto'; return a; } catch (e) { return null; } };
 const menuMus0 = mkMus('menu.mp3'); // musica dei menu' principali
 const gameMus = (() => { let ogg = false; try { ogg = !!new Audio().canPlayType('audio/ogg; codecs="vorbis"'); } catch (e) {} return mkMus(ogg ? 'jazz_hole_loop.ogg' : 'jazz_hole_loop.mp3'); })(); // v115: menu' durante la partita (pausa, intervalli, fine, rigori)
+let idle = false, bye = false; // v128: gioco nascosto (altra scheda o app) / uscito
 let menuMus = menuMus0, musWant = false, musFade = null;
 function menuMusic(on, trk) {
   if (on && trk && trk !== menuMus) { clearInterval(musFade); musFade = null; if (menuMus && !menuMus.paused) menuMus.pause(); menuMus = trk; } // v115: cambio di brano
   musWant = on; if (!menuMus) return;
+  if (idle) { clearInterval(musFade); musFade = null; menuMus.pause(); return; } // v128: in secondo piano niente musica, riparte al ritorno
   clearInterval(musFade); musFade = null;
   const target = settings.audioOn === false ? 0 : 0.32 * (settings.sfxVol ?? 0.8) / 0.8;
   if (on) { if (menuMus.paused) { menuMus.volume = 0; menuMus.play().catch(() => {}); } musFade = setInterval(() => { menuMus.volume = Math.min(target, menuMus.volume + 0.03); if (menuMus.volume >= target) { clearInterval(musFade); musFade = null; } }, 60); }
   else if (!menuMus.paused) musFade = setInterval(() => { menuMus.volume = Math.max(0, menuMus.volume - 0.03); if (menuMus.volume <= 0) { menuMus.pause(); clearInterval(musFade); musFade = null; } }, 60);
 }
+// v128: se si cambia app o scheda, o si chiude: musica e suoni fermi e partita in pausa; al ritorno la musica riprende
+function goIdle(on) {
+  if (on) { idle = true; if (started && !menuName && !intro && !replay && !noteOpen && game && game.mode !== 'fulltime') openPause(); clearInterval(musFade); musFade = null; for (const m of [menuMus0, gameMus]) if (m) m.pause(); A.audioSleep(true); keys.clear(); }
+  else if (idle && !bye) { idle = false; A.audioSleep(false); if (musWant) menuMusic(true); }
+}
+document.addEventListener('visibilitychange', () => goIdle(document.hidden));
+window.addEventListener('pagehide', () => goIdle(true)); window.addEventListener('pageshow', () => { if (!document.hidden) goIdle(false); });
 // il browser fa partire l'audio solo dopo un tocco o un tasto
 ['keydown', 'pointerdown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { if (musWant && menuMus && menuMus.paused) menuMusic(true); }, { passive: true }));
 let pauseUnder = false; var c5Played = false; var bootMenu = (() => { try { return !S.C5 && !!sessionStorage.getItem('spos_tomenu'); } catch (e) { return false; } })(); /* v125 */ // v118: si torna al campo normale solo dopo aver giocato la partita di calcio a 5 // v116: opzioni e statistiche aperte dalla pausa: la pausa resta sotto, scura, con gli highlights che continuano
@@ -3579,6 +3588,12 @@ $('stcup').addEventListener('click', () => {
   cup.inj = {}; for (const n of cup.injNow || []) cup.inj[n] = 1; // v76: chi si e' fatto male salta (o gioca acciaccato) la prossima
   showCup();
 });
+// v128: ESCI: conferma, silenzio e chiusura della finestra; se il browser non la lascia chiudere resta una schermata nera e muta
+$('quitbtn').addEventListener('click', () => { focusIdx.quitask = 1; showMenu('quitask'); });
+$('quitno').addEventListener('click', () => showMenu('menu'));
+$('quityes').addEventListener('click', () => { if (document.fullscreenElement || document.webkitFullscreenElement) try { const p = (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  bye = true; goIdle(true); focusIdx.bye = 0; showMenu('bye'); try { window.close(); } catch (e) {} });
+$('byeback').addEventListener('click', () => { bye = false; idle = true; goIdle(false); showMenu('menu'); });
 $('optmenu').addEventListener('click', () => { optionsReturn = 'menu'; showMenu('options'); });
 $('optback').addEventListener('click', () => openOptSub(null));
 $('optclose').addEventListener('click', () => { if (optSub) { openOptSub(null); return; } if (optionsReturn === 'pause') showMenu('pause'); else showMenu('menu'); });
@@ -3769,6 +3784,7 @@ function menuAction(act) {
     else if (menuName === 'stats') { if (statsReturn !== 'final') $('stclose').click(); }
     else if (menuName === 'replay') replayEnd(false);
     else if (menuName === 'replayask') $('askno').click();
+    else if (menuName === 'quitask') $('quitno').click();
     else if (menuName === 'bench') $('bnclose').click();
     else if (menuName === 'leagueview') $('lgquit').click();
     else if (menuName === 'pagelle') $('pgback').click();
@@ -3948,7 +3964,7 @@ function drawFrame(g = game) {
     }
     if (sprites[i]) sprites[i].spr.visible = false;
     m.lean = (m.lean || 0) + ((p.role === 'GK' && !diving && p.lean && game === g ? p.lean : 0) - (m.lean || 0)) * Math.min(1, poseDt * 9); /* v127: intuito: il portiere sposta il peso verso il lato del tiro */
-    if (Math.abs(m.lean) > 0.01) m.root.position.x += m.lean * 0.16;
+    if (Math.abs(m.lean) > 0.01) m.root.position.x += m.lean * 0.09;
     pose(m, { state: diving ? 'dive' : p.state, lean: -m.lean * att, anim: p.anim, speed: Math.hypot(p.vx, p.vz), hT: p.hT, ...extra });
     if (p.state === 'run' && !diving) tipsyRun(m, p.id, Math.hypot(p.vx, p.vz), p.anim || 0, !p.mood && !extra.holding && !throwin && !extra.raised);
     if (m.jk && !m.jkOff) { // v109: chi entra si toglie la giacca della tuta a bordo campo (una manica alla volta, braccia basse) e la lancia in panchina
@@ -4868,6 +4884,7 @@ function frame(now) { // v63: un errore non blocca piu' il gioco: si segnala e s
 }
 function frameBody(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; poseDt = dt;
+  if (bye) { pollMenuPad(dt); return; } // v128: uscito: non si disegna piu' niente
   const input = readInput();
   benchTaps(); benchTouchNav();
   if (menuName === 'teamsel') tsAnim(dt);

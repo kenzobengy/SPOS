@@ -244,6 +244,7 @@
   .nav.focus { outline: 3px solid #ffe94a; outline-offset: 3px; border-radius: 6px; }
   button.nav.focus { background: #fff27a; color: #10260e; }
   .optrow.nav.focus, .row.nav.focus { background: rgba(255,233,74,.08); }
+  #bye { background: #000 !important; z-index: 99999; }
   .mainbtns { display: flex; flex-direction: column; gap: 10px; margin: 16px auto; max-width: 260px; }
   .mainbtns button.big { padding: 14px; font-size: 20px; letter-spacing: 3px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #ffe94a; font-weight: bold; }
   .mainbtns button.big.focus { background: #ffe94a; color: #10260e; border-color: #ffe94a; }
@@ -510,6 +511,7 @@
       <button id="trainbtn" class="nav big">ALLENAMENTO</button>
       <button id="hlmenu" class="nav big">HIGHLIGHTS</button>
       <button id="optmenu" class="nav big">OPZIONI</button>
+      <button id="quitbtn" class="nav big">ESCI</button>
     </div>
     <p class="small">Due tempi · scegli difficoltà e tattica in Opzioni › Partita</p>
     <div class="help">
@@ -802,6 +804,16 @@
     <div id="hllist" class="hllist"></div>
     <div class="btns"><button id="hlback" class="nav">Indietro</button></div>
   </div>
+</div>
+
+<div id="quitask" class="overlay">
+  <div class="panel" style="text-align:center">
+    <h2>VUOI USCIRE DAL GIOCO?</h2>
+    <div class="btns"><button id="quityes" class="nav">Sì, esci</button><button id="quitno" class="nav">No</button></div>
+  </div>
+</div>
+<div id="bye" class="overlay">
+  <div style="text-align:center;color:#ddd"><p style="font-size:20px">Puoi chiudere la finestra.</p><button id="byeback" class="nav">Rientra nel gioco</button></div>
 </div>
 
 <div id="replayask" class="overlay">

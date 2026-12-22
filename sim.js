@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v127';
+export const VERSION = 'v128';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -275,7 +275,7 @@ const speedOf = (g, p) => (928 + 46 * SW_SKILL(sk(p, 'spd'))) * SW_V * (g.cfg.pl
 
 function homePos(g, p, squeeze = 1) {
   const a = g.teams[p.team].attack;
-  return { x: p.hx * HW * 0.85, z: -a * HL + a * p.hd * squeeze * L };
+  return { x: a * p.hx * HW * 0.85, z: -a * HL + a * p.hd * squeeze * L };
 }
 
 // v48: posizioni di SWOS: per ogni giocatore una griglia di 35 caselle (5 x 7 zone del pallone),
@@ -427,7 +427,7 @@ function ballLanding(g) {
 // v48: SWOS vede ogni squadra come se attaccasse verso il basso; per la squadra che attacca dall'altra parte
 // ruota il campo di 180 gradi. Qui facciamo lo stesso, e scambiamo destra/sinistra dei ruoli
 // cosi' il terzino sinistro resta sulla sua fascia
-// v51: per ogni tattica, chi e' lo "specchio" di ciascun giocatore (stessa altezza, fascia opposta)
+// v51 (dalla v128 non si usa piu' per le posizioni): per ogni tattica, chi e' lo "specchio" di ciascun giocatore (stessa altezza, fascia opposta)
 const SWAPS = {};
 for (const k in TACTICS) {
   const P = TACTICS[k].p, D = (n, m) => { let d = 0; for (let q = 0; q < 35; q++) { const xq = q % 5, yq = (q / 5) | 0, a = P[n][q], b = P[m][(4 - xq) + 5 * yq];
@@ -439,7 +439,7 @@ for (const k in TACTICS) {
   TACTICS[k].swap = sw;
 }
 const tacOf = (g, team) => TACTICS[g.teams[team].tactic] || TACTICS['442'];
-const swSlot = (g, p) => { const n = p.slot; return g.teams[p.team].attack > 0 ? n : tacOf(g, p.team).swap[n]; };
+const swSlot = (g, p) => p.slot; // v128: niente piu' scambio destra/sinistra: basta la rotazione di toSw/fromSw, cosi' il terzino destro sta sempre alla destra della SUA squadra (prima lo scambio annullava la rotazione)
 // v51: cambia tattica: ruolo e posto di partenza di ognuno vengono dalla tabella (pallone a centrocampo)
 export function setTactic(g, team, key) {
   if (!TACTICS[key]) return;
@@ -455,7 +455,7 @@ const fromSw = (g, team, X, Y) => { const r = g.teams[team].attack; return { x: 
 // v81: forma del modulo per il disegnino della formazione: posizioni dei 10 di movimento con la palla a centrocampo (0..1)
 export function tacticShape(key) {
   const T = TACTICS[key]; if (!T) return [];
-  return T.p.map(row => { const cell = row[17]; return { x: (SWX[cell >> 4] - 81) / (590 - 81), y: (SWY[cell & 15] - 129) / (769 - 129) }; });
+  return T.p.map(row => { const cell = row[17]; return { x: 1 - (SWX[cell >> 4] - 81) / (590 - 81), /* v128: i campetti mostrano la squadra che attacca verso l'alto: terzino destro a destra */ y: (SWY[cell & 15] - 129) / (769 - 129) }; });
 }
 // v118: moduli del calcio a 5 (portiere piu' 4): per ogni posto [x da -1 a 1 sulla larghezza, profondita' da 0 (propria porta) a 1 (porta avversaria)]
 export const C5_TACTICS = {
@@ -468,7 +468,7 @@ export const C5_ROLES = { 'Rombo 1-2-1': ['CENTRALE', 'LATERALE SX', 'LATERALE D
 function c5Pos(g, p, a) {
   const T = C5_TACTICS[g.teams[p.team].c5tac] || C5_TACTICS['Rombo 1-2-1'], k = Math.max(0, C5_IDS.indexOf(p.id - p.team * 11) - 1), q = T[Math.min(3, k)] || [0, 0.4];
   const own = -a * HL, b = g.ball, bd = Math.min(1, Math.max(0, (b.z - own) * a / L)); // profondita' della palla (0 = mia porta)
-  const d = Math.min(0.9, Math.max(0.08, q[1] + (bd - 0.5) * 0.55)), x = q[0] * HW * 0.8 + b.x * 0.3;
+  const d = Math.min(0.9, Math.max(0.08, q[1] + (bd - 0.5) * 0.55)), x = -a * q[0] * HW * 0.8 + b.x * 0.3; // v128: il laterale sinistro resta a sinistra della sua squadra anche dopo il cambio di campo
   return { x: clamp(x, -HW + 1.5, HW - 1.5), z: own + a * d * L };
 }
 // v124: sfide 3 contro 3: posizioni proprie (prima il modulo a 11 con 8 assenti: movimenti a caso)
@@ -567,17 +567,17 @@ function setKickoff(g, team) {
   if (fws[1]) pos[fws[1].id] = { x: 3, z: -a * 0.5 };
   // v43: come nel video di SWOS: ali sulla linea di centrocampo, centrocampisti 13 m dietro, difesa a 28 m
   for (const p of active(g)) if (p.team === team && p.role !== 'GK' && p.id !== fws[0].id && (!fws[1] || p.id !== fws[1].id)) {
-    if (p.role === 'MF') pos[p.id] = Math.abs(p.hx) > 0.5 ? { x: Math.sign(p.hx) * 17, z: -a * 0.8 } : { x: Math.sign(p.hx) * 8.5, z: -a * 13 };
-    else if (p.role === 'DF') pos[p.id] = { x: p.hx * HW * 0.8, z: -a * 28 };
+    if (p.role === 'MF') pos[p.id] = Math.abs(p.hx) > 0.5 ? { x: a * Math.sign(p.hx) * 17, z: -a * 0.8 } : { x: a * Math.sign(p.hx) * 8.5, z: -a * 13 };
+    else if (p.role === 'DF') pos[p.id] = { x: a * p.hx * HW * 0.8, z: -a * 28 };
   }
   for (const p of active(g)) if (p.team !== team && p.role !== 'GK') {
-    if (p.role === 'MF') pos[p.id] = Math.abs(p.hx) > 0.5 ? { x: Math.sign(p.hx) * 21, z: a * 15 } : { x: Math.sign(p.hx) * 4.5, z: a * 23 };
-    else if (p.role === 'DF') pos[p.id] = { x: p.hx * HW * 0.8, z: a * 32 };
+    if (p.role === 'MF') pos[p.id] = Math.abs(p.hx) > 0.5 ? { x: -a * Math.sign(p.hx) * 21, z: a * 15 } : { x: -a * Math.sign(p.hx) * 4.5, z: a * 23 };
+    else if (p.role === 'DF') pos[p.id] = { x: -a * p.hx * HW * 0.8, z: a * 32 };
   }
   // v29, come nei video di SWOS: gli avversari piu' avanzati appena fuori dal cerchio, nella loro meta'
   const opp = active(g).filter(p => p.team !== team && p.role === 'FW');
   const ring = [[-7.5, 9.3], [7.5, 9.3]];
-  opp.slice(0, 2).forEach((p, i) => { pos[p.id] = { x: ring[i][0], z: a * ring[i][1] }; });
+  opp.slice(0, 2).forEach((p, i) => { pos[p.id] = { x: -a * ring[i][0], z: a * ring[i][1] }; });
   for (const p of opp) { const q = pos[p.id]; if (Math.hypot(q.x, q.z) < 9.6) { const n = norm(q.x || 0.1, q.z || a); q.x = n.x * 9.7; q.z = n.z * 9.7; } }
   // v117: mai due compagni sullo stesso punto (terzino e ala, o i due centrali, finivano uno sopra l'altro): il piu' arretrato
   // scala indietro di 9 m verso la sua porta, a pari altezza ci si allarga di lato
@@ -591,7 +591,7 @@ function setKickoff(g, team) {
     for (const p of active(g)) if (p.role !== 'GK' && p.id !== fws[0].id) {
       const t = p.team, at = g.teams[t].attack, T = C5_TACTICS[g.teams[t].c5tac] || C5_TACTICS['Rombo 1-2-1'];
       const k = Math.max(0, C5_IDS.indexOf(p.id - t * 11) - 1), q = T[Math.min(3, k)] || [0, 0.4];
-      let x = q[0] * HW * 0.8, dz = clamp(HL - q[1] * L, 1.5, HL - 3); /* distanza dalla linea di meta' campo */
+      let x = -at * q[0] * HW * 0.8, dz = clamp(HL - q[1] * L, 1.5, HL - 3); /* distanza dalla linea di meta' campo */
       if (Math.hypot(x, dz) < 4.2) { if (Math.abs(x) < 1) x = p.id % 2 ? 4.5 : -4.5; else dz = Math.max(dz, Math.sqrt(Math.max(0, 4.2 * 4.2 - x * x))); }
       pos[p.id] = { x: clamp(x, -HW + 1.5, HW - 1.5), z: -at * dz };
     }
@@ -1917,7 +1917,7 @@ function aiPlayer(g, p, dt) {
       if (approachTaker(g, p, dt)) return;
       p.dvx = p.dvz = 0;
       p.x = g.restart.tx; p.z = g.restart.tz;
-      const wait = { penalty: 1.4, throw: 0.6, corner: 0.8 }[g.restart.type] || 0.6; // dopo la dissolvenza
+      const wait = { penalty: PK_WAIT, throw: 0.6, corner: 0.8 }[g.restart.type] || 0.6; // dopo la dissolvenza
       let ready = true;
       if (g.restart.type === 'throw' || g.restart.type === 'corner') // aspetta che i compagni siano in posizione (max 3 s)
         ready = sinceReady(g) > 2.5 || active(g).every(q => !q.rt || q.team !== p.team || Math.hypot(q.x - q.rt.x, q.z - q.rt.z) < 4);
@@ -2194,13 +2194,14 @@ export function pkRate(p) {
   const q = p.price != null ? clamp((p.price + 3) / 7 + 1, 0, 7) / 7 : clamp((sk(p, 'tac') + sk(p, 'ctl')) / 2, 0, 1), t = ((h >>> 8) % 1000) / 1000;
   return clamp(Math.round(0.6 + q * 2.2 + (t < 0.7 ? t / 0.7 * 1.3 : 1.3 + (t - 0.7) / 0.3 * 1.7)), 1, 5);
 }
-const PK_WRONG = [0, 0.4, 0.325, 0.25, 0.175, 0.1], PK_HINT = [0, 0.05, 0.18, 0.35, 0.55, 0.8], PK_SURE = [0, 0.5, 0.65, 0.8, 0.9, 0.96], PK_REACH = [0, 0, 0.12, 0.25, 0.38, 0.5], PK_PRESS = [0, 0, 0, 0, 0.05, 0.1];
+const PK_WRONG = [0, 0.4, 0.325, 0.25, 0.175, 0.1], PK_HINT = [0, 0.03, 0.12, 0.22, 0.35, 0.5], PK_SURE = [0, 0.5, 0.6, 0.67, 0.74, 0.8], PK_REACH = [0, 0, 0.12, 0.25, 0.38, 0.5], PK_PRESS = [0, 0, 0, 0, 0.05, 0.1];
+const PK_WAIT = 1.4; // rincorsa del computer
 function pkFoe(g, team) { return active(g).find(p => p.team !== team && p.role === 'GK'); }
 // rigore del computer: il lato si decide durante la rincorsa; il tuo portiere a volte lo intuisce e sposta il peso da quella parte
 function pkRunup(g) {
   const R = g.restart; if (!R || R.type !== 'penalty' || R.team !== 1 || !R.placed) return;
   const k = pkFoe(g, 1); if (!k) return;
-  if (R.aiSide == null) { const r = rnd(); R.aiSide = r < 0.42 ? -1 : r < 0.84 ? 1 : 0; const q = pkRate(k); R.hint = R.aiSide && rnd() < PK_HINT[q] ? (rnd() < PK_SURE[q] ? R.aiSide : -R.aiSide) : 0; R.hintAt = 0.45 + rnd() * 0.45; }
+  if (R.aiSide == null) { const r = rnd(); R.aiSide = r < 0.42 ? -1 : r < 0.84 ? 1 : 0; const q = pkRate(k); R.hint = R.aiSide && rnd() < PK_HINT[q] ? (rnd() < PK_SURE[q] ? R.aiSide : -R.aiSide) : 0; R.hintAt = PK_WAIT - 0.2 - rnd() * 0.1; /* v128: solo negli ultimi 2-3 decimi prima del tiro */ }
   k.lean = R.hint && sinceReady(g) > R.hintAt ? R.hint : 0;
 }
 function gkDuel(g, k) {

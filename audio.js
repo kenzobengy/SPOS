@@ -27,7 +27,7 @@ function makeImpulse(sec, decay) {
 }
 
 export function audioInit(AC) {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
+  if (ctx) { if (ctx.state === 'suspended' && !asleep) ctx.resume(); return ctx; }
   try { ctx = AC || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 0 }); /* v86: latenza minima */ } catch (e) { return null; }
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ctx.destination);
   master = ctx.createGain(); master.connect(comp);
@@ -43,6 +43,8 @@ export function audioInit(AC) {
 const CLIPS = { gol: 'sfx/gol.mp3', gol2: 'sfx/gol2.mp3', brusio: 'sfx/brusio.mp3', uuh: 'sfx/uuh.mp3', cori: 'sfx/cori.mp3', fischi: 'sfx/fischi.mp3' };
 const clip = {};
 let baseUrl = new URL('./', import.meta.url).href; // i file stanno accanto ad audio.js
+let asleep = false;
+export function audioSleep(on) { asleep = on; if (!ctx) return; try { on ? ctx.suspend() : ctx.resume(); } catch (e) {} } // v128: gioco in secondo piano o chiuso: silenzio
 export function setAudioBase(u) { baseUrl = u; }
 function loadClips() {
   for (const [k, f] of Object.entries(CLIPS)) fetch(baseUrl + f).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && ctx.decodeAudioData(b)).then(buf => { if (buf) { clip[k] = buf; if (k === 'brusio') startRealBed(); } }).catch(() => {});
