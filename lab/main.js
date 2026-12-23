@@ -20,7 +20,7 @@ let MO = null;
 const stadOf = k => (T => { if (!T) return ['', 'small']; if (T.league === 'NZ2526F') return ['Nazionale', 'big']; const city = (T.full || T.name).split(' ').slice(-1)[0]; // v103: squadre nuove: stadio inventato secondo la forza
   return ['Comunale di ' + city, T.rating > 29 ? 'big' : T.rating > 24 ? 'mid' : 'small']; })(TEAMS.find(t => t.key === k));
 let rndStad = null; // v116: stadio 'A caso' in amichevole: estratto a ogni partita
-const curStadium = () => (MO && MO.stadium) || (settings.stadium === 'CASUALE' ? (rndStad || (rndStad = ['small', 'mid', 'big'][Math.floor(Math.random() * 3)])) : settings.stadium);
+const curStadium = () => (MO && MO.stadium) || (!MO && match.fr && match.away ? stadOf(match.t1)[1] : null) || /* v143: amichevole fuori casa: stadio dell'avversario */ (settings.stadium === 'CASUALE' ? (rndStad || (rndStad = ['small', 'mid', 'big'][Math.floor(Math.random() * 3)])) : settings.stadium);
 const curTod = () => (MO && MO.tod) || settings.tod;
 import { drawSprite, dir8, SW, SH } from './sprites.js';
 import { createSpace, spaceGroundTexture } from './space.js';
@@ -114,18 +114,25 @@ const kitAvg = k => { const c = kitMain(k); const r = c.reduce((s, x) => s + ((x
 const kitSep = (a, b) => colDist(kitAvg(a), kitAvg(b)); // colore medio della maglia (strisce comprese): quello che l'occhio vede da lontano
 const kitClash = (a, b) => kitSep(a, b) < 95;
 const kitCols = k => ({ shirt: k.shirt, shorts: k.shorts, socks: k.socks, stripes: k.type === 2 ? k.stripes : null, pat: k.pat, slv: k.slv, trim: k.trim, acc: k.acc }); // v131: anche disegni, maniche e colletto
+// v143: chi e' in casa tiene la prima maglia, chi e' ospite si cambia se i colori si somigliano: prima maglia, seconda, e infine quella d'emergenza bianca (o scura contro le chiare).
+// m.away = giochi tu fuori casa; m.k0 / m.k1 = maglia scelta a mano nell'amichevole (1 = prima, 2 = seconda)
+function pickKits(A0, B0, m) {
+  const free = (T, vs) => { const WHITE = { type: 0, emg: true, shirt: 0xf4f4f4, stripes: 0xf4f4f4, shorts: T.home.shorts === 0xf4f4f4 ? 0x1b1b1b : T.home.shorts, socks: 0xf4f4f4, cols: [1, 1] };
+    const cands = [T.home, T.away, WHITE]; let k = cands.find(q => kitSep(vs, q) >= 120) || cands.reduce((x, q) => kitSep(vs, q) > kitSep(vs, x) ? q : x, T.home);
+    if (kitSep(vs, k) < 95) { const DK = { ...WHITE, shirt: 0x1b1b1b, stripes: 0x1b1b1b, shorts: 0x1b1b1b, socks: 0x1b1b1b }; if (kitSep(vs, DK) > kitSep(vs, k)) k = DK; } // v131: contro maglie chiare a strisce, riserva scura
+    return k; };
+  const man = (T, n) => n === 1 ? T.home : n === 2 ? T.away : null, a = man(A0, m.k0), b = man(B0, m.k1);
+  if (a && b) return [a, b]; if (a) return [a, free(B0, a)]; if (b) return [free(A0, b), b];
+  return m.away ? [free(A0, B0.home), B0.home] : [A0.home, free(B0, A0.home)];
+}
 function setKits() {
   const A0 = teamByKey(match.t0), B0 = teamByKey(match.t1);
-  // v96: si prova prima maglia, seconda maglia e infine una maglia bianca di riserva: si usa la prima ben distinguibile
-  const WHITE = { type: 0, shirt: 0xf4f4f4, stripes: 0xf4f4f4, shorts: B0.home.shorts === 0xf4f4f4 ? 0x1b1b1b : B0.home.shorts, socks: 0xf4f4f4, cols: [1, 1] };
-  const cands = [B0.home, B0.away, WHITE]; let kb = cands.find(k => kitSep(A0.home, k) >= 120) || cands.reduce((a, k) => kitSep(A0.home, k) > kitSep(A0.home, a) ? k : a, B0.home);
-  if (kitSep(A0.home, kb) < 95) { const DK = { ...WHITE, shirt: 0x1b1b1b, stripes: 0x1b1b1b, shorts: 0x1b1b1b, socks: 0x1b1b1b }; if (kitSep(A0.home, DK) > kitSep(A0.home, kb)) kb = DK; } // v131: contro maglie chiare a strisce, riserva scura
+  let [ka, kb] = pickKits(A0, B0, match);
   const K = kitCols;
   // v81: sul campo di lava niente maglie rosse o rosa (si confonderebbero con lava e linee): maglia bianca di riserva
   const warm = c => { const r = (c >> 16) & 255, g2 = (c >> 8) & 255, b = c & 255; return r > 150 && r > g2 * 1.5 && r > b * 1.2; };
   const hot = k => warm(k.shirt) || (k.type === 2 && warm(k.stripes));
-  let ka = A0.home;
-  if (game && game.cfg.pitchType === 'LAVA') { if (hot(ka)) ka = A0.away; if (hot(kb)) kb = kb === B0.home ? B0.away : B0.home; if (hot(kb)) kb = B0.away; }
+  if (!match.k0 && !match.k1 && game && game.cfg.pitchType === 'LAVA') { if (hot(ka)) ka = ka === A0.home ? A0.away : A0.home; if (hot(kb)) kb = kb === B0.home ? B0.away : B0.home; if (hot(kb)) kb = B0.away; }
   TEAM_COLORS[0] = K(ka); TEAM_COLORS[1] = K(kb);
   if (match.train) { /* v122: allenamento: gli avversari con la casacca arancione fluo sopra la maglia (giallo fluo se la tua maglia e' arancione) */
     const bib = [0xff7a00, 0xd4ff1a].find(c => kitSep(ka, { type: 0, shirt: c }) >= 120) ?? 0xd4ff1a;
@@ -2773,7 +2780,7 @@ let psOpenK = null, psLast = null;
 function renderPsList() {
   const box = $('pslist'); box.innerHTML = '';
   for (const row of document.querySelectorAll('#pitchsel .optrow.choice.psub')) {
-    const k = row.dataset.ps; if (k === 'extraMode' && pitchCup) continue;
+    const k = row.dataset.ps; if (k === 'extraMode' && pitchCup) continue; if (k === 'stadium' && pitchBackTo === 'teamsel' && !started && settings.frAway) continue; /* v143: fuori casa lo stadio e' il loro */
     const sel = row.querySelector('button.sel'), b = document.createElement('button'); b.className = 'nav'; b.dataset.psk = k;
     b.innerHTML = `<span>${row.querySelector('.t').textContent.replace(/ \(se finisce pari\)/, '')}</span><span class="v">${sel ? sel.textContent : ''}</span>`;
     b.addEventListener('click', () => psOpen(k)); box.appendChild(b);
@@ -2849,7 +2856,7 @@ function careerPlay(C, st) {
   const ST = u19 || (naz && c.u) ? ['dei Giovani', 'small'] : c.final ? ['Olimpico', 'big'] : stadOf(m.h);
   let mine; if (naz) mine = K.natLine(C, me); else if (prim) { mine = K.primavera(C.me, C.season).filter(p => p.name !== P.name); const i = Math.max(0, mine.findIndex((p, k) => k < 11 && p.role === P.role)); const out = mine[i]; mine[i] = { ...P, sk: { ...P.sk } }; mine.splice(11, 0, out); mine = mine.slice(0, 16); } else mine = K.lineFor(C);
   carPlay = { kind: st, w0: 0 }; carSel = { name: P.name, role: P.role, w: Math.min(0.85, naz ? (c.u ? 0.5 : 0.35) : prim ? 0.3 + C.trust * 0.006 : 0.08 + C.trust * 0.0072) };
-  match = { t0: me, t1: opp, cup: false, league: !prim, car: st, tie: !u19 && !c.u && c.ko, td0: { ...T, name: T.name + tag, tactic: T.tactic, players: mine }, td1: { ...O, name: O.name + tag, players: cp(naz ? K.natLine(C, opp) : prim ? K.primavera(opp, C.season) : LG.cpuEleven(C.L, O)) } };
+  match = { t0: me, t1: opp, cup: false, league: !prim, car: st, tie: !u19 && !c.u && c.ko, away: !c.final && m.h !== me, td0: { ...T, name: T.name + tag, tactic: T.tactic, players: mine }, td1: { ...O, name: O.name + tag, players: cp(naz ? K.natLine(C, opp) : prim ? K.primavera(opp, C.season) : LG.cpuEleven(C.L, O)) } };
   MO = { ...compConditions(leagueMonth(C.L)), stadium: ST[1], tod: u19 ? 'day' : ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
   freshMatch(); if (!prim) applyLeagueToGame(); else lgPlaying = null;
   const go = () => { if (started) { resumeGame(); whistle('short', 0.3); } else startGame(); };
@@ -2993,6 +3000,8 @@ const teamBars = T => { const p11 = T.players.slice(0, 11), av = (rs, f) => { co
 const teamStars = T => Math.max(1, Math.min(5, Math.round((T.rating - 14) / 3.6)));
 function tsPos(k) { const T = teamByKey(k), ci = Math.max(0, COLLS.findIndex(c => c.leagues.some(l => l.id === T.league))), li = Math.max(0, tsLeagues(COLLS[ci]).findIndex(l => l.id === T.league));
   return { ci, li, ti: Math.max(0, teamsOf(T.league).findIndex(t => t.key === k)) }; }
+const frOpts = () => ({ fr: true, away: !!settings.frAway, k0: settings.frK0 || 0, k1: settings.frK1 || 0 }); // v143: amichevole: casa o trasferta, maglie
+const KIT_N = ['Automatica', 'Prima', 'Seconda'];
 const tsTeam = S0 => { const lg = tsLeagues(COLLS[S0.ci])[S0.li].id, L = tsMode === 'friendly' ? teamsOf(lg) : leagueTeams(lg); return L[((S0.ti % L.length) + L.length) % L.length]; };
 function openTeamSel(mode) {
   tsMode = mode; MO = null;
@@ -3007,7 +3016,9 @@ function openTeamSel(mode) {
     if (sd === 1) { const v = document.createElement('div'); v.className = 'tsvs'; v.textContent = 'VS'; box.appendChild(v); }
     const col = document.createElement('div'); col.className = 'tsside s' + sd;
     col.innerHTML = `<div class="tshdr">${sd ? 'TRASFERTA · COMPUTER' : mode === 'friendly' ? 'CASA · TU' : 'LA TUA SQUADRA'}</div>` +
-      ['coll', 'lg', 'team'].map(r => `<div class="nav cyc tsrow r-${r}" data-side="${sd}" data-row="${r}"><b class="arr" data-d="-1">‹</b><div class="tsv"></div><b class="arr" data-d="1">›</b></div>`).join('');
+      (mode === 'friendly' && !sd ? `<div class="nav cyc tsrow r-where" data-side="0" data-row="where"><b class="arr" data-d="-1">‹</b><div class="tsv"></div><b class="arr" data-d="1">›</b></div>` : '') +
+      ['coll', 'lg', 'team'].map(r => `<div class="nav cyc tsrow r-${r}" data-side="${sd}" data-row="${r}"><b class="arr" data-d="-1">‹</b><div class="tsv"></div><b class="arr" data-d="1">›</b></div>`).join('') +
+      (mode === 'friendly' ? `<div class="nav cyc tsrow r-kit" data-side="${sd}" data-row="kit"><b class="arr" data-d="-1">‹</b><div class="tsv"></div><b class="arr" data-d="1">›</b></div>` : '');
     box.appendChild(col);
     col.querySelector('.r-team .tsv').innerHTML = `<div class="tstop"><canvas class="crest" width="72" height="80"></canvas><div><div class="tsname"></div><div class="tsfull"></div><div class="tsstars"></div></div></div>
       <canvas class="tsfig" width="150" height="190"></canvas><div class="tsbars">${['ATTACCO', 'CENTROCAMPO', 'DIFESA'].map(n => `<div class="tsbar"><span>${n}</span><i><u></u></i><em></em></div>`).join('')}</div><div class="tscoach"></div>`;
@@ -3017,10 +3028,12 @@ function openTeamSel(mode) {
       row.addEventListener('pointerup', e => { if (x0 != null && Math.abs(e.clientX - x0) > 35) tsCycle(sd, row.dataset.row, e.clientX < x0 ? 1 : -1); x0 = null; });
     });
   });
-  tsRender(); showMenu('teamsel'); focusIdx.teamsel = 1; renderFocus();
+  tsRender(); showMenu('teamsel'); focusIdx.teamsel = mode === 'friendly' ? 2 : 1; renderFocus();
 }
 function tsCycle(sd, row, d) {
   const S0 = TS.side[sd]; if (!S0) return;
+  if (row === 'where') { settings.frAway = !settings.frAway; saveSettings(); tsRender(); return; }
+  if (row === 'kit') { const q = sd ? 'frK1' : 'frK0'; settings[q] = ((settings[q] || 0) + d + 3) % 3; saveSettings(); tsRender(); return; }
   if (row === 'coll') { S0.ci = (S0.ci + d + COLLS.length) % COLLS.length; S0.li = 0; S0.ti = 0; }
   else if (row === 'lg') { const n = tsLeagues(COLLS[S0.ci]).length; S0.li = (S0.li + d + n) % n; S0.ti = 0; }
   else S0.ti += d;
@@ -3040,9 +3053,15 @@ function tsRender() {
       c.clearRect(0, 0, 72, 80); badgeTexture(a, b2); c.drawImage(badgeCv[a + '_' + b2], 0, 0, 72, 80);
       c.font = 'bold 22px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 4; c.strokeStyle = '#000'; c.fillStyle = '#fff'; c.strokeText(T.name[0], 36, 36); c.fillText(T.name[0], 36, 36); }
   });
+  let near = false;
+  if (tsMode === 'friendly') { const q = frOpts(), TT = keys.map(teamByKey), KK = pickKits(TT[0], TT[1], q); near = keys[0] !== keys[1] && kitSep(KK[0], KK[1]) < 95;
+    document.querySelectorAll('#tsduel .tsside').forEach((col, sd) => { const n = sd ? q.k1 : q.k0, k = KK[sd], T = TT[sd];
+      col.querySelector('.tshdr').textContent = (q.away !== !!sd ? 'TRASFERTA' : 'CASA') + (sd ? ' · COMPUTER' : ' · TU');
+      col.querySelector('.r-kit .tsv').textContent = 'Maglia: ' + (n ? KIT_N[n].toLowerCase() : 'automatica (' + (k === T.home ? 'prima' : k === T.away ? 'seconda' : "d'emergenza") + ')');
+      if (!sd) col.querySelector('.r-where .tsv').textContent = q.away ? 'Giochi in trasferta' : 'Giochi in casa'; }); }
   tsSel = {}; if (keys[0]) tsSel[keys[0]] = 'me'; if (keys[1] && keys[1] !== keys[0]) tsSel[keys[1]] = 'cpu';
   const ok = tsMode !== 'friendly' ? !!keys[0] : keys.length === 2 && keys[0] !== keys[1];
-  $('tsinfo').textContent = tsMode === 'friendly' ? (ok ? 'Su/giù: scegli la riga · sinistra/destra: cambia · fuoco: AVANTI' : 'Scegli due squadre diverse')
+  $('tsinfo').textContent = tsMode === 'friendly' ? (ok ? near ? 'ATTENZIONE: le due maglie sono molto simili' : 'Su/giù: scegli la riga · sinistra/destra: cambia · fuoco: AVANTI' : 'Scegli due squadre diverse')
     : tsMode === 'league' ? 'Il campionato si gioca con le squadre del campionato scelto' : 'Semifinali sorteggiate tra le squadre dello stesso campionato';
   $('tsgo').classList.toggle('off', !ok);
   tsFigKeys = keys;
@@ -3058,8 +3077,8 @@ function tsAnim(dt) {
     tsAng += dt * 0.9;
     cvs.forEach((cv, sd) => {
       const k = tsFigKeys[sd]; if (!k) return; const T = teamByKey(k);
-      let kit = T.home; if (sd === 1 && tsFigKeys[0]) { const H = teamByKey(tsFigKeys[0]).home; if (kitSep(H, T.home) < 120 && kitSep(H, T.away) > kitSep(H, T.home)) kit = T.away; }
-      const mk = k + (kit === T.home ? 'h' : 'a');
+      const kit = tsMode === 'friendly' && tsFigKeys[1] ? pickKits(teamByKey(tsFigKeys[0]), teamByKey(tsFigKeys[1]), frOpts())[sd] : T.home; // v143: proprio la maglia che si usera' in partita
+      const mk = k + (kit === T.home ? 'h' : kit === T.away ? 'a' : 'e' + kit.shirt);
       if (!tsMeshes[mk]) { const star = T.players.filter(p => p.role !== 'GK').reduce((a, p) => (p.price || 0) > (a.price || 0) ? p : a, T.players[1]);
         const m = makePlayerMesh({ id: 7 + sd, role: 'MF', team: 0, name: star.name, teamName: T.name, skin: star.skin }, kitCols(kit));
         scene.remove(m.root); scene.remove(m.blob); m.root.scale.setScalar(1); tsMeshes[mk] = m.root; }
@@ -3079,7 +3098,7 @@ $('tsgo').addEventListener('click', () => {
   if (tsMode === 'cup') { startCup(me, [me]); return; }
   if (tsMode === 'league') { askLeagueLen(me); return; }
   const cpu = keys.find(k => k !== me); if (!cpu) return;
-  match = { t0: me, t1: cpu, cup: false }; cup = null; MO = null;
+  match = { t0: me, t1: cpu, cup: false, ...frOpts() }; cup = null; MO = null; applyStadium();
   const T = teamByKey(me), prev = friendlySquad[me];
   LU = { friendly: true, me, opp: cpu, squad: prev ? prev.squad : withYouth(T.players.map(p => ({ ...p, sk: { ...p.sk } })), me), tactic: T.tactic, inj: {} }; // v86: si parte sempre dalla tattica della squadra (Inter 4-4-2), come SWOS
   pitchBackTo = 'teamsel'; openPitchSel(() => openLineup()); // v117: amichevole: prima le condizioni della partita, poi la formazione
@@ -3395,15 +3414,15 @@ $('lugo').addEventListener('click', () => {
     const L = league, T = teamByKey(L.me), O = teamByKey(LU.opp);
     L.squadOrder = LU.squad.map(p => p.name); L.tactic = LU.tactic; LG.save(L);
     const cc = LU.car && carUI.C ? carUI.C.cur : null; if (cc) carEnd();
-    match = { t0: L.me, t1: LU.opp, cup: false, league: true, car: cc ? 'COACH' : null, tie: !!(cc && cc.ko), td0: { ...T, tactic: LU.tactic, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, 16).map(p => ({ ...p })) }, td1: { ...O, players: LG.cpuEleven(L, O).map(p => ({ ...p, sk: { ...p.sk } })) } };
+    match = { t0: L.me, t1: LU.opp, cup: false, league: true, car: cc ? 'COACH' : null, tie: !!(cc && cc.ko), away: !(cc && cc.final) && LG.myFixture(L).h !== L.me, td0: { ...T, tactic: LU.tactic, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, 16).map(p => ({ ...p })) }, td1: { ...O, players: LG.cpuEleven(L, O).map(p => ({ ...p, sk: { ...p.sk } })) } };
     const home = LG.myFixture(L).h, ST = cc && cc.final ? ['Olimpico', 'big'] : stadOf(home);
     cup = null; MO = { ...compConditions(leagueMonth(L)), stadium: ST[1], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
     freshMatch(); applyLeagueToGame(); showPresentation(() => { if (started) { resumeGame(); whistle('short', 0.3); } else startGame(); message(`STADIO ${ST[0].toUpperCase()} · ${tName(L.me)} - ${tName(LU.opp)}`, 3); }, { stadium: ST[0] }); return;
   }
-  if (LU.friendly) { const T = teamByKey(LU.me); match = { t0: LU.me, t1: LU.opp, cup: false, td0: { ...T, tactic: LU.tactic, c5tac: LU.c5tac, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, S.C5 ? 12 : 16).map(p => ({ ...p })) } }; friendlySquad[LU.me] = LU; freshMatch(); if (S.C5) c5Played = true; showPresentation(() => startGame()); return; } // v117: le condizioni si sono gia' scelte prima della formazione
+  if (LU.friendly) { const T = teamByKey(LU.me); match = { t0: LU.me, t1: LU.opp, cup: false, ...frOpts(), td0: { ...T, tactic: LU.tactic, c5tac: LU.c5tac, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, S.C5 ? 12 : 16).map(p => ({ ...p })) } }; friendlySquad[LU.me] = LU; freshMatch(); if (S.C5) c5Played = true; showPresentation(() => startGame()); return; } // v117: le condizioni si sono gia' scelte prima della formazione
   const { mine, opp } = cup.next, me = cup.me;
   const T = teamByKey(me);
-  match = { t0: me, t1: opp, cup: true, td0: { ...T, tactic: LU.tactic, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, 16).map(p => ({ ...p, injured: !!LU.inj[p.name] })) } }; cup.playing = mine; cup.injNow = new Set();
+  match = { t0: me, t1: opp, cup: true, away: cup.final !== mine && mine.a !== me, td0: { ...T, tactic: LU.tactic, pk: LU.pk, fk: LU.fk, players: LU.squad.slice(0, 16).map(p => ({ ...p, injured: !!LU.inj[p.name] })) } }; cup.playing = mine; cup.injNow = new Set();
   // condizioni a sorpresa (niente lava: solo amichevoli)
   const ST = cup.final === mine ? ['Olimpico', 'big'] : stadOf(mine.a); // v95: semifinali nello stadio di chi e' in casa, finale all'Olimpico
   MO = { ...compConditions(new Date().getMonth()), stadium: ST[1], stadiumName: ST[0], tod: ['day', 'sunset', 'night'][Math.floor(Math.random() * 3)] };
@@ -3438,7 +3457,7 @@ function startIntro(go, info) {
   let box = $('intro'); if (!box) { box = document.createElement('div'); box.id = 'intro'; document.body.appendChild(box); }
   const crest = t => { const k = TEAM_COLORS[t] || {}, a = k.shirt ?? 0xffffff, b2 = k.stripes != null && k.stripes !== a ? k.stripes : k.acc ?? (k.shorts !== a ? k.shorts : 0xffffff); badgeTexture(a, b2); return badgeCv[a + '_' + b2]; };
   const nm = t => (teamByKey(t === 0 ? match.t0 : match.t1) || { name: g.teams[t].name }).name;
-  const stad = info.stadium || (MO && MO.stadiumName) || stadOf(match.t0)[0] || '';
+  const stad = info.stadium || (MO && MO.stadiumName) || stadOf(match.away ? match.t1 : match.t0)[0] || '';
   const form = t => { // formazione: stemma, nome, modulo, allenatore e campetto con le posizioni
     const T0 = g.teams[t], coach = (teamByKey(t ? match.t1 : match.t0) || {}).coach || '', k = TEAM_COLORS[t] || {}, nc = nameColors(k);
     const shp = S.tacticShape(T0.tactic); // v109: posizioni del modulo (prima quelle del calcio d'inizio, tutte ammassate)
@@ -3685,7 +3704,7 @@ function showPresentationList(go, info = {}) {
     const tac = g.teams[t].tactic || '';
     return `<div class="prteam"><div class="hd">${kitSw(t)}${nm(t)} <small style="color:#9fd08a">${tac}</small></div>${pl.map(p => row(p)).join('')}<div class="prsep">PANCHINA</div>${(g.bench[t] || []).map(p => row(p, true)).join('')}</div>`;
   };
-  const stad = info.stadium || (MO && MO.stadiumName) || stadOf(match.t0)[0] || '';
+  const stad = info.stadium || (MO && MO.stadiumName) || stadOf(match.away ? match.t1 : match.t0)[0] || '';
   const pt = g.cfg.pitchType || 'NORMALE', when = MO && MO.month != null && match.league ? ' · ' + MONTHS[MO.month] : '';
   $('prhead').innerHTML = `<div class="vs">${tn(0)}<span>-</span>${tn(1)}</div><div class="info">${stad ? 'STADIO ' + stad.toUpperCase() + ' · ' : ''}CAMPO ${(PITCH_IT[pt] || pt).toUpperCase()}${when}<br>ARBITRO ${(REF_IT[g.refLevel] || 'normale').toUpperCase()}</div>`;
   $('prcols').innerHTML = col(0) + col(1);
