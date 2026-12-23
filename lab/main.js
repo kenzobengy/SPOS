@@ -2142,11 +2142,18 @@ function setPieceCam(g) {
     // v55: punizioni dalla meta' campo avversaria in poi (in SWOS da li' si puo' tirare in porta)
     const near = r.type === 'penalty' || r.type === 'goalkick' || (r.type === 'freekick' && g.ball.z * g.teams[r.team].attack > 0);
     if (near && (r.type === 'penalty' || (r.team === 0 && (!g.solo || r.taker === g.solo.id)))) { spc.on = true; spc.ext = false; spc.gz = gz; spc.taker = r.taker; spc.t = 0; spc.penOut = false; spc.pen = r.type === 'penalty'; spc.gk = r.type === 'goalkick'; spc.endT = null; spc.passT = null; spc.shotT = null; return true; }
-    spc.on = false; return false;
+    spc.on = spc.ext = false; return false;
   }
   if (trPenView() && spc.on && spc.pen) return true; /* v125: rigori in allenamento: la vista da dietro resta dal primo all'ultimo tiro (niente voli tra un rigore e l'altro) */
+  // v141: azione nata da una punizione: appena la palla e' nelle mani di un portiere (anche il tuo) si torna alla vista normale e ci si resta anche al rinvio;
+  // se un portiere la respinge, si torna dopo poco piu' di mezzo secondo. Prima il tuo portiere lasciava accesa la vista da dietro fino al gioco fermo
+  const spEnd = () => { spc.on = spc.ext = spc.hold = false; spc.endNow = true; return false; };
+  if (!g.gkHold) spc.noHold = null;
+  else if (spc.noHold === g.gkHold.id) return spEnd();
+  else if (g.mode === 'play' && spc.on && !spc.gk && !spc.pen) { spc.noHold = g.gkHold.id; return spEnd(); }
+  if (spc.on && !spc.gk && !spc.pen && g.mode === 'play' && g.lastTouch && g.players[g.lastTouch.id] && g.players[g.lastTouch.id].role === 'GK') { if (spc.gkT == null) spc.gkT = g.time; else if (g.time - spc.gkT > 0.6) { spc.gkT = null; return spEnd(); } } else spc.gkT = null;
   // v57: rimessa del portiere con la palla in mano: vista da dietro anche qui (FIFA/PES)
-  if (g.gkHold && g.mode === 'play' && g.players[g.gkHold.id].team === 0 && (!g.solo || g.gkHold.id === g.solo.id)) { const k = g.players[g.gkHold.id]; spc.on = true; spc.gz = g.teams[k.team].attack * HL; spc.taker = k.id; spc.t = 0; spc.pen = false; spc.gk = true; spc.hold = true; spc.endT = null; return true; }
+  if (g.gkHold && g.mode === 'play' && g.players[g.gkHold.id].team === 0 && (!g.solo || g.gkHold.id === g.solo.id)) { const k = g.players[g.gkHold.id]; spc.on = true; spc.gz = g.teams[k.team].attack * HL; spc.taker = k.id; spc.t = 0; spc.pen = false; spc.gk = true; spc.hold = true; spc.ext = false; spc.endT = null; return true; }
   spc.hold = false;
   if (!spc.on) return false;
   if (g.gkHold && !spc.gk) { spc.on = spc.ext = false; return false; } // v117: azione da punizione: se il portiere avversario blocca si torna subito alla vista dall'alto (il tuo passa prima dalla vista del rinvio)
@@ -2176,8 +2183,8 @@ const behindPlay = () => settings.camera === 'behind' && !camBehind() && !replay
 function updateTvCamera(dt, snap, b, onlySet) {
   let spNow = game && !replay && setPieceCam(game);
   // v103: niente doppio volo (es. presa del portiere): se la vista da dietro si spegne per un attimo senza che chi batte abbia calciato, resta
-  if (spNow) spOffT = 0;
-  else if (game && !replay && spPrevOn && !spc.penOut && spOffT < 0.35 && game.mode !== 'goal' && !(game.kick && game.kick.by === spc.taker)) { spOffT += dt; spc.on = true; spNow = true; }
+  if (spNow) { spOffT = 0; spc.endNow = false; }
+  else if (game && !replay && spPrevOn && !spc.penOut && !spc.endNow && spOffT < 0.35 && game.mode !== 'goal' && !(game.kick && game.kick.by === spc.taker)) { spOffT += dt; spc.on = true; spNow = true; }
   // v90: entrando nella vista da dietro, fermo immagine (opzione) mentre la telecamera ci vola
   if (!!spNow !== spPrevOn && !snap && !replay) { // v90b: entrando e uscendo dalla vista da dietro la telecamera vola tipo drone
     // v103: dall'alto con l'attacco verso l'alto la vista da dietro guarda gia' nello stesso verso: solo uno zoom morbido, senza fermo;
