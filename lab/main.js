@@ -25,7 +25,7 @@ const curTod = () => (MO && MO.tod) || settings.tod;
 import { drawSprite, dir8, SW, SH } from './sprites.js';
 import { createSpace, spaceGroundTexture } from './space.js';
 import { volcanoCanvas, volcanoMaterial, volcanoFx, VOLCANO_KINDS, VOLCANO_SKY } from './volcano.js';
-import { lookFor, HAIR_COL } from './looks.js';
+import { lookFor, bodyFor, HAIR_COL } from './looks.js';
 import * as LG from './league.js';
 import * as Y from './youth.js';
 import * as I18N from './i18n.js';
@@ -1221,7 +1221,11 @@ Object.assign(GEO, {
   lock: new THREE.CapsuleGeometry(0.06, 0.16, 4, 8),
   tail: new THREE.CapsuleGeometry(0.045, 0.16, 4, 8),
   dread: new THREE.CapsuleGeometry(0.026, 0.22, 3, 6),
-  jaw: new THREE.SphereGeometry(0.208, 18, 10, 0, Math.PI, Math.PI * 0.55, Math.PI * 0.32),
+  jaw: (() => { // v149: la barba segue la mascella e passa sotto la bocca (prima copriva la bocca come una maschera)
+    const g = new THREE.SphereGeometry(0.208, 24, 8, 0, Math.PI, 0, Math.PI), P = g.attributes.position;
+    for (let i = 0, j = 0; j <= 8; j++) for (let k = 0; k <= 24; k++, i++) { const u = Math.abs(k / 24 - 0.5) * 2, q = Math.max(0, Math.min(1, (u - 0.16) / 0.42)), e = q * q * (3 - 2 * q), t = Math.PI * ((0.665 + (0.52 - 0.665) * e) * (1 - j / 8) + 0.88 * j / 8), f = k / 24 * Math.PI;
+      P.setXYZ(i, -0.208 * Math.cos(f) * Math.sin(t), 0.208 * Math.cos(t), 0.208 * Math.sin(f) * Math.sin(t)); }
+    g.computeVertexNormals(); return g; })(),
   goatee: new THREE.SphereGeometry(0.05, 10, 8),
   stache: new THREE.BoxGeometry(0.1, 0.022, 0.03),
   tie: new THREE.BoxGeometry(0.05, 0.26, 0.02),
@@ -1323,6 +1327,9 @@ function makePlayerMesh(p, forceColors, opts = {}) {
   const coach = p.role === 'COACH';
   const c = forceColors || (p.role === 'GK' ? GK_COLORS[p.team] : TEAM_COLORS[p.team]);
   const { lk, skin, hair, style, beard } = lookParams(p, p.teamName || (game && game.teams[p.team] && game.teams[p.team].name));
+  // v149: altezza e corporatura vere (solo estetica: il gioco non cambia); arbitri e allenatori come prima
+  const bd9 = p.name && p.role !== 'REF' && !coach ? bodyFor(p.teamName || (game && game.teams[p.team] && game.teams[p.team].name), p.name, p.role) : null;
+  const tall = bd9 ? bd9.h / 182 : 1, wide = bd9 ? Math.max(0.9, Math.min(1.13, 1 + (bd9.w / (bd9.h * bd9.h / 1e4) - 23) * 0.04)) : 1;
   const mesh = (geo, col, parent, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geo, lam(col)); m.position.set(x, y, z); parent.add(m);
     if (OUTLINED.has(geo)) { const o = new THREE.Mesh(geo, outlineMat); o.scale.setScalar(1.1); m.add(o); } // contorno scuro sottile
@@ -1334,10 +1341,10 @@ function makePlayerMesh(p, forceColors, opts = {}) {
   const legTop = coach ? c.shorts : skin, legLow = coach ? c.shorts : c.socks;
   for (const sx of [-0.11, 0.11]) {
     const hip = new THREE.Group(); hip.position.set(sx, 0.9, 0); body.add(hip);
-    if (!coach) mesh(GEO.thigh, legTop, hip, sx > 0 ? 0.006 : -0.006, -0.19).scale.set(0.88, 0.97, 0.86); /* v127: non sbuca dal cavallo dei pantaloncini */
+    if (!coach) mesh(GEO.thigh, legTop, hip, sx > 0 ? 0.006 : -0.006, -0.19).scale.set(0.88 * Math.min(1.04, wide), 0.97, 0.86 * Math.min(1.04, wide)); /* v127: non sbuca dal cavallo dei pantaloncini */
     else mesh(GEO.trouser, c.shorts, hip, 0, -0.41); // v95: allenatore: pantalone dritto, un pezzo solo, niente ginocchio
     const knee = new THREE.Group(); knee.position.y = -0.4; hip.add(knee);
-    if (!coach) mesh(GEO.shin, legLow, knee, 0, -0.18);
+    if (!coach) mesh(GEO.shin, legLow, knee, 0, -0.18).scale.set(wide, 1, wide);
     if (!coach) mesh(GEO.band, c.shorts === c.socks ? 0xffffff : c.shorts, knee, 0, -0.02);  // fascia in cima ai calzettoni
     const boot = mesh(GEO.boot, 0x151515, knee, 0, -0.41, 0.05); boot.rotation.x = Math.PI / 2;
     mesh(GEO.sole, coach ? 0x2a1a10 : 0xbfbfbf, knee, 0, -0.486, 0.05);
@@ -1350,7 +1357,7 @@ function makePlayerMesh(p, forceColors, opts = {}) {
   const suit = jk && !c.puffer;
   const torso = jk ? mesh(GEO.jacket, c.shirt, body, 0, 1.3) : mesh(GEO.torsoL, c.shirt, body, 0, 1.3);
   if (jk) { torso.scale.set(0.93, c.puffer ? 1.5 : 1, c.puffer ? 0.8 : 0.72); if (c.puffer) torso.position.y = 1.16; // v105: giacca piu' snella; il piumino scende fino alle ginocchia
-    if (suit) for (const sx of [-1, 1]) { const lp = new THREE.Mesh(GEO.lapel, lam(c.lapel || 0x3a3d44)); lp.scale.set(0.9, 1.45, 1); lp.position.set(sx * 0.06, 1.455, 0.236); lp.rotation.set(-0.12, 0, sx * 0.36); body.add(lp); } } /* revers piu' chiari lungo la V */ else if (coach) torso.scale.set(1.0, 1, 0.78); else torso.scale.set(1.1, 1, 0.78); // v92/v95: allenatore piu' snello, giacca coi revers
+    if (suit) for (const sx of [-1, 1]) { const lp = new THREE.Mesh(GEO.lapel, lam(c.lapel || 0x3a3d44)); lp.scale.set(0.9, 1.45, 1); lp.position.set(sx * 0.06, 1.455, 0.236); lp.rotation.set(-0.12, 0, sx * 0.36); body.add(lp); } } /* revers piu' chiari lungo la V */ else if (coach) torso.scale.set(1.0, 1, 0.78); else torso.scale.set(1.1 * wide, 1, 0.78 * wide); // v92/v95: allenatore piu' snello, giacca coi revers
   if (c.stripes != null && p.role !== 'GK' && !coach) torso.material = stripeMat(c.shirt, c.stripes); // v76: maglie a strisce (Milan, Inter, Juve)
   const km = (c.pat || c.slv) && p.role !== 'GK' && !coach ? kitMat(c) : null; if (km && c.pat) torso.material = km.torso;
   const trim = c.trim != null ? c.trim : (lumOf(c.shirt) > 160 ? c.shorts : 0xffffff);
@@ -1368,15 +1375,15 @@ function makePlayerMesh(p, forceColors, opts = {}) {
   if (p.num && !coach) {
     const dark = c.stripes == null && lumOf(c.shirt) > 165; // v90: numero nero sulle maglie chiare
     const num = new THREE.Mesh(GEO.number, new THREE.MeshBasicMaterial({ map: numberTexture(p.num, dark ? '#111111' : '#ffffff'), transparent: true }));
-    num.position.set(0, 1.33, -0.205); num.rotation.y = Math.PI; body.add(num);
-    const fr = new THREE.Mesh(GEO.number, num.material); fr.scale.setScalar(0.38); fr.position.set(0.11, 1.44, 0.2); body.add(fr); // numerino sul petto
+    num.position.set(0, 1.33, -0.205 * Math.max(1, wide)); num.rotation.y = Math.PI; body.add(num);
+    const fr = new THREE.Mesh(GEO.number, num.material); fr.scale.setScalar(0.38); fr.position.set(0.11, 1.44, 0.2 * Math.max(1, wide)); body.add(fr); // numerino sul petto
   }
   const shoulders = [], elbows = [];
   for (const sx of [-0.29, 0.29]) {
-    const sh = new THREE.Group(); sh.position.set(sx, 1.47, 0); body.add(sh);
-    { const sm = mesh(coach ? GEO.sleeveU : GEO.upper, c.shirt, sh, 0, -0.13); if (km && c.slv) sm.material = km.slv[sx > 0 ? 1 : 0]; }
+    const sh = new THREE.Group(); sh.position.set(sx * (1 + (wide - 1) * 0.8), 1.47, 0); body.add(sh);
+    { const sm = mesh(coach ? GEO.sleeveU : GEO.upper, c.shirt, sh, 0, -0.13); sm.scale.set(wide, 1, wide); if (km && c.slv) sm.material = km.slv[sx > 0 ? 1 : 0]; }
     const el = new THREE.Group(); el.position.y = -0.28; sh.add(el);
-    mesh(coach && !c.noJacket ? GEO.sleeveF : GEO.fore, p.role === 'GK' || (coach && !c.noJacket) ? c.shirt : skin, el, 0, -0.11); /* v100: senza giacca maniche arrotolate */
+    mesh(coach && !c.noJacket ? GEO.sleeveF : GEO.fore, p.role === 'GK' || (coach && !c.noJacket) ? c.shirt : skin, el, 0, -0.11).scale.set(wide, 1, wide); /* v100: senza giacca maniche arrotolate */
     if (coach && !c.noJacket && !c.track && !c.puffer) mesh(GEO.cuff, 0xf4f4f4, el, 0, -0.235); // v105: polsino bianco della camicia che spunta dalla manica
     mesh(GEO.hand, p.role === 'GK' ? (c.gloves || 0xf0f0f0) : skin, el, 0, -0.26); // v90: mani (si vedono nelle esultanze e nel batti 5)
     shoulders.push(sh); elbows.push(el);
@@ -1392,7 +1399,7 @@ function makePlayerMesh(p, forceColors, opts = {}) {
       const s1 = add(new THREE.Mesh(JK_STRIPE, lam(0xffffff)), k); s1.position.set(sx * 0.088, -0.13, 0); sh.add(s1);
       const s2 = add(new THREE.Mesh(JK_STRIPE, lam(0xffffff)), k); s2.position.set(sx * 0.078, -0.1, 0); s2.scale.y = 0.85; el.add(s2); }); }
   mesh(GEO.neck, skin, body, 0, 1.59);
-  const headG = new THREE.Group(); headG.position.y = 1.8; headG.scale.setScalar(1.3); body.add(headG); // testa grande come negli omini di SWOS
+  const headG = new THREE.Group(); headG.position.y = 1.8; headG.scale.setScalar(1.3 / Math.sqrt(tall)); body.add(headG); // testa grande come negli omini di SWOS
   const head = mesh(GEO.head, skin, headG); head.scale.set(1, 1.08, 1);
   mesh(GEO.ear, skin, headG, -0.198, 0, -0.01); mesh(GEO.ear, skin, headG, 0.198, 0, -0.01);
   mesh(GEO.nose, skin, headG, 0, -0.02, 0.2);
@@ -1403,7 +1410,7 @@ function makePlayerMesh(p, forceColors, opts = {}) {
   }
   mesh(GEO.mouth, 0x7a2e24, headG, 0, -0.085, 0.178);
   // barba: sulla mascella con il contorno (prima una fascia a meta' viso)
-  if (beard === 'barba' || beard === 'corta') { const j = mesh(GEO.jaw, beard === 'corta' ? new THREE.Color(hair).lerp(new THREE.Color(skin), 0.45).getHex() : hair, headG, 0, 0.0, 0.0); j.scale.set(1.03, 1.06, 1.05); if (beard === 'corta') j.children.forEach(o => o.visible = false); }
+  if (beard === 'barba' || beard === 'corta') { const j = mesh(GEO.jaw, beard === 'corta' ? new THREE.Color(hair).lerp(new THREE.Color(skin), 0.6).getHex() : hair, headG, 0, 0.0, 0.0); j.scale.set(1.03, 1.06, 1.05); if (beard === 'corta') j.children.forEach(o => o.visible = false); }
   if (beard === 'pizzetto') { mesh(GEO.goatee, hair, headG, 0, -0.16, 0.15).scale.set(1, 1.2, 0.7); mesh(GEO.stache, hair, headG, 0, -0.058, 0.192); }
   if (beard === 'baffi' || beard === 'barba') mesh(GEO.stache, hair, headG, 0, -0.058, 0.192);
   // capelli scolpiti: calotta + ciuffo sulla fronte + volumi per pettinatura
@@ -1443,21 +1450,21 @@ const sideburns = () => { for (const g of BURN_GEO) mesh(g, hair, headG).scale.s
     for (let i = 0; i < 4; i++) { const ph = (i - 1.5) * 0.45 + (hr() - 0.5) * 0.15; for (const th of [0.4, 0.9]) onT(onCapT(th + (hr() - 0.5) * 0.12, ph, 0.214, tl, sc), strandCol, 0.26, 0.8 + hr() * 0.25, 0.26); }
     for (let i = 0; i < 5; i++) onT(onCapT(0.2 + hr() * 1.0, (hr() - 0.5) * 2 * Math.PI, 0.212, tl, sc), i % 2 ? tuftCol : hair, 0.6, 0.55 + hr() * 0.3, 0.5);
     for (let i = 0; i < 5; i++) onT(onCapT(1.36 + hr() * 0.05, (i - 2) * 0.32 + (hr() - 0.5) * 0.12, 0.208, tl, sc), hair, 0.4, 0.32 + hr() * 0.2, 0.32); }
-  else if (style === 'treccine') { cap(GEO.cap, -0.3); for (let i = 0; i < 12; i++) { const a = Math.PI * (0.15 + i / 11 * 1.7) + Math.PI / 2; const d = mesh(GEO.dread, hair, headG, Math.cos(a) * 0.19, -0.08, Math.sin(a) * 0.19 - 0.03); d.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); } }
+  else if (style === 'treccine') { cap(GEO.cap, -0.3); for (let i = 0; i < 12; i++) { const a = Math.PI * (0.96 + i / 11 * 1.08); /* v149: ai lati e dietro, non sugli occhi */ const d = mesh(GEO.dread, hair, headG, Math.cos(a) * 0.19, -0.08, Math.sin(a) * 0.19 - 0.03); d.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); } }
   if (style === 'calvo') { // testa rasata: riflesso lucido in cima
     const sh = new THREE.Mesh(GEO.curl, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }));
     sh.position.set(-0.05, 0.17, 0.04); sh.scale.set(1.1, 0.45, 0.8); headG.add(sh);
   }
   const blob = new THREE.Mesh(GEO.shadow, softShadowMat); blob.rotation.x = -Math.PI / 2; blob.rotation.z = -0.6; blob.position.y = 0.015; blob.scale.set(0.8, 1.3, 1);
   scene.add(blob);
-  root.scale.setScalar(playerScale * (settings.playerScale || 1));
+  root.scale.setScalar(playerScale * (settings.playerScale || 1) * tall);
   scene.add(root);
   root.traverse(o => { if (o.isMesh && o.material && o.material.isMeshToonMaterial) o.castShadow = true; }); // v54: ombra vera
-  return { root, body, head: headG, hips, knees, shoulders, elbows, blob, jk: jkt };
+  return { root, body, head: headG, hips, knees, shoulders, elbows, blob, jk: jkt, tall };
 }
 function applyPlayerScale() {
   const s = playerScale * (settings.playerScale || 1);
-  for (const m of meshes) { m.root.scale.setScalar(s); m.blob.scale.set(0.8 * s / 1.12, 1.3 * s / 1.12, 1); }
+  for (const m of meshes) { m.root.scale.setScalar(s * (m.tall || 1)); m.blob.scale.set(0.8 * s / 1.12, 1.3 * s / 1.12, 1); }
   refMesh.root.scale.setScalar(s);
 }
 
@@ -3081,7 +3088,7 @@ function tsAnim(dt) {
       const mk = k + (kit === T.home ? 'h' : kit === T.away ? 'a' : 'e' + kit.shirt);
       if (!tsMeshes[mk]) { const star = T.players.filter(p => p.role !== 'GK').reduce((a, p) => (p.price || 0) > (a.price || 0) ? p : a, T.players[1]);
         const m = makePlayerMesh({ id: 7 + sd, role: 'MF', team: 0, name: star.name, teamName: T.name, skin: star.skin }, kitCols(kit));
-        scene.remove(m.root); scene.remove(m.blob); m.root.scale.setScalar(1); tsMeshes[mk] = m.root; }
+        scene.remove(m.root); scene.remove(m.blob); m.root.scale.setScalar(m.tall || 1); tsMeshes[mk] = m.root; }
       for (const q in tsMeshes) { if (tsMeshes[q].parent === tsScene) tsScene.remove(tsMeshes[q]); }
       const R = tsMeshes[mk]; tsScene.add(R); R.rotation.y = tsAng + sd * 0.8;
       tsCam.position.set(0, 1.1, 5.2); tsCam.lookAt(0, 0.95, 0);
@@ -4152,13 +4159,13 @@ function drawFrame(g = game) {
   { const bs = 0.69; ballMesh.scale.setScalar(bs); ballMesh.position.set(b.x, b.y + 0.26 * bs, b.z); }
   if (g.bref && g.bref.state === 'carry' && refMesh.root.visible) { refMesh.root.updateMatrixWorld(true); const hp = refMesh.elbows[1].localToWorld(new THREE.Vector3(0, -0.3, 0.1)); ballMesh.position.copy(hp); } // v105: il pallone e' davvero nella mano dell'arbitro // v87: palla alla misura di SWOS (circa 36 cm sul campo), in 3D e in 2D
   if (g.mode === 'restart' && g.restart.type === 'throw' && !S.C5) { // palla tra le mani, sopra la testa
-    const tk = g.players[g.restart.taker], sc = playerScale * (settings.playerScale || 1);
+    const tk = g.players[g.restart.taker], sc = playerScale * (settings.playerScale || 1) * ((meshes[g.restart.taker] || {}).tall || 1);
     ballMesh.position.set(tk.x - tk.fx * 0.12 * sc, 2.2 * sc, tk.z - tk.fz * 0.12 * sc);
   }
   // v40: portiere con la palla stretta al petto (come in SWOS); con gli sprite la palla e' disegnata nella figura
   ballMesh.visible = true;
   if (g.gkHold && g.players[g.gkHold.id]) {
-    const gk = g.players[g.gkHold.id], sc = playerScale * (settings.playerScale || 1);
+    const gk = g.players[g.gkHold.id], sc = playerScale * (settings.playerScale || 1) * ((meshes[g.gkHold.id] || {}).tall || 1);
     ballMesh.position.set(gk.x + gk.fx * 0.3 * sc, 1.1 * sc, gk.z + gk.fz * 0.3 * sc);
     if (settings.sprites === 'swos') ballMesh.visible = false;
   }
