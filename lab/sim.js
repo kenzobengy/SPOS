@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v143';
+export const VERSION = 'v144';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -1902,20 +1902,20 @@ function soloInput(g, inp, dt) {
   if (g.mode !== 'play') return mute();
   if (p.state !== 'run') return inp;
   if (p.role === 'GK' && pkManual(g)) return inp;
-  if (p.role === 'GK' && g.lastTouch.team === 1) return soloKeeperFire(g, p, inp, callBall) ? { ...inp } : mute(); // v140: prima di tutto: anche con la palla a due passi il fuoco e' un gesto da portiere
+  const out = gkOut(g, p); if (p.role === 'GK' && !out && g.lastTouch.team === 1) return soloKeeperFire(g, p, inp, callBall) ? { ...inp } : mute(); // v140: prima di tutto: anche con la palla a due passi il fuoco e' un gesto da portiere
   const d = dist2(p, b), lt = g.lastTouch, mate = lt.team === 0 && lt.id !== p.id ? g.players[lt.id] : null, bs = Math.hypot(b.vx, b.vz);
   const mateHas = mate && (g.dribbler === mate.id || (dist2(mate, b) < 2 && bs < 14)) && dist2(mate, b) < d;
   // dove sara' la palla rispetto a te nel prossimo mezzo secondo
   let md = d, mt = 0, my = b.y; for (let t = 0; t <= 0.55; t += 0.05) { const x = b.x + b.vx * t, z = b.z + b.vz * c.vScale * t, y = Math.max(0, b.y + (b.vy || 0) * t - c.gravity * t * t / 2), q = Math.hypot(x - p.x, z - p.z); if (q < md) { md = q; mt = t; my = y; } }
-  if (mateHas) { callBall(); return mute(); }                                   // 1. palla a un compagno: la chiami
+  if (mateHas) { if (p.role === 'GK' && !out) keeperCall(g, p, callBall); else callBall(); return mute(); }                                   // 1. palla a un compagno: la chiami
   if (d < 2.4 && b.y < 1.0) return inp;                                          // palla tua: comandi normali
   const hasDir = inp.dx || inp.dz, a = g.teams[0].attack;
-  if (p.role !== 'GK' && b.y >= 1.4 && my >= 1.2 && my <= 3.4 && md < 2.8 && d <= 6.6) { // 2. palla alta in arrivo: colpo di testa verso la porta, o via dall'area
+  if ((p.role !== 'GK' || out) && b.y >= 1.4 && my >= 1.2 && my <= 3.4 && md < 2.8 && d <= 6.6) { // 2. palla alta in arrivo: colpo di testa verso la porta, o via dall'area
     const og = oppGoalZ(g, 0), own = Math.abs(p.z - ownGoalZ(g, 0)) < 30, dir = hasDir ? { x: inp.dx, z: inp.dz } : own ? norm(Math.sign(b.x || 1) * 0.6, a) : norm(-b.x * 0.8, (og - p.z) / c.vScale);
     startHeader(g, p, dir, true, norm(b.x + b.vx * mt - p.x, (b.z - p.z) / c.vScale + b.vz * mt)); return inp;
   }
   if (lt.team === 0 && md < 1.4 && my < 1.1 && bs > 3) { g.hold = { on: true, t: 0, dir: hasDir ? { x: inp.dx, z: inp.dz } : { x: p.fx, z: p.fz }, play: true, kicked: false }; g.prevFire = true; return inp; } // 3. passaggio in arrivo: tiro o passaggio di prima
-  if (p.role === 'GK') return soloKeeperFire(g, p, inp, callBall) ? { ...inp } : mute();
+  if (p.role === 'GK' && !out) return soloKeeperFire(g, p, inp, callBall) ? { ...inp } : mute();
   if (lt.team === 0 && (g.passTo && g.passTo.id !== p.id || !g.passTo) && bs > 4) { callBall(); return mute(); }
   // 4. palla agli avversari o vagante: scivolata solo se ci arrivi davvero
   if (b.y < 1.8 && d > 0.8 && p.slideCool <= 0) {
@@ -1931,10 +1931,13 @@ function soloKeeperFire(g, k, inp, callBall) { // portiere: tuffo sul tiro, usci
   const b = g.ball, a = g.teams[0].attack, fB = (b.z - ownGoalZ(g, 0)) * a, sd = Math.abs(inp.dx) > 0.38 ? Math.sign(inp.dx) : 0;
   if (soloShot(g, k)) { g.solo.dq = { sd, t: 1.6 }; soloDive(g, k); return true; }
   if (feetRange(g, k)) { feetDive(g, k, inp); return true; }
-  if (g.lastTouch.team === 0) { callBall(); return false; }
+  if (g.lastTouch.team === 0) { keeperCall(g, k, callBall); return false; }
   if (fB < 32) { g.solo.pre = { sd, t: 0.9 }; return false; }   // v140: premuto un attimo prima del tiro: vale lo stesso
-  g.solo.back = 4; soloSay(g, 'DIETRO!', 'back'); return false;
+  callBack(g); return false;
 }
+// v144: il portiere richiama dietro i quattro compagni piu' arretrati (prima solo chi era difensore di ruolo: a volte uno solo); se la palla del compagno e' vicina gli chiede il passaggio
+function callBack(g) { const a = g.teams[0].attack; g.solo.back = 4; g.solo.backIds = active(g).filter(q => q.team === 0 && q.role !== 'GK').map(q => ({ id: q.id, d: tacticalPos(g, q).z * a })).sort((x, y) => x.d - y.d).slice(0, 4).map(q => q.id); soloSay(g, 'DIETRO!', 'back'); }
+function keeperCall(g, k, callBall) { if (dist2(k, g.ball) < 25) callBall(); else callBack(g); }
 // v140: tiro degli avversari diretto in porta: dove e quando arriva all'altezza del portiere
 function soloShot(g, k) {
   const b = g.ball; if (g.mode !== 'play' || g.lastTouch.team !== 1 || g.gkHold || Math.hypot(b.vx, b.vz) < 8) return null;
@@ -1982,33 +1985,35 @@ function soloDive(g, k) {
   if (def.t > clamp(Math.abs(dx) / SOLO_DV, 0.1, 0.38)) return;
   g.solo.dq = null; const sd = q.sd || Math.sign(dx) || 1; gkDive(g, k, { ...def, x: k.x + sd }, dist2(k, g.ball)); k.dvx = k.dvz = 0;
 }
+const gkStay = (g, p) => { const n = norm(g.ball.x - p.x, g.ball.z - p.z); p.dvx = p.dvz = 0; if (n.x || n.z) { p.fx = n.x; p.fz = n.z; } return true; }; // fermo, guardando la palla
 // movimento del tuo giocatore quando non muovi la leva: incontro al passaggio per te; il portiere si piazza da solo (ma il tuffo e' tuo)
 function soloControl(g, p, inp, dt) {
   if (p.off) return true;
   const has = inp.dx || inp.dz, b = g.ball;
   if (g.mode === 'restart' && g.restart && g.restart.team === 0 && g.restart.taker !== p.id && !(g.gkHold && g.gkHold.id === p.id)) {
-    if (p.role === 'GK') { aiKeeper(g, p, dt); return true; }
+    if (p.role === 'GK') { if (!['kickoff', 'penalty', 'goalkick'].includes(g.restart.type)) { if (has) return false; if (gkOut(g, p)) return gkStay(g, p); } aiKeeper(g, p, dt); return true; } // v144: puo' salire anche sulle nostre palle ferme
     if (g.restart.type === 'kickoff') { p.dvx = p.dvz = 0; return true; }
     if (!has && p.rt) { goTo(g, p, p.rt.x, p.rt.z, 1); return true; }
     return false;
   }
   if (p.role === 'GK') {
     if (p.state === 'dive') return true;
-    const s = g.solo, sh = p.state === 'run' && !pkManual(g) ? soloShot(g, p) : null, sd = Math.abs(inp.dx) > 0.38 ? Math.sign(inp.dx) : 0;
+    const s = g.solo, sh = p.state === 'run' && !pkManual(g) && !gkOut(g, p) ? soloShot(g, p) : null, sd = Math.abs(inp.dx) > 0.38 ? Math.sign(inp.dx) : 0;
     if (s.pre && sh && !s.dq) { s.dq = { sd: sd || s.pre.sd, t: 1.6 }; s.pre = null; }
     if (s.dq) { if (sd) s.dq.sd = sd; s.dq.t -= dt; if (s.dq.t <= 0) s.dq = null; else soloDive(g, p); if (p.state === 'dive') return true; }
     else if (sh && s.autoK !== g.kick && Math.abs(sh.x - p.x) > 0.75 && sh.t < 0.12) { s.autoK = g.kick; gkDive(g, p, sh, dist2(p, b)); p.vx *= 0.4; p.dvx = p.dvz = 0; g.events.push({ type: 'soloAuto' }); return true; } // v140: non hai premuto: ci prova da solo, in ritardo e corto
     if (g.mode === 'foul' || g.mode === 'card' || g.mode === 'goal') return false;
-    if (pkManual(g) || (g.mode === 'restart' && g.restart.taker !== p.id)) { aiKeeper(g, p, dt); return true; }
+    const out = gkOut(g, p);
+    if (pkManual(g) || (g.mode === 'restart' && g.restart.taker !== p.id)) { if (out && !pkManual(g) && !['kickoff', 'penalty'].includes(g.restart.type)) return has ? false : gkStay(g, p); aiKeeper(g, p, dt); return true; }
     if (g.gkHold && g.gkHold.id === p.id) return false;
     const back0 = g.lastTouch.id === p.id && dist2(p, b) < 2.5;
-    if (g.mode === 'play' && (!has || s.dq) && !g.hold.on && p.state === 'run' && !back0) { aiKeeper(g, p, dt); return true; }
-    if (g.mode === 'play' && has && p.state === 'run' && !back0 && !(g.lastTouch.team === 0 && dist2(p, b) < 10)) { // v140: la leva lo sposta solo attorno alla porta (piu' avanti se la palla e' vicina)
-      const a = g.teams[0].attack, z0 = ownGoalZ(g, 0), f = (p.z - z0) * a, fB = (b.z - z0) * a, mx = fB < 26 ? clamp(fB - 0.5, 2, 13) : 4, lx = fB < 26 ? 7 : 4.2;
-      if (f > mx + 0.5 || Math.abs(p.x) > lx + 0.5) { aiKeeper(g, p, dt); return true; }
-      const v = 6.5; p.dvx = (inp.dx > 0 ? p.x < lx : p.x > -lx) ? inp.dx * v : 0; p.dvz = (inp.dz * a > 0 ? f < mx : f > 0.4) ? inp.dz * v : 0; p.fx = 0; p.fz = a; return true;
+    // v144: la leva lo porta dove vuoi, anche fuori dall'area (libero, o in attacco nel finale). Lasciata dentro l'area torna in posizione da solo; fuori dall'area resta dov'e'
+    if (g.mode === 'play' && p.state === 'run' && !g.hold.on && !back0) {
+      if (out) { if (!has && !(g.passTo && g.passTo.id === p.id && g.lastTouch.team === 0)) return gkStay(g, p); }
+      else if (!has || s.dq) { aiKeeper(g, p, dt); return true; }
+      else if (!(g.lastTouch.team === 0 && dist2(p, b) < 10)) { const v = speedOf(g, p), a = g.teams[0].attack; p.dvx = inp.dx * v; p.dvz = inp.dz * v; if (inp.dz * a > 0.5 && dist2(p, b) > 20) { p.fx = inp.dx; p.fz = inp.dz; } else { p.fx = 0; p.fz = a; } return true; }
     }
-    return false;
+    if (!out) return false;
   }
   if (g.gkHold && !has) { const t = holdPos(g, p); goTo(g, p, t.x, t.z, 0.85); return true; }
   if (g.mode === 'play' && !g.hold.on && p.state === 'run' && g.passTo && g.passTo.id === p.id && g.lastTouch.team === 0 && dist2(p, b) > 1.2 && Math.hypot(b.vx, b.vz) > 3) {
@@ -2035,13 +2040,18 @@ function soloMeet(g, p, inp, dt) {
 }
 // v140: la tua zona: il posto del tuo ruolo in questo momento, secondo il modulo e la palla (si muove con la squadra)
 const ZRX = 9, ZRZ = 11;
+// v144: a palla in mano a un portiere e sulle palle ferme (rimesse, angoli, punizioni, rimesse dal fondo) la zona e' il posto previsto per quella situazione, lo stesso che usano i compagni;
+// prima seguiva solo la palla: col tuo portiere in possesso ti mandava a ridosso dell'area
+function zonePos(g, p) { if (g.gkHold) return holdPos(g, p); if (g.mode === 'restart' && p.rt) return p.rt; return tacticalPos(g, p); }
+// v144: portiere fuori dalla sua area: e' un giocatore come gli altri
+function gkOut(g, p) { return p.role === 'GK' && (Math.abs(p.x) > PITCH.boxW / 2 || (p.z - ownGoalZ(g, p.team)) * g.teams[p.team].attack > PITCH.boxD); }
 function soloZone(g, dt) {
   const s = g.solo, p = g.players[s.id], b = g.ball, a = g.teams[0].attack; s.aim = null; s.slow = false; s.feet = false;
   if (s.pre && (s.pre.t -= dt) <= 0) s.pre = null;
   if (p.off) { s.zone = null; return; }
-  if (p.role === 'GK') { s.zone = null; const d = p.state === 'run' && !pkManual(g) ? soloShot(g, p) : null; if (d) s.aim = { dx: d.x - p.x, t: d.t }; s.slow = !!d || (p.state === 'dive' && !p.feet && !p.diveHit && g.mode === 'play'); s.feet = feetRange(g, p); return; }
+  if (p.role === 'GK') { s.zone = null; const out = gkOut(g, p), d = p.state === 'run' && !pkManual(g) && !out ? soloShot(g, p) : null; if (d) s.aim = { dx: d.x - p.x, t: d.t }; s.slow = !!d || (p.state === 'dive' && !p.feet && !p.diveHit && g.mode === 'play'); s.feet = !out && feetRange(g, p); return; }
   if (C5 || g.train || g.so || (g.mode !== 'play' && g.mode !== 'restart')) { s.zone = null; return; }
-  const t = tacticalPos(g, p), Z = s.zone || (s.zone = { x: t.x, z: t.z }), k = 1 - Math.exp(-dt * 3); Z.rx = ZRX; Z.rz = ZRZ; Z.x += (t.x - Z.x) * k; Z.z += (t.z - Z.z) * k;
+  const t = zonePos(g, p), Z = s.zone || (s.zone = { x: t.x, z: t.z }), k = 1 - Math.exp(-dt * 3); Z.rx = ZRX; Z.rz = ZRZ; Z.x += (t.x - Z.x) * k; Z.z += (t.z - Z.z) * k;
   const dx = Z.x - p.x, dz = Z.z - p.z, q = Math.hypot(dx / ZRX, dz / ZRZ); Z.in = q <= 1; Z.dx = dx; Z.dz = dz;
   const mine = (g.dribbler === p.id || g.lastTouch.id === p.id && dist2(p, b) < 3) || (g.passTo && g.passTo.id === p.id && g.lastTouch.team === 0), lt = g.lastTouch.team;
   s.grace = mine ? 3 : Math.max(0, s.grace - dt);
@@ -2218,7 +2228,7 @@ function aiPlayer(g, p, dt) {
     goTo(g, p, b.x + b.vx * 0.15, b.z + b.vz * 0.15 * c.vScale, 1); aiTryHeader(g, p); return;
   }
   const t = tacticalPos(g, p);
-  if (g.solo && g.solo.back > 0 && p.team === 0 && p.role === 'DF') t.z = clamp(t.z - g.teams[0].attack * 7, -HL + 6, HL - 6); // v131: il portiere ha richiamato i difensori
+  if (g.solo && g.solo.back > 0 && p.team === 0 && g.solo.backIds && g.solo.backIds.includes(p.id)) t.z = clamp(t.z - g.teams[0].attack * 7, -HL + 6, HL - 6); // v131: il portiere ha richiamato i difensori
   // v40: niente statue: piccoli aggiustamenti continui attorno alla posizione, come in SWOS
   const ph = (g.time || 0) * 0.55 + p.id * 1.7;
   goTo(g, p, t.x + Math.sin(ph) * 1.6, t.z + Math.cos(ph * 0.8) * 1.4, 0.85);
