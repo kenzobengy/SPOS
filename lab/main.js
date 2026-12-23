@@ -2146,12 +2146,11 @@ function setPieceCam(g) {
   }
   if (trPenView() && spc.on && spc.pen) return true; /* v125: rigori in allenamento: la vista da dietro resta dal primo all'ultimo tiro (niente voli tra un rigore e l'altro) */
   // v141: azione nata da una punizione: appena la palla e' nelle mani di un portiere (anche il tuo) si torna alla vista normale e ci si resta anche al rinvio;
-  // se un portiere la respinge, si torna dopo poco piu' di mezzo secondo. Prima il tuo portiere lasciava accesa la vista da dietro fino al gioco fermo
+  // v142: SOLO con la palla in mano: sulla respinta la vista resta da dietro (la palla puo' tornare a un tuo attaccante)
   const spEnd = () => { spc.on = spc.ext = spc.hold = false; spc.endNow = true; return false; };
   if (!g.gkHold) spc.noHold = null;
   else if (spc.noHold === g.gkHold.id) return spEnd();
   else if (g.mode === 'play' && spc.on && !spc.gk && !spc.pen) { spc.noHold = g.gkHold.id; return spEnd(); }
-  if (spc.on && !spc.gk && !spc.pen && g.mode === 'play' && g.lastTouch && g.players[g.lastTouch.id] && g.players[g.lastTouch.id].role === 'GK') { if (spc.gkT == null) spc.gkT = g.time; else if (g.time - spc.gkT > 0.6) { spc.gkT = null; return spEnd(); } } else spc.gkT = null;
   // v57: rimessa del portiere con la palla in mano: vista da dietro anche qui (FIFA/PES)
   if (g.gkHold && g.mode === 'play' && g.players[g.gkHold.id].team === 0 && (!g.solo || g.gkHold.id === g.solo.id)) { const k = g.players[g.gkHold.id]; spc.on = true; spc.gz = g.teams[k.team].attack * HL; spc.taker = k.id; spc.t = 0; spc.pen = false; spc.gk = true; spc.hold = true; spc.ext = false; spc.endT = null; return true; }
   spc.hold = false;
