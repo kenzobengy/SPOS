@@ -233,7 +233,27 @@ const REAL2 = {
   TILBURG: { home: m(W, { stripes: N, pat: [['pins', [R, W, N], 5, 0.052], ['shoulders', W, 0.1]], ...at(N) }), away: m(NN, { pat: [['stripes', 10, NN, B]], acc: W, trim: W }) }, LEEUWARDEN: { home: p(Y, B, Y, { pat: [['pins', [B], 12, 0.007]], ...at(B) }), away: m(B, at(Y)) }, SUPERBOEREN: { away: m(N, { pat: [['centre', [Y], 0.08]], ...at(Y) }) },
   LANGSTRAAT: { home: p(Y, B, W, { slv: { c: [B, B] }, acc: B, trim: B }), away: m(NN, at(GR)) },
 };
-for (const Q of [REAL, REAL2]) for (const k in Q) KITS[k] = { ...KITS[k], ...Q[k] };
+// v148: ultimo giro
+const REAL3 = {
+  HORNETS: { away: p(0x1c5234, K, 0x1c5234, { pat: [['checks', 0x246040]], ...at(K) }) }, CANARIES: { away: p(0x0f5a4a, W, 0x0f5a4a, { pat: [['shards', [0x7fd0b0, 0x6a4a9c]]], ...at(W) }) }, POMPEY: { away: p(W, B, W, { pat: [['sash', [B, 0xd4d8dc, 0xd4d8dc, 0xd4d8dc, B], 0.22]], ...at(B) }) },
+  KIEZ: { away: m(W, { pat: [['band', 0.34, 0.24, [BR, R]]], ...at(BR) }) },
+  SEAGULLS: { away: m(0xa58ad8, { pat: [['centre', [0x5a3a9c], 0.24]], ...at(0x5a3a9c) }) }, ELLAND: { away: m(B, at(Y)) },
+  FUGGER: { home: p(W, W, W, { pat: [['sash', [R, E], 0.2]], ...at(R) }) }, FOHLEN: { home: p(0xf6f3ea, 0xf6f3ea, 0xf6f3ea, at(K)) }, WOLFE: { home: p(0x2f9a3c, 0x2f9a3c, 0x2f9a3c, { pat: [['shoulders', 0x1f7a34, 0.3]], ...at(W) }) }, KRAICHGAU: { home: m(NN, { acc: W, trim: B }), away: m(CY, at(W)) },
+  KARNEVAL: { home: p(R, W, R, { slv: { c: [W, W] }, acc: W, trim: W }) }, RUHRPOTT: { home: p(N, N, N, at(W)) }, KLEEBLATT: { home: p(E, W, W, { stripes: W, pat: [['diagonal', E]], slv: { c: [E, W] }, trim: E, shirt: W }), away: p(DG, DG, DG, { pat: [['pins', [W], 10, 0.007]], ...at(W) }) },
+  FRANKEN: { away: m(W, at(R)) }, ELBE: { away: m(C, at(0xd8cdb4)) }, ALM: { away: p(W, W, W, at(B)) }, BETZE: { away: p(W, K, W, { slv: { ops: [['top', 0x30b8b0, 0.2], ['cuff', K]] }, acc: K, trim: K }) },
+  BRETONS: { home: p(R, K, R, { slv: { c: [K, K] }, acc: K, trim: K }), away: m(W, { pat: [['sides', [K], 0.045]], ...at(K) }) }, GONES: { home: m(W, { pat: [['centre', [R, B], 0.13]], ...at(R) }), away: m(NN, { pat: [['pins', [R, B], 7, 0.007]], ...at(R) }) },
+  ARTOIS: { home: p(Y, R, Y, { pat: [['pins', [R], 12, 0.008]], ...at(R) }) },
+  LORRAINE: { home: m(W, { pat: [['centre', [R], 0.1]], ...at(R) }) }, MAYENNE: { home: p(O, K, O, at(K)) }, PAILLADE: { home: m(NN, { pat: [['chev', [O], 0.3]], ...at(O) }) }, OPALE: { home: p(R, K, K, { pat: [['centre', [K], 0.12]], ...at(W) }) }, ISERE: { home: p(B, B, B, { pat: [['shoulders', CY, 0.22], ['sides', [W], 0.02]], acc: W, trim: W }) }, AUVERGNE: { away: m(C, at(G)) },
+  QUESEROS: { home: p(W, W, W, at(K)), away: m(R, at(S)) }, PUCELA: { away: p(V, K, K, { stripes: K, pat: [['stripes', 10, K, V]], trim: K }) }, CHICHARREROS: { home: p(W, B, W, { pat: [['shoulders', B, 0.1], ['sash', [0x7ea4e8], 0.1], ['sides', [B], 0.02]], ...at(B) }), away: m(0x7a3024, { pat: [['sides', [W], 0.02]], acc: GR, trim: W }) },
+  ARMEROS: { away: m(W, { stripes: E, pat: [['hoops', 9, W, E]], trim: E }) }, PIRINEOS: { away: m(W, { pat: [['centre', [B, Y, R], 0.15]], ...at(K) }) }, MANOS: { home: p(W, B, W, at(A)) }, ESTRECHO: { home: p(W, K, W, at(K)) },
+  BRABANT: { home: p(B, W, B, { stripes: W, pat: [['stripes', 10, B, W]], trim: B }), away: m(W, { slv: { c: [E, E] }, acc: E, trim: E }) }, SCHAPEN: { home: p(W, E, E, { stripes: E, pat: [['stripes', 10, E, W]], trim: E }), away: m(V, at(K)) }, LICHTSTAD: { away: m(DG, { slv: cu(W), acc: GR, trim: W }) },
+  KASTEELSTAD: { home: p(R, K, R, at(G)), away: m(K, { acc: GY, trim: GY }) }, KOEMPELS: { away: m(W, { slv: cu(K), acc: GR, trim: K }) }, VENLO: { away: m(W, { stripes: 0x7a5a44, pat: [['stripes', 10, W, 0x7a5a44]], ...at(N) }) }, OSS: { away: m(DG, at(GR)) }, ARNHEM: { away: m(0x5a3a26, at(GR)) },
+  DRENTHE: { home: m(W, { pat: [['centre', [R], 0.12]], slv: cu(R), acc: GR, trim: R }), away: m(K, at(GR)) }, FLEVO: { home: m(R, at(K)), away: m(B, at(W)) },
+  PALING: { home: p(O, K, O, { slv: { ops: [['veins', W]] }, acc: W, trim: W }) }, MARTINI: { away: m(0x2a9a4a, at(W)) }, WAAL: { away: m(W, { pat: [['pins', [SV], 12, 0.006]], ...at(K) }) },
+  ARTICO: { away: m(N, { pat: [['pins', [Y], 10, 0.007]], ...at(Y) }) }, STEPPA: { away: m(W, at(K)) }, AFRODITE: { away: m(NN, at(W)) }, LOFTUS: { away: p(0xf080b4, K, K, { stripes: K, pat: [['halves', K, 0xf080b4]], slv: { c: [0xf080b4, K] }, acc: W, trim: W }) },
+  SWANS: { away: m(G, { slv: cu(W, DG), acc: W, trim: W }) }, TRACTORS: { away: m(R, { slv: cu(B, W), acc: B, trim: W }) },
+};
+for (const Q of [REAL, REAL2, REAL3]) for (const k in Q) KITS[k] = { ...KITS[k], ...Q[k] };
 export function applyKits(teams) { for (const t of teams) { const k = KITS[t.key]; if (k) { if (k.home) t.home = k.home; if (k.away) t.away = k.away; } } return teams; }
 
 const hx = n => '#' + n.toString(16).padStart(6, '0');
