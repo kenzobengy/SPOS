@@ -64,6 +64,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   difficulty: 'NORMALE',       // v51: livello del computer
   pitch: 'NORMALE',            // v51: campo di SWOS (o CASUALE)
   tactic: '442',               // v51: tattica della tua squadra
+  soloSlow: true,              // v140: carriera da portiere: rallentatore leggero sui tiri
   pkGuide: true,               // v51: rigori contro: scegli tu il lato del tuffo
   camera: 'swos',              // v51: inquadratura: swos, behind (v90), tvnear, tvfar
   ball: 'classico', extraMode: 'none', camFreeze: true, camTrans: 'drone', spBehindTop: true, freezeGk: true, freezeSet: true, freezeTopDown: true, freezeBehind: false, freezeSide: true, refOn: true, goalReplay: 'full', referee: 'NORMALE', compDiff: 'NORMALE', compRef: 'NORMALE', compPitch: 'STAGIONE', // v90: sottomenu' Telecamere
@@ -2801,23 +2802,29 @@ let pitchBackTo = null;
 $('pitchback').addEventListener('click', () => { const b = pitchBackTo; pitchBackTo = null; if (b === 'teamsel' && !started) openTeamSel('friendly'); else showMenu(started ? 'pause' : 'menu'); });
 function freshMatch() { drone = null; spPrevOn = false; autoHL = []; pendHL = []; pauseBg = null; /* v102: una partita nuova non parte con un volo dalla telecamera della partita prima (si vedeva il tunnel da sotto la tribuna) */ newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); }
 // v131 (solo LAB): prova della carriera: amichevole in cui controlli un solo giocatore
-let carSel = null, carCam = null; const CAR = { role: 'FW', w: 0.2 };
-const CAR_TXT = { GK: 'Portiere: con la leva ferma si piazza da solo. Fuoco: tuffo (la leva sceglie il lato), uscita bassa sui piedi di chi arriva, a palla lontana richiama i difensori.',
+let carSel = null, carCam = null; const CAR = { role: 'FW', w: 0.2, who: 'tit', from: 'start' }; let carFrom = 'car';
+const CAR_TXT = { GK: 'Portiere: si piazza da solo, la leva lo sposta attorno alla porta. Al tiro la freccia indica il lato: leva da quella parte e fuoco per il tuffo. Attaccante vicino e freccia verde: fuoco per l\'uscita sui piedi. A palla lontana il fuoco richiama i difensori.',
   DF: 'Difensore: con la palla agli avversari il fuoco fa la scivolata solo se ci arrivi; da lontano chiede il pressing a un compagno.', MF: 'Centrocampista: chiama palla col fuoco quando ce l\'ha un compagno; smarcati, o non te la passano.', FW: 'Attaccante: chiama palla col fuoco; sul cross in arrivo il fuoco diventa colpo di testa verso la porta.' };
 function renderCareer() { document.querySelectorAll('#career [data-car]').forEach(b => b.classList.toggle('sel', String(CAR[b.dataset.car]) === b.dataset.val)); $('cartxt').textContent = CAR_TXT[CAR.role]; }
 document.querySelectorAll('#career [data-car]').forEach(b => b.addEventListener('click', () => { CAR[b.dataset.car] = b.dataset.car === 'w' ? +b.dataset.val : b.dataset.val; renderCareer(); }));
 $('carbtn').addEventListener('click', () => { carSel = null; cup = null; carUI.hub(); });
-$('carback').addEventListener('click', () => carUI.hub());
+$('carback').addEventListener('click', () => { if (carFrom === 'menu') showMenu('menu'); else carUI.hub(); });
+$('trialbtn').addEventListener('click', () => { carSel = null; cup = null; carFrom = 'menu'; renderCareer(); showMenu('career'); focusIdx.career = 0; renderFocus(); }); // v140
 $('cargo').addEventListener('click', () => { carSel = { ...CAR }; openTeamSel('friendly'); $('tstitle').textContent = 'CARRIERA (PROVA) · SCEGLI LE SQUADRE'; });
 function carApply() { // dopo la creazione della partita: scelgo il titolare del ruolo voluto
   if (!LAB || !carSel || !match || match.cup || (match.league && !match.car) || match.train || S.C5) return;
   if (match.car) return careerSolo();
   const L = game.players.filter(p => p.team === 0 && p.role === carSel.role), want = { DF: 'D', MF: 'M', FW: 'A' }[carSel.role], p = L.find(q => q.pos === want) || L[0]; if (!p) return;
+  if (carSel.who === 'kid') { const N = K.newPlayer({ role: p.role, name: p.name }); Object.assign(p.sk, N.sk); p.price = N.price; } // v140: qualita' di un ragazzo di 17 anni appena partito
   S.setSolo(game, p.id, carSel.w); game.cfg.injuries = false; game.cfg.pkGuide = true;
+  if (carSel.from === '65') { const [sc, ids] = midScore(teamByKey(match.t0), teamByKey(match.t1)); S.enterAt(game, 65, sc, ids, p.id); }
   carBehind();
-  setTimeout(() => { if (game && game.solo) message(`CONTROLLI SOLO ${p.name.toUpperCase()} (N. ${p.num})`, 4); }, 2700);
+  setTimeout(() => { if (game && game.solo) message(carSel && carSel.from === '65' ? `65': TOCCA A TE! ${game.teams[0].name} ${game.score[0]} - ${game.score[1]} ${game.teams[1].name}` : `CONTROLLI SOLO ${p.name.toUpperCase()} (N. ${p.num})`, 4); }, 2700);
 }
 // v132: con un solo giocatore si parte sempre con la vista da dietro; se in partita ne scegli un'altra viene ricordata per la carriera
+// risultato maturato quando si entra al 65', secondo la forza delle squadre
+function midScore(T, O) { const x = T.rating ** 2.4, y = O.rating ** 2.4, r = x / (x + y), po = l => { let n = 0, q = Math.exp(-l), s = q; const u = Math.random(); while (u > s && n < 5) { n++; q *= l / n; s += q; } return n; }, sc = [po(0.2 + 1.6 * r), po(0.2 + 1.6 * (1 - r))], ids = [];
+  for (const t of [0, 1]) for (let i = 0; i < sc[t]; i++) { const f = game.players.filter(p => p.team === t && p.id !== game.solo.id && (p.role === 'FW' || p.role === 'MF')); ids.push(f[Math.floor(Math.random() * f.length)].id); } return [sc, ids]; }
 function carBehind() { if (carCam != null) return; carCam = settings.camera; settings.camBack = carCam; settings.camera = settings.carCam || 'behind'; saveSettings(); resize(); }
 function carEnd() { carSel = null; if (carCam != null) { if (settings.camera !== 'behind') settings.carCam = settings.camera; else delete settings.carCam; settings.camera = carCam; carCam = null; delete settings.camBack; saveSettings(); resize(); } }
 // ---------- v132 (LAB): carriera: schermate in carui.js, motore in career.js ----------
@@ -2825,7 +2832,7 @@ const shirtUrl = {};
 const carUI = makeCarUI({ $, TEAMS, team: teamByKey, message: (...a) => message(...a), get SK_IT() { return SK_IT; },
   show: keep => { const f = focusIdx.car || 0, y = $('carbody').scrollTop; showMenu('car'); focusIdx.car = keep ? f : 0; renderFocus(); $('carbody').scrollTop = keep ? y : 0; },
   menu: () => { league = null; showMenu('menu'); }, download: (blob, name) => dlBlob(blob, name), train: C => { league = C.L; trLeague = true; trFrom = 'car'; openTrain(); }, play: (C, st) => careerPlay(C, st),
-  trial: () => { renderCareer(); showMenu('career'); focusIdx.career = 0; renderFocus(); },
+  trial: () => { carFrom = 'car'; renderCareer(); showMenu('career'); focusIdx.career = 0; renderFocus(); },
   shirt: k => shirtUrl[k] || (shirtUrl[k] = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 52; paintShirt(cv.getContext('2d'), kitCols(teamByKey(k).home), 52, 52); return cv.toDataURL(); })()),
   face: p => faceIcon({ ...p, id: 0 }, 'CARRIERA') });
 let carPlay = null; // partita della carriera in corso: { kind, m }
@@ -2870,11 +2877,21 @@ function soloFocus(b) {
   else { const m = Math.max(5, (cam.len || 40) / 2 - 9); z = cl(b.z, p.z - m, p.z + m); }
   return { x, z, y: b.y, vx: x === b.x ? b.vx : 0, vz: z === b.z ? b.vz : 0 };
 }
+// v140: freccia per terra ai tuoi piedi: gialla = torna verso la tua zona; portiere: bianca = lato del tiro, verde = puoi uscire sui piedi
+const footArrow = (() => { const sh = new THREE.Shape(); sh.moveTo(0, 0.75); sh.lineTo(0.55, -0.05); sh.lineTo(0.2, -0.05); sh.lineTo(0.2, -0.6); sh.lineTo(-0.2, -0.6); sh.lineTo(-0.2, -0.05); sh.lineTo(-0.55, -0.05); sh.closePath();
+  const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.92, depthWrite: false, depthTest: false, side: THREE.DoubleSide })); m.position.y = 0.06; m.renderOrder = 5; m.visible = false; scene.add(m); return m; })();
+function soloArrow(me) {
+  const g = game, s = g.solo, m = footArrow; m.visible = false; if (!me || me.off || replay || intro || menuName || !started) return; let dx = 0, dz = 0, col = 0xffd23a;
+  if (me.role === 'GK') { if (s.aim && Math.abs(s.aim.dx) > 0.75) { dx = s.aim.dx; col = 0xffffff; } else if (s.feet) { dx = g.ball.x - me.x; dz = g.ball.z - me.z; col = 0x5dff5d; } else return; }
+  else { const Z = s.zone; if (!Z || Z.in || Z.ex) return; dx = Z.dx; dz = Z.dz; }
+  const l = Math.hypot(dx, dz) || 1, top = camera === orthoCam, r = top ? 2 : 1.7; m.material.color.setHex(col); m.scale.setScalar((top ? 1.5 : 1.3) * (1 + Math.sin(performance.now() / 130) * 0.08)); m.position.set(me.x + dx / l * r, 0.06, me.z + dz / l * r); m.rotation.y = Math.atan2(dx, dz); m.visible = true;
+}
+let autoHint = null;
 const callTag = (() => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true })); spr.scale.set(3, 1.5, 1); spr.renderOrder = 4002; spr.visible = false; scene.add(spr); return { spr, cv, tex, txt: '', t: -9 }; })();
 function soloShow() { // fumetto della chiamata e peso nella squadra
   const g = game, me = soloMe(), hud = $('solohud'); hud.style.display = me && started && !menuName && !replay && !intro ? 'block' : 'none';
-  if (!me) { callTag.spr.visible = false; return; }
+  soloArrow(me); if (!me) { callTag.spr.visible = false; return; }
   const n = Math.round(g.solo.w * 5 * 2) / 2, pc = Math.round(g.solo.w * 100), fx = g.solo.fx && g.time - g.solo.fx.t0 < 2.6 ? g.solo.fx : null; // v132: percentuale e freccia di quello che hai appena fatto
   const tx = `PESO NELLA SQUADRA ${'★'.repeat(Math.floor(n))}${n % 1 ? '½' : ''}${'☆'.repeat(5 - Math.ceil(n))} ${pc}%<span class="fx ${fx ? fx.d > 0 ? 'up' : 'dn' : ''}">${fx ? `${fx.d > 0 ? '▲ +' : '▼ −'}${Math.max(1, Math.round(Math.abs(fx.d) * 100))} ${fx.txt}` : '&nbsp;'}</span>`; if (hud._tx !== tx) { hud._tx = tx; hud.innerHTML = tx; }
   const y = g.solo.say; callTag.spr.visible = !!y && !replay && g.mode !== 'fulltime' && g.time - y.t0 < 0.9 && !me.off; if (!callTag.spr.visible) return;
@@ -4160,6 +4177,7 @@ function handleEvents() {
     leagueEvent(e);
     if (e.type === 'injury' && cup && cup.playing && game.players[e.player] && game.players[e.player].team === 0) cup.injNow.add(game.players[e.player].name);
     // v62: suoni
+    if (e.type === 'soloAuto' && autoHint !== game) { autoHint = game; message('PARATA AUTOMATICA: LEVA E FUOCO PER TUFFARTI BENE', 2.5); } // v140: una volta a partita
     if (game.solo) { const id = game.solo.id, me = game.players[id]; // v131: il peso nella squadra cambia con quello che fai
       if (e.type === 'card' && e.card !== 'yellow' && e.player === id) setTimeout(() => message('ESPULSO: LA PARTITA CONTINUA SENZA DI TE', 3), 2200); }
     if (e.type === 'kick') { const k = e.kind; if (k === 'shot' || k === 'punt' || k === 'cross' || k === 'lob') A.sKick(k === 'shot' ? 0.95 : 0.75); else A.sKick(0.45, true); if (k === 'shot') lastShotT = game.time; }
@@ -4206,6 +4224,9 @@ function handleEvents() {
 
 // ---------- radar ----------
 // 16:9: riquadro semitrasparente sopra il campo
+// v140: la tua zona sul radar: verde se ci sei (o hai un buon motivo per starne fuori), gialla se devi tornarci
+function radarZone(c, P) { const Z = game.solo && game.solo.zone; if (!Z || !started) return; const o = P(Z.x, Z.z), e = P(Z.x + Z.rx, Z.z + Z.rz), ok = Z.in || Z.ex;
+  c.beginPath(); c.ellipse(o[0], o[1], Math.abs(e[0] - o[0]), Math.abs(e[1] - o[1]), 0, 0, Math.PI * 2); c.fillStyle = ok ? 'rgba(80,255,80,.32)' : 'rgba(255,210,58,.42)'; c.fill(); c.lineWidth = 3; c.strokeStyle = ok ? '#6fff6f' : '#ffd23a'; c.stroke(); }
 function drawRadarOverlay(c, Wc, Hc) {
   if (tvMode()) { drawRadarTv(c, Wc, Hc); return; }
   const pad = 16, rw = Wc - pad * 2, rh = Hc - pad * 2, x0 = pad, y0 = pad;
@@ -4222,7 +4243,7 @@ function drawRadarOverlay(c, Wc, Hc) {
   c.save(); c.beginPath(); c.rect(x0, y0, rw, rh); c.clip();
   c.strokeStyle = 'rgba(255,233,74,.65)';
   c.strokeRect(mx(cam.x - cam.viewW / 2), mz(cam.z - cam.len / 2), cam.viewW / W * rw, cam.len / L * rh);
-  c.restore();
+  radarZone(c, (x, z) => [mx(x), mz(z)]); c.restore();
   for (const p of game.players) {
     if (p.off) continue;
     c.fillStyle = radarCol(p.team);
@@ -4246,6 +4267,7 @@ function drawRadarTv(c, Wc, Hc) {
     const a = P(-S.PITCH.boxW / 2, sgn * HL), b = P(S.PITCH.boxW / 2, sgn * (HL - S.PITCH.boxD));
     c.strokeRect(Math.min(a[0], b[0]), a[1], Math.abs(b[0] - a[0]), b[1] - a[1]);
   }
+  c.save(); c.beginPath(); c.rect(x0, y0, rw, rh); c.clip(); radarZone(c, P); c.restore();
   for (const p of game.players) {
     if (p.off) continue;
     const q = P(p.x, p.z);
@@ -4604,7 +4626,7 @@ function openStats(final) {
   if (game.cfg.offside) rows.push(['Fuorigioco *', v[0].offsides, v[1].offsides]);
   $('sttitle').textContent = final ? 'FINALE' : `STATISTICHE · ${S.matchMinute(game)}'`;
   $('stscore').innerHTML = `<span class="r">${t[0].name}</span> ${game.score[0]} - ${game.score[1]} <span class="b">${t[1].name}</span>`;
-  $('sttable').innerHTML = rows.map(r => `<tr><td class="v">${r[1]}</td><td class="l">${r[0]}</td><td class="v">${r[2]}</td></tr>`).join('');
+  $('sttable').innerHTML = rows.map(r => `<tr><td class="v">${r[1]}</td><td class="l">${r[0]}</td><td class="v">${r[2]}</td></tr>`).join('') + (V => V ? `<tr><td colspan="3" class="l" style="color:#ffe94a;font-weight:bold;padding-top:8px">${V.v}</td></tr><tr><td colspan="3" class="l">${'In posizione: ' + V.pct + '%'}</td></tr>` : '')(final ? S.soloVerdict(game) : null);
   $('sthelp').textContent = final ? '* aggiunte rispetto a SWOS · H = highlights' : '* aggiunte rispetto a SWOS · S, Esc o fire per chiudere';
   $('sthl').style.display = final ? '' : 'none';
   $('recdl2').style.display = rec ? '' : 'none';
@@ -4990,7 +5012,7 @@ function frame(now) { // v63: un errore non blocca piu' il gioco: si segnala e s
   }
   requestAnimationFrame(frame);
 }
-function frameBody(now) {
+let slowK = 1; function frameBody(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; poseDt = dt;
   if (bye) { pollMenuPad(dt); return; } // v128: uscito: non si disegna piu' niente
   const input = readInput();
@@ -5001,7 +5023,7 @@ function frameBody(now) {
   else if (intro) { acc = 0; introStep(dt, input); }
   else if (noteOpen) { acc = 0; }
   else if (!document.body.classList.contains('portrait')) {
-    acc += dt;
+    { const w = game && game.solo && game.solo.slow && settings.soloSlow !== false ? 0.6 : 1; slowK += (w - slowK) * Math.min(1, dt * 12); acc += dt * slowK; } /* v140 */
     if (resumeT > 0) { resumeT -= dt; acc = 0; }
     if (game && game.train && !game.train.done && /^(atk|def)/.test(game.train.kind) && game.train.n !== trCdN) { trCdN = game.train.n; trCd = 3; trCdShown = 0; trCdTxt = game.train.n === 1 ? $('msg').textContent : trNote; trNote = ''; } /* v126: sfide in allenamento: conto alla rovescia 3-2-1 e fischio prima di ogni azione */
     if (trCd > 0) { if (!replay) { trCd -= dt; acc = 0; const k = Math.ceil(trCd); if (trCd > 0 && k !== trCdShown) { trCdShown = k; message((trCdTxt ? trCdTxt + ' · ' : '') + k, 0.9); } if (trCd <= 0) { trCd = 0; whistle('short'); } } }
