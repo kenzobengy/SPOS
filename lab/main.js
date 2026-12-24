@@ -36,6 +36,7 @@ import * as I18N from './i18n.js';
 import * as K from './career.js'; // v132 (LAB)
 import * as ST from './stats.js'; // v153
 import { TEAMS_NZ2, CONT } from './natworld.js'; // v154
+import * as AGE from './age.js'; // v155
 import { table as tableV, zonesOf, legend, center, title as tcase, initNames, softMenus } from './table.js'; // v152
 import { make as makeCarUI } from './carui.js';
 
@@ -2865,6 +2866,7 @@ const carUI = makeCarUI({ $, TEAMS, team: teamByKey, message: (...a) => message(
   show: keep => { const f = focusIdx.car || 0, y = $('carbody').scrollTop; showMenu('car'); focusIdx.car = keep ? f : 0; renderFocus(); $('carbody').scrollTop = keep ? y : 0; },
   menu: () => { league = null; showMenu('menu'); }, download: (blob, name) => dlBlob(blob, name), train: C => { league = C.L; trLeague = true; trFrom = 'car'; openTrain(); }, play: (C, st) => careerPlay(C, st),
   trial: () => { carFrom = 'car'; renderCareer(); showMenu('career'); focusIdx.career = 0; renderFocus(); },
+  focus: el => { const i = navItems().indexOf(el); if (i >= 0) { focusIdx.car = i; renderFocus(); $('carbody').scrollTop = 0; } }, // v155
   shirt: shirtOf,
   face: p => faceIcon({ ...p, id: 0 }, 'CARRIERA') });
 let carPlay = null; // partita della carriera in corso: { kind, m }
@@ -3251,7 +3253,7 @@ function renderLgHist() {
 function leagueBadge(p) { // condizione e forma accanto al nome nella formazione
   if (!league || !LU || !LU.league) return '';
   const s = league.ps[league.me][p.name] || { c: 1, f: 0 }, c = Math.round(s.c * 100), col = c > 80 ? '#6fe36f' : c > 60 ? '#ffd23a' : '#ff5040';
-  return `<span class="cf"><span style="color:${col}">${c}%</span>${s.streak >= 2 ? ` <span title="partite di fila">×${s.streak}</span>` : ''} ${LG.formArrow(s.f)}${s.inj > 0 ? ' ✚' + s.inj : ''}${s.sus > 0 ? ' 🟥' + s.sus : ''}</span>`;
+  return `<span class="cf"><span style="color:${col}">${c}%</span>${s.streak >= 2 ? ` <span title="partite di fila">×${s.streak}</span>` : ''} ${LG.formArrow(s.f)}${s.inj > 0 ? ' ✚' + s.inj : ''}${s.ach && !(s.inj > 0) ? ' <span title="acciaccato">🩹</span>' : ''}${s.sus > 0 ? ' 🟥' + s.sus : ''}</span>`;
 }
 // all'inizio della partita: condizione e forma entrano nel gioco
 function applyLeagueToGame() {
@@ -3259,10 +3261,10 @@ function applyLeagueToGame() {
   game.cfg.fatigue = true;
   for (const p of game.players) {
     const k = p.team === 0 ? league.me : match.t1, s = league.ps[k] && league.ps[k][p.name]; if (!s) continue;
-    p.en = Math.max(0.2, s.c);
+    p.en = Math.max(0.2, s.c); { const q = teamByKey(k).players.find(x => x.name === p.name); p.risk = q && q.age ? AGE.risk(q, s) : 1; } // v155
     if (s.f) for (const key in p.sk) if (p.role !== 'GK') p.sk[key] = Math.max(0, Math.min(7, p.sk[key] + (s.f > 0 ? 1 : -1) * (Math.abs(s.f) >= 2 ? 1 : (Math.random() < 0.5 ? 1 : 0))));
   }
-  for (let t = 0; t < 2; t++) for (const b of game.bench[t] || []) { const s = league.ps[t === 0 ? league.me : match.t1] && league.ps[t === 0 ? league.me : match.t1][b.name]; if (s) b.en = Math.max(0.2, s.c); }
+  for (let t = 0; t < 2; t++) for (const b of game.bench[t] || []) { const s = league.ps[t === 0 ? league.me : match.t1] && league.ps[t === 0 ? league.me : match.t1][b.name]; if (s) { b.en = Math.max(0.2, s.c); const q = teamByKey(t === 0 ? league.me : match.t1).players.find(x => x.name === b.name); b.risk = q && q.age ? AGE.risk(q, s) : 1; } }
   lgPlaying = { goals: [], cards: {}, inj: {}, act: {} };
 }
 function leagueEvent(e) {
@@ -3275,7 +3277,7 @@ function leagueEvent(e) {
       if (e.type === 'headerBy') a.hea++; else if (e.type === 'tackleWon') a.tac++; else if (e.kind === 'pass' || e.kind === 'cross') a.pas++;
       else if (e.kind === 'shot') a.sho++; } }
   if (e.type === 'card') { const p = game.players[e.player]; if (p) { const c = lgPlaying.cards[p.name] || (lgPlaying.cards[p.name] = { y: 0, r: 0 }); if (e.card === 'yellow') c.y++; else c.r = e.second ? 1 : 1 + (Math.random() < 0.4 ? 1 : 0); } }
-  if (e.type === 'injury') { const p = game.players[e.player]; if (p) lgPlaying.inj[p.name] = e.grave ? 3 + Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * 2); }
+  if (e.type === 'injury') { const p = game.players[e.player]; if (p) lgPlaying.inj[p.name] = e.grave ? 3 + Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * 2); if (p && (p.risk || 1) >= 1.6 && Math.random() < 0.5) lgPlaying.inj[p.name]++; /* v155 */ }
 }
 function lgPlayers() { // chi ha giocato: stanchezza, infortuni, cartellini
   const players = [];

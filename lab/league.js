@@ -3,6 +3,7 @@ import * as ST from './stats.js'; // v153
 // calendario all'italiana, classifica, marcatori, condizione fisica che si trascina tra le giornate,
 // forma (frecce), infortuni e squalifiche. Il salvataggio e' nel browser (localStorage).
 import { makeYouth } from './youth.js';
+import * as AGE from './age.js'; // v155
 import { RENAMES } from './renames.js';
 let carSaver = null; export const setCarSaver = f => { carSaver = f; }; // v132: la carriera usa lo stesso motore del campionato ma si salva a parte
 const KEY = 'spos_league_v1';
@@ -108,7 +109,7 @@ export function simulate(L, TEAMS, m, cup) { // cup = classifiche della coppa (v
         else if (p.role === 'DF') v += oppG ? -0.35 * oppG : 0.5; else if (p.role === 'MF') v -= 0.1 * oppG;
         if ((p.role === 'GK' || p.role === 'DF') && !oppG) s.cs = (s.cs || 0) + 1;
         v = Math.max(4, Math.min(9.5, Math.round(v * 2) / 2)); s.vt = (s.vt || 0) + v; s.nv = (s.nv || 0) + 1; s.as = (s.as || 0) + a0; ST.rate(S, T.key + '|' + p.name, v); } }
-    if (rnd() < 0.18) { const p = xi[1 + Math.floor(rnd() * 10)]; L.ps[T.key][p.name].inj = 1 + Math.floor(rnd() * 3); }
+    { const F = xi.slice(1), R = F.map(p => AGE.risk(p, L.ps[T.key][p.name])), sum = R.reduce((a, b) => a + b, 0); if (rnd() < 0.18 * sum / 10) { let x = rnd() * sum, i = 0; while (i < F.length - 1 && (x -= R[i]) > 0) i++; const p = F[i]; L.ps[T.key][p.name].inj = 1 + Math.floor(rnd() * 3) + AGE.longer(p, rnd); } } // v155: i piu' anziani rischiano di piu'
     if (rnd() < 0.07) { const p = xi[1 + Math.floor(rnd() * 10)]; L.ps[T.key][p.name].sus = 1; }
     for (let i = 0; i < 2; i++) if (rnd() < 0.5) { const p = xi[1 + Math.floor(rnd() * 10)]; yellow(L, T.key, p.name); }
   }

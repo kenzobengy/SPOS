@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v154';
+export const VERSION = 'v155';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -794,7 +794,8 @@ function foul(g, off, vic, behind) {
   g.pending = { type: inBox ? 'penalty' : 'freekick', team: vTeam, x: vic.x, z: vic.z, card, offender: off.id };
   g.events.push({ type: 'foul', offender: off.id, victim: vic.id, penalty: inBox }); if (inBox) pst(g, off).pc++;
   // v34: infortunio semplice: piu' probabile sui falli da dietro e su quelli da cartellino; resta fino a fine partita
-  if (g.cfg.injuries && !g.train && !vic.injured && vic.role !== 'GK' && !g.players.some(q => q.injured && q.team === vic.team) && rnd() < (behind ? 0.1 : 0.04) + (card ? 0.03 : 0) + (g.cfg.fatigue && (vic.en ?? 1) < 0.12 ? 0.08 : 0)) { // v86: piu' rari, come SWOS (~8% per contatto)
+  if (g.cfg.injuries && !g.train && !vic.injured && vic.role !== 'GK' && !g.players.some(q => q.injured && q.team === vic.team) && rnd() < ((behind ? 0.1 : 0.04) + (card ? 0.03 : 0) + (g.cfg.fatigue && (vic.en ?? 1) < 0.12 ? 0.08 : 0)) * (vic.risk || 1)) { // v155: nella carriera conta anche l'eta'
+    // v86: piu' rari, come SWOS (~8% per contatto)
     const grave = rnd() < 0.3; // v93: infortunio grave: esce in barella e non puo' continuare
     vic.injured = true; g.events.push({ type: 'injury', player: vic.id, grave });
     vic.state = 'down'; vic.st = 3.5; vic.hurt = 3.5; vic.vx = vic.vz = 0; // v36: resta a terra dolorante per qualche secondo
@@ -1244,7 +1245,7 @@ function applySubs(g) {
     g.subSeq.list.push({ L, grave: wasGrave, pid: p.id, team: q.team, outNum: old.num, outName: old.name, inNum: b.num, inName: b.name }); if (g.subSeq.phase !== 'start') { g.subSeq.phase = 'start'; g.subSeq.t = 0; } // v110: un cambio arrivato a scena iniziata: si riparte tutti insieme
     (g.outList = g.outList || []).push({ team: q.team, name: old.name, en: p.en ?? 1, inj: p.grave ? 3 : 0 }); // v93: per il campionato (condizione di chi esce)
     p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id; { const pr = p.price, po = p.pos; if (b.price != null) p.price = b.price; if (b.pos) p.pos = b.pos; b.price = pr; b.pos = po; delete p.gs; } /* v127: il portiere che entra para con la sua bravura (prima con quella di chi usciva) */ { const sk0 = p.skin; p.skin = b.skin; b.skin = sk0; }
-    p.injured = !!b.injured; p.hurt = 0; p.en = b.en ?? 1; p.subIn = true; p.cIn = b.en ?? 1; /* v96: chi entra parte dalla sua condizione (campionato) */ p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
+    p.injured = !!b.injured; p.hurt = 0; p.en = b.en ?? 1; p.subIn = true; p.cIn = b.en ?? 1; p.risk = b.risk; /* v96: chi entra parte dalla sua condizione (campionato) */ p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
     if (p.injOut) { p.off = false; p.injOut = false; p.x = -HW - 1; }
     else if (!wasGrave) { p.x = -(HW + 7); p.z = SUB_LINE.zIn; p.vx = p.vz = 0; } /* v104: chi entra aspetta fuori quadro il suo turno (cambi doppi e tripli: niente sovrapposizioni) */
     b.used = !C5; b.name = old.name; b.num = old.num; b.sk = old.sk; b.lk = old.lk; b.out = !C5; // v117: nel calcio a 5 chi esce puo' rientrare
