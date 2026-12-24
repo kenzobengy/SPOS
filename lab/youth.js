@@ -27,8 +27,28 @@ export function makeYouth(T) {
   });
   return out;
 }
+// v157: i predestinati: ragazzi inventati con lo stile dei campioni di una volta (nessuno e' una persona vera). cap = fin dove puo' arrivare ogni qualita'
+export const PRE = {
+  dieci: { role: 'MF', pos: 'M', t: 'numero 10 di una volta', q: 'Corre poco, ma vede passaggi che gli altri non vedono.', cap: { spd: 3, ctl: 7, pas: 7, sho: 6, fin: 5, pow: 3, tac: 2, hea: 3 } },
+  mezzala: { role: 'MF', pos: 'M', t: 'mezzala dal tiro potente', q: 'Da fuori area la porta trema.', cap: { spd: 5, ctl: 5, pas: 6, sho: 7, fin: 5, pow: 7, tac: 5, hea: 3 } },
+  ala: { role: 'MF', pos: 'RW', t: 'ala imprendibile', q: 'Quando parte sulla fascia, i terzini restano fermi.', cap: { spd: 7, ctl: 7, pas: 6, sho: 5, fin: 4, pow: 3, tac: 2, hea: 2 } },
+  libero: { role: 'DF', pos: 'D', t: 'libero elegante', q: 'Difende a testa alta e non si sporca mai la maglia.', cap: { spd: 4, ctl: 6, pas: 7, sho: 3, fin: 2, pow: 4, tac: 7, hea: 6 } },
+  mastino: { role: 'DF', pos: 'D', t: 'marcatore di ferro', q: 'Si attacca al suo uomo e non lo molla più.', cap: { spd: 6, ctl: 3, pas: 3, sho: 2, fin: 2, pow: 7, tac: 7, hea: 7 } },
+  bomber: { role: 'FW', pos: 'A', t: "bomber d'area", q: 'In partita non lo vedi, poi guardi il tabellino e ha segnato lui.', cap: { spd: 4, ctl: 4, pas: 3, sho: 6, fin: 7, pow: 6, tac: 2, hea: 7 } },
+  fantasista: { role: 'FW', pos: 'A', t: 'fantasista', q: 'Fa cose che non si insegnano.', cap: { spd: 5, ctl: 7, pas: 6, sho: 7, fin: 6, pow: 3, tac: 2, hea: 2 } },
+  gatto: { role: 'GK', pos: 'GK', t: 'portiere volante', q: 'Arriva su palloni che sembrano già in rete.', cap: {} } };
+const PN = { IT: ['Tullio Vittorio Renzo Nevio Loris Ivano Egidio Silvano', 'Brandolesi Carnevari Tessaroli Pontremoli Malaspini Guidalotti Ferrantelli Vignolari Olivastri Terraneri Passalacqui Belcastri'], EN: ['Alfie Stanley Clive Desmond Wilfred Rupert', 'Hathersage Winterbourn Coldwell Ashcombe Thornley Pemberley Larkfield Burnside'], ES: ['Anselmo Jacinto Fermin Evaristo Leandro Macario', 'Valdeolmos Montoril Cebrales Arroyuelo Robledales Quintanar Penalver Zarzales'], DE: ['Hartmut Gerold Volker Eckart Reinhold Lothar', 'Lindenbach Rosenthaler Wiesenthal Steinbrueck Falkenried Birkenau Eichstedt'.replace(' Birkenau', ' Ulmenried')], FR: ['Marius Honore Lucien Gaspard Firmin Auguste', 'Beaumarchal Montclair Rochefontaine Valcourt Deschanel Lavergnac Clairville'], NL: ['Wouter Gijs Joost Maarten Teunis Hendrik', 'Oosterdijk Waterlander Molenkamp Duinhoven Vliethoek Heideveld'] };
+export function makePre(land, taken, rnd = Math.random) { const ks = Object.keys(PRE), k = ks[Math.floor(rnd() * ks.length)], A = PRE[k], N = (PN[land] || PN.IT).map(s => s.split(' ')); let l, n = 0; do l = N[1][Math.floor(rnd() * N[1].length)]; while (taken.has(l.toUpperCase()) && n++ < 40);
+  const sk = {}; for (const q of SK) sk[q] = A.role === 'GK' ? (ROLE_W.GK[q] ? 2 : 1) : Math.max(0, Math.round((A.cap[q] || 0) * 0.42 + rnd() * 0.5)); const p = { name: l, full: N[0][Math.floor(rnd() * N[0].length)] + ' ' + l, num: 40 + Math.floor(rnd() * 9), role: A.role, pos: A.pos, sk, skin: 0, primavera: true, talent: 'g', xp: 0, games: 0, grown: [], pre: k, nat: 'N_' + ({ EN: 'INGHILTERRA', ES: 'SPAGNA', DE: 'GERMANIA', FR: 'FRANCIA', NL: 'OLANDA' }[land] || 'ITALIA') };
+  p.price = A.role === 'GK' ? 16 : priceOf(p); return p; }
+export function putPre(list, p) { let i = list.map(y => y.role).lastIndexOf(p.role); if (i < 0) i = list.length - 1; list[i] = p; return list; } // prende il posto del ragazzo dello stesso ruolo
+export function growPre(p, xp, act, rnd = Math.random) { // cresce con gli allenamenti e giocando, verso le qualita' del suo stile
+  p.xp = (p.xp || 0) + xp; const ups = [], cap = PRE[p.pre].cap; while (p.xp >= 2.6) { p.xp -= 2.6; if (p.role === 'GK') { if (p.price < 36) { p.price++; ups.push('gk'); } continue; }
+    const c = SK.filter(k => (p.sk[k] || 0) < cap[k]); if (!c.length) break; const w = k => (cap[k] - (p.sk[k] || 0)) * cap[k] + (act && act[k] ? act[k] : 0), tot = c.reduce((s, k) => s + w(k), 0); let x = rnd() * tot, k = c[0]; for (const q of c) { x -= w(q); if (x <= 0) { k = q; break; } } p.sk[k] = (p.sk[k] || 0) + 1; ups.push(k); }
+  if (ups.length) { p.grown = ups.filter(k => k !== 'gk').concat(p.grown || []).slice(0, 4); if (p.role !== 'GK') p.price = priceOf(p); } return ups; }
 // dopo una partita giocata: esperienza e (a volte) una qualita' che sale. act = { sho, pas, tac, hea } conteggi della partita
 export function grow(p, minutesShare, goals, act, rnd = Math.random) {
+  if (p.pre) { p.games = (p.games || 0) + 1; return growPre(p, 0.6 + 0.6 * minutesShare + goals * 0.5, act, rnd).filter(k => k !== 'gk'); }
   const T = TALENT[p.talent] || TALENT.n;
   p.games = (p.games || 0) + 1; p.xp = (p.xp || 0) + 0.6 + 0.6 * minutesShare + goals * 0.5;
   const ups = [];

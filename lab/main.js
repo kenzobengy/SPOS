@@ -37,6 +37,8 @@ import * as K from './career.js'; // v132 (LAB)
 import * as ST from './stats.js'; // v153
 import { TEAMS_NZ2, CONT } from './natworld.js'; // v154
 import * as AGE from './age.js'; // v155
+import { TONES, toneFor } from './tone.js'; // v157
+import { NATKEYS, NATOF, natIdx } from './nat2526.js';
 import { table as tableV, zonesOf, legend, center, title as tcase, initNames, softMenus } from './table.js'; // v152
 import { make as makeCarUI } from './carui.js';
 
@@ -1302,22 +1304,28 @@ function coachColors(t) { // v90: allenatore in giacca e pantaloni, cravatta e s
 }
 const JK_STRIPE = new THREE.BoxGeometry(0.022, 0.24, 0.03);
 const HAIR_DARK = [0x2b1a0e, 0x4a2c14, 0x151515, 0x3a2a1e, 0x6b4423]; // v132: nei dati di SWOS pelle 0 = chiaro coi capelli scuri: mai biondi o rossi a caso
+// v157: di che nazione e' un giocatore: in carriera ce l'ha scritto, altrimenti si legge dall'archivio
+let NATP = null; const teamName9 = {};
+function nationOf(p, teamName) {
+  if (p.nat) return p.nat; if (!NATP) { NATP = {}; for (const t of TEAMS) { teamName9[t.name] = t; const s = NATOF[t.key], L = t.p0 || t.players; if (s) L.forEach((q, i) => { const c = s[i]; if (c && c !== '.') { NATP[t.name + '|' + q.name] = NATKEYS[natIdx(c)]; } }); } }
+  const T = teamName9[teamName]; if (T && T.league === 'NZ2526F') return T.key; const q = T && T.players.find(x => x.name === p.name); return (q && q.nat) || NATP[teamName + '|' + p.name] || (p.primavera ? 'N_ITALIA' : null); }
 const nameHash = n => { let h = 7; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) % 1000003; return h; };
 function lookParams(p, teamName) { // v117: aspetto (pelle, capelli, taglio, barba) di un giocatore: lo stesso per il campo e per le faccine
   const coach = p.role === 'COACH';
   const lk0 = p.id + (p.look || 0), nh = nameHash(p.name), lk = p.name && p.role !== 'REF' && !coach ? nh : lk0; // v117: aspetto legato al nome (prima all'ordine in formazione: capelli che cambiavano)
-  const skin = p.skin != null ? SKIN_SW[p.skin][lk % SKIN_SW[p.skin].length] : SKIN[(lk * 7) % SKIN.length]; // v76: pelle dai dati di SWOS
+  const T9 = p.skin != null && p.role !== 'REF' && !coach ? toneFor(nationOf(p, teamName), p.skin, lk) : null, skin = p.tone != null ? TONES[p.tone] : T9 ? TONES[T9.tone] : p.skin != null ? SKIN_SW[p.skin][lk % SKIN_SW[p.skin].length] : SKIN[(lk * 7) % SKIN.length]; // v76, v157
   const L = p.role === 'REF' || coach ? null : lookFor(teamName, p.name);
-  let hair = p.hairCol != null ? p.hairCol : L ? HAIR_COL[L.h] : p.skin === 1 ? 0xd9b040 : p.skin === 2 ? 0x111111 : hairFor(skin, p.skin === 0 ? HAIR_DARK[(lk * 5 + 3) % HAIR_DARK.length] : HAIR_COLORS[(lk * 5 + 3) % HAIR_COLORS.length]);
+  let hair = p.hairCol != null ? p.hairCol : L ? HAIR_COL[L.h] : T9 && T9.hair != null ? T9.hair : p.skin === 1 ? 0xd9b040 : p.skin === 2 ? 0x111111 : hairFor(skin, p.skin === 0 ? HAIR_DARK[(lk * 5 + 3) % HAIR_DARK.length] : HAIR_COLORS[(lk * 5 + 3) % HAIR_COLORS.length]);
   if (L && Math.abs(lumOf(skin) - lumOf(hair)) < 30) hair = 0x141414;
-  const style = L ? L.s : ({ short: 'corti', buzz: 'rasati', long: 'lunghi', curly: 'ricci', bald: 'calvo' }[p.hairStyle] || (STYLE_FALLBACK.includes(p.hairStyle) || p.hairStyle === 'calvo' || p.hairStyle === 'coda' ? p.hairStyle : null) || (p.skin === 2 ? (lk % 3 ? 'rasati' : 'corti') : STYLE_FALLBACK[(lk * 3 + (p.team ? 2 : 0)) % STYLE_FALLBACK.length]));
+  let style = L ? L.s : ({ short: 'corti', buzz: 'rasati', long: 'lunghi', curly: 'ricci', bald: 'calvo' }[p.hairStyle] || (STYLE_FALLBACK.includes(p.hairStyle) || p.hairStyle === 'calvo' || p.hairStyle === 'coda' ? p.hairStyle : null) || (p.skin === 2 ? (lk % 3 ? 'rasati' : 'corti') : STYLE_FALLBACK[(lk * 3 + (p.team ? 2 : 0)) % STYLE_FALLBACK.length]));
   const beard = L ? L.b : (p.role !== 'REF' && !coach && (lk * 13 + 5) % 6 === 0 ? ['corta', 'pizzetto', 'barba'][lk % 3] : null);
-  return { lk, skin, hair, style, beard };
+  if (!L && p.hairStyle == null && T9 && T9.straight && (style === 'ricci' || style === 'medi')) style = 'riga';
+  return { lk, skin, hair, style, beard, eye: !!(T9 && T9.eye && p.tone == null) };
 }
 const FACE_CACHE = {};
 function faceIcon(p, teamName, team = 0) { // v117: faccina accanto al nome (pelle, capelli, taglio e barba uguali al giocatore in campo)
-  const q = { ...p, team }, k = [p.name, teamName, team, p.skin, p.hairStyle, p.hairCol].join('|'); if (FACE_CACHE[k]) return FACE_CACHE[k];
-  const { skin, hair, style, beard } = lookParams(q, teamName), cv = document.createElement('canvas'); cv.width = cv.height = 44; const c = cv.getContext('2d');
+  const q = { ...p, team }, k = [p.name, teamName, team, p.skin, p.hairStyle, p.hairCol, p.tone, p.nat].join('|'); if (FACE_CACHE[k]) return FACE_CACHE[k];
+  const { skin, hair, style, beard, eye } = lookParams(q, teamName), cv = document.createElement('canvas'); cv.width = cv.height = 44; const c = cv.getContext('2d');
   const hx = n => '#' + n.toString(16).padStart(6, '0');
   c.fillStyle = hx(skin); c.beginPath(); c.ellipse(22, 24, 13, 15, 0, 0, Math.PI * 2); c.fill();
   c.fillStyle = hx(hair);
@@ -1329,13 +1337,13 @@ function faceIcon(p, teamName, team = 0) { // v117: faccina accanto al nome (pel
   else if (style === 'ricci') { for (let i = 0; i < 9; i++) { const a = Math.PI + i * Math.PI / 8; c.beginPath(); c.arc(22 + Math.cos(a) * 13, 21 + Math.sin(a) * 13, 5, 0, Math.PI * 2); c.fill(); } }
   else cap(8);
   if (beard) { c.globalAlpha = beard === 'corta' ? 0.45 : 0.95; c.beginPath(); if (beard === 'pizzetto') c.ellipse(22, 37, 4, 3.5, 0, 0, Math.PI * 2); else { c.ellipse(22, 31, 12.5, 9, 0, 0.1, Math.PI - 0.1); c.lineTo(10, 28); c.ellipse(22, 29, 12, 4, 0, Math.PI, 0, true); } c.fill(); c.globalAlpha = 1; }
-  c.fillStyle = '#1a1a1a'; c.beginPath(); c.arc(17, 25, 1.6, 0, Math.PI * 2); c.arc(27, 25, 1.6, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#1a1a1a'; c.beginPath(); if (eye) { c.ellipse(17, 25, 1.9, 1.25, 0, 0, Math.PI * 2); c.ellipse(27, 25, 1.9, 1.25, 0, 0, Math.PI * 2); } else { c.arc(17, 25, 1.6, 0, Math.PI * 2); c.arc(27, 25, 1.6, 0, Math.PI * 2); } c.fill();
   return (FACE_CACHE[k] = cv.toDataURL());
 }
 function makePlayerMesh(p, forceColors, opts = {}) {
   const coach = p.role === 'COACH';
   const c = forceColors || (p.role === 'GK' ? GK_COLORS[p.team] : TEAM_COLORS[p.team]);
-  const { lk, skin, hair, style, beard } = lookParams(p, p.teamName || (game && game.teams[p.team] && game.teams[p.team].name));
+  const { lk, skin, hair, style, beard, eye } = lookParams(p, p.teamName || (game && game.teams[p.team] && game.teams[p.team].name));
   // v149: altezza e corporatura vere (solo estetica: il gioco non cambia); arbitri e allenatori come prima
   const bd9 = p.name && p.role !== 'REF' && !coach ? bodyFor(p.teamName || (game && game.teams[p.team] && game.teams[p.team].name), p.name, p.role) : null;
   const tall = bd9 ? bd9.h / 182 : 1, wide = bd9 ? Math.max(0.9, Math.min(1.13, 1 + (bd9.w / (bd9.h * bd9.h / 1e4) - 23) * 0.04)) : 1;
@@ -1413,8 +1421,8 @@ function makePlayerMesh(p, forceColors, opts = {}) {
   mesh(GEO.ear, skin, headG, -0.198, 0, -0.01); mesh(GEO.ear, skin, headG, 0.198, 0, -0.01);
   mesh(GEO.nose, skin, headG, 0, -0.02, 0.2);
   for (const sx of [-0.068, 0.068]) {
-    mesh(GEO.eye, 0xffffff, headG, sx, 0.035, 0.172).scale.set(1.2, 1, 0.6);
-    mesh(GEO.eye, 0x1a1a1a, headG, sx, 0.035, 0.19).scale.set(0.55, 0.65, 0.4);
+    mesh(GEO.eye, 0xffffff, headG, sx, 0.035, 0.172).scale.set(1.2, eye ? 0.8 : 1, 0.6);
+    mesh(GEO.eye, 0x1a1a1a, headG, sx, 0.035, 0.19).scale.set(0.55, eye ? 0.58 : 0.65, 0.4);
     mesh(GEO.brow, style === 'calvo' ? 0x3a2a1e : hair, headG, sx, 0.088, 0.184).rotation.z = sx > 0 ? -0.12 : 0.12;
   }
   mesh(GEO.mouth, 0x7a2e24, headG, 0, -0.085, 0.178);
@@ -3299,9 +3307,9 @@ $('stleague').addEventListener('click', () => {
     const up = Y.grow(y, share, goals, lgPlaying.act[y.name]); if (up.length) ups.push(`${y.name.toUpperCase()} (PRIMAVERA) MIGLIORA: ${up.map(k => SK_IT[k] + ' ↑').join(', ')}`);
   }
   { // v110: lo scout segnala un ragazzo della Primavera da tenere d'occhio (se e' migliorato, o ogni tre giornate il piu' promettente)
-    const Yl = (league.youth && league.youth[league.me]) || [], rank = y => (y.talent === 'g' ? 3 : y.talent === 'p' ? 2 : 1) * 10 + (y.grown ? y.grown.length : 0) + S.SKILLS.reduce((a, k) => a + (y.sk[k] || 0), 0) / 10;
+    const Yl = (league.youth && league.youth[league.me]) || [], rank = y => (y.pre ? 100 : 0) + (y.talent === 'g' ? 3 : y.talent === 'p' ? 2 : 1) * 10 + (y.grown ? y.grown.length : 0) + S.SKILLS.reduce((a, k) => a + (y.sk[k] || 0), 0) / 10;
     const grew = Yl.filter(y => ups.some(u => u.startsWith(y.name.toUpperCase()))), pick = (grew.length ? grew : (league.round % 3 === 0 ? Yl : [])).slice().sort((a, b) => rank(b) - rank(a))[0];
-    if (pick && !(league.scout && league.scout.name === pick.name && league.round - league.scout.round < 3)) league.scout = { name: pick.name, round: league.round, why: grew.includes(pick) ? 'è migliorato' : Y.talentStars(pick) ? 'ha talento ' + Y.talentStars(pick) : 'sta crescendo' }; }
+    if (pick && !(league.scout && league.scout.name === pick.name && league.round - league.scout.round < 3)) league.scout = { name: pick.name, round: league.round, why: grew.includes(pick) ? 'è migliorato' : pick.pre ? 'è un predestinato: ' + Y.PRE[pick.pre].t : Y.talentStars(pick) ? 'ha talento ' + Y.talentStars(pick) : 'sta crescendo' }; }
   LG.save(league);
   lgPlaying = null; match.league = false; started = false; showLeague();
   if (ups.length) message(ups.join(' · '), 4);
@@ -3395,7 +3403,7 @@ function luRender0() { // v81: tutti i moduli a vista e il campetto con i giocat
   document.querySelectorAll('.spb').forEach(b => b.addEventListener('click', () => { luSP = luSP === b.dataset.k ? null : b.dataset.k; luPick = -1; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); }));
   $('lineup').classList.toggle('spmode', !!luSP);
   const row = (p, i) => { const inj = !!LU.inj[p.name], s = p.sk, sr = slotRole(i), oop = sr && sr !== p.role;
-    return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${S.C5 && i < 5 ? (i === 0 ? 'POR' : ({ CENTRALE: 'CEN', 'LATERALE SX': 'LAT', 'LATERALE DX': 'LAT', PIVOT: 'PIV' })[S.C5_ROLES[LU.c5tac][i - 1]]) : sr && sr !== p.role ? ROLE_IT[sr] : roleTxt(p)}</span><img class="face" src="${faceIcon(p, teamByKey(LU.me).name)}" alt=""><span class="nm">${isTagged(teamByKey(LU.me).name, p.name) ? '<span class="tagm">◆</span>' : ''}${p.name}${LU.pk === p.name ? '<i class="spt">RIG</i>' : ''}${LU.fk === p.name ? '<i class="spt">PUN</i>' : ''}${p.primavera ? `<span class="yt">PRIM.${Y.talentStars(p) ? ' ' + Y.talentStars(p) : ''}</span>${p.grown && p.grown.length ? `<span class="up">${SK_IT[p.grown[0]].slice(0, 4)} ↑</span>` : ''}` : ''}${oop ? `<span class="oop" title="fuori ruolo: e' un ${roleTxt(p)}">! ${roleTxt(p)}</span>` : ''}${inj ? ` <span class="ij">✚ ${LU.inj[p.name] === 1 ? '' : LU.inj[p.name]}</span>` : ''}</span><span class="sk">${p.role === 'GK' ? `<b class="pkr">R${S.pkRate(p)}</b>` : luSP ? `<b class="bigt">T${s.sho}</b>` : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span>${leagueBadge(p)}</button>`; };
+    return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${S.C5 && i < 5 ? (i === 0 ? 'POR' : ({ CENTRALE: 'CEN', 'LATERALE SX': 'LAT', 'LATERALE DX': 'LAT', PIVOT: 'PIV' })[S.C5_ROLES[LU.c5tac][i - 1]]) : sr && sr !== p.role ? ROLE_IT[sr] : roleTxt(p)}</span><img class="face" src="${faceIcon(p, teamByKey(LU.me).name)}" alt=""><span class="nm">${isTagged(teamByKey(LU.me).name, p.name) ? '<span class="tagm">◆</span>' : ''}${p.name}${LU.pk === p.name ? '<i class="spt">RIG</i>' : ''}${LU.fk === p.name ? '<i class="spt">PUN</i>' : ''}${p.pre ? ' ⭐' : ''}${p.primavera ? `<span class="yt">PRIM.${Y.talentStars(p) ? ' ' + Y.talentStars(p) : ''}</span>${p.grown && p.grown.length ? `<span class="up">${SK_IT[p.grown[0]].slice(0, 4)} ↑</span>` : ''}` : ''}${oop ? `<span class="oop" title="fuori ruolo: e' un ${roleTxt(p)}">! ${roleTxt(p)}</span>` : ''}${inj ? ` <span class="ij">✚ ${LU.inj[p.name] === 1 ? '' : LU.inj[p.name]}</span>` : ''}</span><span class="sk">${p.role === 'GK' ? `<b class="pkr">R${S.pkRate(p)}</b>` : luSP ? `<b class="bigt">T${s.sho}</b>` : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span>${leagueBadge(p)}</button>`; };
   const NSU = S.C5 ? 5 : 11, NBU = S.C5 ? 7 : 5; // v117: calcio a 5: 5 titolari e 7 in panchina
   { const ok = !S.C5 && !LU.c5 && (LU.friendly || LU.league ? LU.opp : cup && cup.next && cup.next.opp), O = ok && teamByKey(ok), tk = O && (S.TACTICS[O.tactic] ? O.tactic : '442'); // v127: modulo dell'avversario
     $('luopp').textContent = O ? `MODULO AVVERSARIO (${O.name}): ${S.TACTICS[tk].name}` : ''; }

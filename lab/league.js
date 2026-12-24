@@ -2,7 +2,7 @@
 import * as ST from './stats.js'; // v153
 // calendario all'italiana, classifica, marcatori, condizione fisica che si trascina tra le giornate,
 // forma (frecce), infortuni e squalifiche. Il salvataggio e' nel browser (localStorage).
-import { makeYouth } from './youth.js';
+import { makeYouth, makePre, putPre } from './youth.js';
 import * as AGE from './age.js'; // v155
 import { RENAMES } from './renames.js';
 let carSaver = null; export const setCarSaver = f => { carSaver = f; }; // v132: la carriera usa lo stesso motore del campionato ma si salva a parte
@@ -31,7 +31,7 @@ export function newLeague(TEAMS, myKey, short) {
     const T = TEAMS.find(t => t.key === k);
     L.ps[k] = {}; for (const p of T.players) L.ps[k][p.name] = { c: 1, f: Math.round((rnd() - 0.5) * 2), inj: 0, sus: 0, yel: 0, g: 0, ap: 0 };
   }
-  ensureYouth(L, TEAMS); save(L); return L;
+  ensureYouth(L, TEAMS); if (rnd() < 0.4) { const T = TEAMS.find(t => t.key === myKey), lg = T.league.slice(0, 2), y = makePre(lg === 'LL' ? 'ES' : lg, new Set(T.players.map(p => p.name.toUpperCase())), rnd); putPre(L.youth[myKey], y); L.ps[myKey][y.name] = { c: 1, f: 0, inj: 0, sus: 0, yel: 0, g: 0, ap: 0 }; L.scout = { name: y.name, round: 0, why: 'è un predestinato' }; } /* v157 */ save(L); return L;
 }
 // v100: Primavera: 5 ragazzi per squadra, salvati nel campionato (crescono partita dopo partita)
 export function ensureYouth(L, TEAMS) {

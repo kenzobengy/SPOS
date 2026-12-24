@@ -1,6 +1,34 @@
 // v136: inglese. I testi restano in italiano nel gioco; se la lingua e' l'inglese ogni scritta che compare sulla pagina viene tradotta al volo.
 // Righe «italiano=inglese»; {} = un pezzo qualsiasi (viene tradotto anche lui), {n} = un numero. Le maiuscole seguono l'originale.
 const TXT = `
+molto chiara=very light
+dorata=golden
+olivastra=olive
+ambrata=amber
+molto scura=very dark
+predestinato: {}=born star: {}
+predestinato=born star
+in primavera c'è un predestinato: {}, {}. «{}»=There is a born star in the youth team: {}, {}. «{}»
+è un ragazzo inventato con lo stile dei campioni di una volta. cresce con gli allenamenti, di più con la settimana intensa e se lo fai giocare.=He is an invented youngster with the style of the champions of the past. He grows with training, more in intense weeks and if you play him.
+ci vogliono circa due stagioni perché diventi forte. dopo tre anni in primavera, se non lo promuovi, se ne va.=He needs about two seasons to become strong. After three years in the youth team, if you do not promote him, he leaves.
+{} non è stato portato in prima squadra: lascia la primavera e se ne va.={} was not promoted to the first team: he leaves the youth team.
+numero 10 di una volta=old-style number 10
+mezzala dal tiro potente=midfielder with a powerful shot
+ala imprendibile=unstoppable winger
+libero elegante=elegant sweeper
+marcatore di ferro=iron marker
+bomber d'area=penalty-area striker
+fantasista=playmaker forward
+portiere volante=flying goalkeeper
+corre poco, ma vede passaggi che gli altri non vedono.=He runs little, but sees passes nobody else sees.
+da fuori area la porta trema.=From outside the box the goal shakes.
+quando parte sulla fascia, i terzini restano fermi.=When he takes off down the wing, full-backs stand still.
+difende a testa alta e non si sporca mai la maglia.=He defends with his head up and never gets his shirt dirty.
+si attacca al suo uomo e non lo molla più.=He sticks to his man and never lets go.
+in partita non lo vedi, poi guardi il tabellino e ha segnato lui.=You do not notice him, then you check the score sheet and he has scored.
+fa cose che non si insegnano.=He does things that cannot be taught.
+arriva su palloni che sembrano già in rete.=He reaches balls that already look in.
+«{}»=«{}»
 spiegazione=explanation
 i giocatori tornano freschi, ma qualcuno perde un po' di forma.=Players come back fresh, but some lose a little form.
 usalo se giochi di nuovo tra pochi giorni o se sono stanchi.=Use it if you play again in a few days or if they are tired.

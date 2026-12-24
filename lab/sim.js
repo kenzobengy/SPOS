@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v156';
+export const VERSION = 'v157';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -246,7 +246,7 @@ export function createGame(cfgOverrides = {}) {
     g.teams[t].name = T.name; g.teams[t].key = T.key; g.teams[t].pk = T.pk || null; g.teams[t].fk = T.fk || null; // v109
     const NS = C5 ? 5 : 11, PL = g.players.filter(p => p.team === t);
     const slots = C5 ? C5_IDS.map(k => PL[k]) : PL; // v117: nel calcio a 5 i primi 5 della formazione vanno nei 5 posti in campo
-    slots.forEach((p, i) => { const d = T.players[i]; if (!d) return; p.name = d.name; p.num = d.num; p.sk = { ...d.sk }; p.pos = d.pos; p.price = d.price; p.skin = d.skin; if (d.hairCol != null) { p.hairCol = d.hairCol; p.hairStyle = d.hairStyle; } /* v132: il tuo giocatore */ if (d.injured) p.injured = true; if (T.offIdx && T.offIdx.includes(i)) { p.off = true; p.c5out = true; } });
+    slots.forEach((p, i) => { const d = T.players[i]; if (!d) return; p.name = d.name; p.num = d.num; p.sk = { ...d.sk }; p.pos = d.pos; p.price = d.price; p.skin = d.skin; if (d.hairCol != null) { p.hairCol = d.hairCol; p.hairStyle = d.hairStyle; } if (d.tone != null) p.tone = d.tone; /* v132: il tuo giocatore */ if (d.injured) p.injured = true; if (T.offIdx && T.offIdx.includes(i)) { p.off = true; p.c5out = true; } });
     if (C5) PL.forEach((p, i) => { if (!C5_IDS.includes(i)) { p.off = true; p.c5out = true; p.name = '-'; } });
     g.bench[t] = T.players.slice(NS, NS + (C5 ? 7 : 5)).map(d => d).sort((a, b) => ({ GK: 0, DF: 1, MF: 2, FW: 3 }[a.role] ?? 2) - ({ GK: 0, DF: 1, MF: 2, FW: 3 }[b.role] ?? 2)).map((d, i) => /* v125: panchina in ordine di ruolo: portiere, difensori, centrocampisti, attaccanti */ ({ name: d.name, num: d.num, role: d.role, pos: d.pos, price: d.price, sk: { ...d.sk }, skin: d.skin, injured: !!d.injured, used: false, lk: 60 + t * 11 + i * 5 }));
     if (T.tactic && TACTICS[T.tactic] && !(t === 0 && cfg.humanTactic)) setTactic(g, t, T.tactic);
@@ -1245,7 +1245,7 @@ function applySubs(g) {
     g.subSeq.list.push({ L, grave: wasGrave, pid: p.id, team: q.team, outNum: old.num, outName: old.name, inNum: b.num, inName: b.name }); if (g.subSeq.phase !== 'start') { g.subSeq.phase = 'start'; g.subSeq.t = 0; } // v110: un cambio arrivato a scena iniziata: si riparte tutti insieme
     (g.outList = g.outList || []).push({ team: q.team, name: old.name, en: p.en ?? 1, inj: p.grave ? 3 : 0 }); // v93: per il campionato (condizione di chi esce)
     p.name = b.name; p.num = b.num; p.sk = b.sk; p.look = b.lk - p.id; { const pr = p.price, po = p.pos; if (b.price != null) p.price = b.price; if (b.pos) p.pos = b.pos; b.price = pr; b.pos = po; delete p.gs; } /* v127: il portiere che entra para con la sua bravura (prima con quella di chi usciva) */ { const sk0 = p.skin; p.skin = b.skin; b.skin = sk0; }
-    p.injured = !!b.injured; p.hurt = 0; p.en = b.en ?? 1; p.subIn = true; p.cIn = b.en ?? 1; p.risk = b.risk; /* v96: chi entra parte dalla sua condizione (campionato) */ p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
+    p.injured = !!b.injured; p.hurt = 0; p.en = b.en ?? 1; p.subIn = true; p.cIn = b.en ?? 1; p.risk = b.risk; p.tone = b.tone; /* v96: chi entra parte dalla sua condizione (campionato) */ p.yellow = 0; if (p.state === 'down') p.state = 'run'; b.injured = false;
     if (p.injOut) { p.off = false; p.injOut = false; p.x = -HW - 1; }
     else if (!wasGrave) { p.x = -(HW + 7); p.z = SUB_LINE.zIn; p.vx = p.vz = 0; } /* v104: chi entra aspetta fuori quadro il suo turno (cambi doppi e tripli: niente sovrapposizioni) */
     b.used = !C5; b.name = old.name; b.num = old.num; b.sk = old.sk; b.lk = old.lk; b.out = !C5; // v117: nel calcio a 5 chi esce puo' rientrare

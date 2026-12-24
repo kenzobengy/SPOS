@@ -6,7 +6,7 @@ import * as W from './world.js';
 import * as ST from './stats.js';
 import { CONT } from './natworld.js'; // v154
 import * as AGE from './age.js'; // v155
-import { makeYouth, FIRST, LAST, ROLE_W } from './youth.js';
+import { makeYouth, FIRST, LAST, ROLE_W, PRE, makePre, putPre, growPre } from './youth.js';
 const rnd = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const KEYS = { coach: 'spos_career_v1', player: 'spos_career_pl_v1', ct: 'spos_ct_v1' }; let mute = false; // v155: ct = prova da commissario tecnico (LAB)
 // v133: sei nazioni con prima e seconda serie; up = promosse e retrocesse, c1 e c2 = posti nelle due coppe europee
@@ -190,7 +190,7 @@ export function startSeason(C) {
   const L = { v: 1, nm: 132, car: C.mode, me: C.me, comp: div, round: 0, rounds: robin(shuffle(C.comp[div])), table: {}, scorers: {}, assists: {}, rat: {}, last: [], ps: {}, hist: [], youth: oldYouth || {} };
   if (oldOrder) L.squadOrder = oldOrder; if (tactic) L.tactic = tactic;
   for (const T of Tm) { L.table[T.key] = emptyRow(); L.ps[T.key] = {}; for (const p of T.players) L.ps[T.key][p.name] = freshPs(); }
-  youthFor(C, L); LG.ensureYouth(L, TEAMS); C.L = L;
+  youthFor(C, L); LG.ensureYouth(L, TEAMS); C.L = L; const preNew = preSeason(C, L);
   if (C.pl) { fitName(C); L.ps[C.me][C.pl.name] = freshPs(); }
   const back = []; for (const b of C.natBack || []) { const p = byKey[C.me].players.find(q => q.pid === b.pid), s = p && L.ps[C.me][p.name]; if (s) { s.c = Math.min(s.c, b.c); s.inj = Math.max(s.inj, b.inj); back.push(p.name + (b.inj ? ' (infortunato)' : '')); } } C.natBack = []; C.wc = null; if (C.nq && C.nq.k === C.natJob && C.mode === 'coach') { const Q = C.nq; Q.st = {}; Q.was = null; Q.pv = Q.pre = Q.out = Q.swap = null; Q.stage = 'q'; Q.ids = []; Q.ids = autoIds(C, 16); Q.todo = true; W.nationsNow(); } // v154: chi torna dal torneo d'estate
   C.cs = {}; C.other = {}; for (const d in C.comp) if (d !== div) C.other[d] = freshDiv(C.comp[d]);
@@ -204,9 +204,18 @@ export function startSeason(C) {
   if (C.nt && (C.nt.win || C.nt.end <= C.year)) C.nt = null; C.pos = 0; addFinals(C); C.obj = objective(C); C.trust = C.mode === 'player' ? C.trust : 60; C.week = null; C.done = false; C.fired = false; C.offers = null; C.recap = null; C.tenure = 0; C.last = null; C.call = null; C.callPos = -1;
   if (C.pl) C.pl.sea = { ap: 0, pr: 0, g: 0, a: 0, vt: 0, nv: 0 };
   C.news = [{ y: C.year, t: `Comincia la stagione ${C.year}/${(C.year + 1) % 100}: ${DIV_NAME[div]}.` }];
+  if (C.preBye) { news(C, `${C.preBye} non è stato portato in prima squadra: lascia la Primavera e se ne va.`); C.preBye = null; }
+  if (preNew) news(C, `In Primavera c'è un predestinato: ${preNew.full}, ${PRE[preNew.pre].t}. «${PRE[preNew.pre].q}»`);
   if (back.length && C.mode === 'coach') news(C, `Tornano stanchi dalle nazionali: ${back.slice(0, back.length === 7 ? 5 : 6).join(', ')}${back.length > 6 ? ` e altri ${back.length === 7 ? 2 : back.length - 6}` : ''}.`);
   advance(C); saveC(C);
 }
+function preSeason(C, L) { // v157: ogni tanto in Primavera spunta un predestinato (uno alla volta)
+  if (C.mode !== 'coach' || C.trial || C.idle) return null; const Yo = L.youth[C.me] = (L.youth[C.me] || []).slice(); let y = C.preKeep && C.preKeep.k === C.me ? C.preKeep.y : null, nw = false; C.preKeep = null; let bye = y && C.season - (y.since || C.season) >= 3 ? y : Yo.find(q => q.pre && C.season - (q.since || C.season) >= 3); if (bye) { C.preBye = bye.full; const i = Yo.indexOf(bye); if (i >= 0) { const T = makeYouth({ ...byKey[C.me], key: C.me + '-r' + C.season }), z = T.find(q => q.role === bye.role && !Yo.some(k => k.name === q.name)); if (z) Yo[i] = z; else Yo.splice(i, 1); if (z) L.ps[C.me][z.name] = L.ps[C.me][z.name] || freshPs(); } y = null; } if (!y) { if (Yo.some(q => q.pre) || rnd() > 0.4) return null; y = makePre(natOf(C), new Set([...byKey[C.me].players, ...Yo].map(p => p.name.toUpperCase())), rnd); y.since = C.season; nw = true; }
+  const old = new Set(Yo.map(q => q.name)); putPre(Yo, y); for (const n of old) if (!Yo.some(q => q.name === n) && !byKey[C.me].players.some(p => p.name === n)) delete L.ps[C.me][n]; L.ps[C.me][y.name] = L.ps[C.me][y.name] || freshPs(); return nw ? y : null; }
+function preWeek(C, choice) { // cresce con gli allenamenti: di piu' se la settimana e' intensa e se ha giocato
+  if (C.mode !== 'coach' || C.idle) return ''; const ps = C.L.ps[C.me], out = [], xp = n => ({ riposo: 0.3, normale: 0.6, duro: 1 }[choice]) + (ps[n] && ps[n]._pl ? 0.5 : 0), IT = { spd: 'velocità', ctl: 'controllo', pas: 'passaggio', sho: 'tiro', fin: 'finalizzazione', pow: 'potenza', tac: 'contrasto', hea: 'testa', gk: 'parate' }; let re = false;
+  const up = (p, u) => { if (u.length) out.push(` ${p.name} (predestinato) migliora: ${u.map(k => IT[k]).join(', ')}.`); };
+  for (const y of (C.L.youth || {})[C.me] || []) if (y.pre) up(y, growPre(y, xp(y.name))); for (const c of W.custMine(C)) if (c.b.pre) { const u = growPre(c.b, xp(c.b.name)); if (u.length) re = true; up(c.b, u); } if (re) W.redo(C.me); return out.join(''); }
 function youthFor(C, L) { if (C.season >= 4) for (const k in L.table) if (!L.youth[k]) L.youth[k] = makeYouth({ ...byKey[k], key: k + '-' + Math.floor((C.season - 1) / 3) }); } // ragazzi nuovi
 const freshPs = () => ({ c: 1, f: Math.round((rnd() - 0.5) * 2), inj: 0, sus: 0, yel: 0, g: 0, ap: 0 });
 
@@ -291,7 +300,7 @@ export function doWeek(C, choice) { // recupero dalla partita prima (in settiman
   if (C.mode === 'coach') msg = hurt ? `${hurt} si è fatto male in allenamento.` : choice === 'riposo' ? 'Squadra più riposata.' : up ? '' : 'Settimana tranquilla.';
   if (C.mode === 'coach') { const P = L.ps[C.me], lst = a => a.slice(0, 5).join(', ') + (a.length > 5 ? ` e altri ${a.length - 5}` : ''), U = Object.keys(was).filter(n => P[n].f > was[n]), D = Object.keys(was).filter(n => P[n].f < was[n]); msg = [msg, U.length ? `In crescita: ${lst(U)}.` : '', D.length ? `In calo: ${lst(D)}.` : ''].filter(Boolean).join(' '); } // v152: con i nomi
   else { const P = C.pl, s = L.ps[C.me][P.name]; if (choice === 'riposo') { P.wear = Math.max(0, P.wear - 0.45); s.c = clamp(s.c + 0.2, 0, 1); msg = 'Sei più riposato.'; } else if (choice === 'normale') { addXp(P, 1.1); msg = 'Hai lavorato sulle tue qualità.'; } else { P.wear += 0.5; s.c = clamp(s.c - 0.1, 0.25, 1); const d = 0.8 + rnd() * 1.6; C.trust = clamp(C.trust + d, 0, 100); msg = d > 1.8 ? 'L\'allenatore ti ha fatto i complimenti.' : 'L\'allenatore ti ha visto lavorare.'; } }
-  if (ach.length) msg += C.pl ? ' Ti senti acciaccato: troppe partite di fila.' : ` Acciaccati: ${ach.join(', ')}.`; C.wkOnce = null; C.week = choice; C.weekMsg = msg; saveC(C); return msg;
+  msg += preWeek(C, choice); if (ach.length) msg += C.pl ? ' Ti senti acciaccato: troppe partite di fila.' : ` Acciaccati: ${ach.join(', ')}.`; C.wkOnce = null; C.week = choice; C.weekMsg = msg; saveC(C); return msg;
 }
 // ---------- fine partita ----------
 // mine = { gf, ga, goals, players, ratings, win } dal gioco; null = partita simulata
@@ -454,7 +463,7 @@ export function nextSeason(C) {
   if (gone.length && C.mode === 'coach' && !C.idle) notes.push(`Si ritirano ${gone.map(p => was.get(p.pid).name).join(', ')}; dai giovani arrivano ${gone.map(p => p.name).join(', ')}.`);
   const tr = W.cpuMarket(C, 60); if (tr.length) notes.push(`Mercato estivo: ${tr.slice(0, 4).map(x => `${x.p.name} da ${nm(x.a)} a ${nm(x.b)}`).join('; ')}.`);
   if (C.pl) { const t = agePlayer(C); if (t) notes.push(t); C.trust = clamp(C.trust * 0.55 + joinTrust(C, C.me) * 0.45, 5, 100); }
-  if (C.L.youth && C.season % 3 === 1) C.L.youth = {}; // ogni tre anni la Primavera cambia
+  if (C.L.youth && C.season % 3 === 1) { const y = (C.L.youth[C.me] || []).find(q => q.pre); C.preKeep = y ? { k: C.me, y } : null; C.L.youth = {}; } // ogni tre anni la Primavera cambia
   startSeason(C); if (C.mode === 'coach' && !C.idle) { W.finSeason(C); if (inEuro(C, C.cups.C1)) W.add(C, 'cup', C.fin.w0 * 0.16); else if (inEuro(C, C.cups.C2)) W.add(C, 'cup', C.fin.w0 * 0.08); }
   for (const t of notes.reverse()) news(C, t); saveC(C);
 }
