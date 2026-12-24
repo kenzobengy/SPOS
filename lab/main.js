@@ -36,6 +36,7 @@ import * as LG from './league.js';
 import * as Y from './youth.js';
 import * as I18N from './i18n.js';
 import * as K from './career.js'; // v132 (LAB)
+import { table as tableV, zonesOf, legend, center, title as tcase, initNames, softMenus } from './table.js'; // v152
 import { make as makeCarUI } from './carui.js';
 
 const { W, L } = S.PITCH;
@@ -2729,12 +2730,13 @@ function showMenu(name) {
   menuName = name;
   const env = !!name && (MENU_ENV.includes(name) || (name === 'options' && !matchLive()));
   document.body.classList.toggle('menuenv', env);
-  try { const md = !env ? '' : ['leagueview', 'lghist', 'car', 'career'].includes(name) || (name === 'lineup' && LU && LU.league) || (name === 'teamsel' && tsMode === 'league') ? 'league'
+  try { const md = !env ? '' : ['car', 'career'].includes(name) || (name === 'lineup' && LU && LU.car) ? 'career' : ['leagueview', 'lghist'].includes(name) || (name === 'lineup' && LU && LU.league) || (name === 'teamsel' && tsMode === 'league') ? 'league'
       : ['cupview', 'compopts'].includes(name) || (name === 'lineup' && LU && !LU.league && !LU.friendly && !LU.train) || (name === 'teamsel' && tsMode === 'cup') ? 'cup'
       : name === 'train' || (LU && LU.train && ['lineup', 'pitchsel'].includes(name)) ? 'train'
       : ['pitchsel', 'lineup'].includes(name) || (name === 'teamsel' && tsMode === 'friendly') ? 'friendly' : ''; // v117: sfondo secondo la modalita'
-    for (const k of ['league', 'cup', 'friendly', 'train']) document.body.classList.toggle('bg-' + k, md === k);
-    const mbl = document.querySelector('#menubg .mbl'); if (mbl) mbl.textContent = { league: ['car', 'career'].includes(name) || (LU && LU.car) ? 'CARRIERA' : 'CAMPIONATO', cup: 'COPPA', friendly: 'AMICHEVOLE', train: 'ALLENAMENTO' }[md] || 'SUPER PEPPE'; } catch (e) {}
+    for (const k of ['league', 'cup', 'friendly', 'train', 'career']) document.body.classList.toggle('bg-' + k, md === k);
+    if (env && !['present', 'quitask'].includes(name)) { const th = name === 'compopts' ? (compBack === 'leagueview' ? 'league' : 'cup') : md; for (const k of ['league', 'cup', 'career']) document.body.classList.toggle('th-' + k, th === k); } // v152: il colore della modalita' resta anche in pausa e a fine partita
+    const mbl = document.querySelector('#menubg .mbl'); if (mbl) mbl.textContent = { career: 'CARRIERA', league: 'CAMPIONATO', cup: 'COPPA', friendly: 'AMICHEVOLE', train: 'ALLENAMENTO' }[md] || 'SUPER PEPPE'; } catch (e) {}
   const mus = env || (!!name && started && !!game && (name === 'pause' || name === 'stats' || name === 'pagelle' || name === 'soorder' || name === 'htsubs' || ((name === 'bench' || name === 'options') && (prevMenu === 'pause' || prevMenu === 'stats')))); // v109: musica anche in pausa, all'intervallo e a fine partita
   const trk = mus ? (env ? menuMus0 : gameMus) : null;
   if ((mus !== musWant || (trk && trk !== menuMus)) && !(name === 'present' && !musWant)) menuMusic(mus, trk);
@@ -2858,11 +2860,12 @@ function carBehind() { if (carCam != null) return; carCam = settings.camera; set
 function carEnd() { carSel = null; if (carCam != null) { if (settings.camera !== 'behind') settings.carCam = settings.camera; else delete settings.carCam; settings.camera = carCam; carCam = null; delete settings.camBack; saveSettings(); resize(); } }
 // ---------- v132 (LAB): carriera: schermate in carui.js, motore in career.js ----------
 const shirtUrl = {};
+const shirtOf = k => shirtUrl[k] || (shirtUrl[k] = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 52; paintShirt(cv.getContext('2d'), kitCols(teamByKey(k).home), 52, 52); return cv.toDataURL(); })());
 const carUI = makeCarUI({ $, TEAMS, team: teamByKey, message: (...a) => message(...a), get SK_IT() { return SK_IT; },
   show: keep => { const f = focusIdx.car || 0, y = $('carbody').scrollTop; showMenu('car'); focusIdx.car = keep ? f : 0; renderFocus(); $('carbody').scrollTop = keep ? y : 0; },
   menu: () => { league = null; showMenu('menu'); }, download: (blob, name) => dlBlob(blob, name), train: C => { league = C.L; trLeague = true; trFrom = 'car'; openTrain(); }, play: (C, st) => careerPlay(C, st),
   trial: () => { carFrom = 'car'; renderCareer(); showMenu('career'); focusIdx.career = 0; renderFocus(); },
-  shirt: k => shirtUrl[k] || (shirtUrl[k] = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 52; paintShirt(cv.getContext('2d'), kitCols(teamByKey(k).home), 52, 52); return cv.toDataURL(); })()),
+  shirt: shirtOf,
   face: p => faceIcon({ ...p, id: 0 }, 'CARRIERA') });
 let carPlay = null; // partita della carriera in corso: { kind, m }
 function careerPlay(C, st) {
@@ -3124,7 +3127,10 @@ $('tsgo').addEventListener('click', () => {
 // ---------- v93: campionato ----------
 let league = null, lgPlaying = null;
 let lgAsk = null; // squadra scelta, in attesa della durata (34 giornate o solo andata)
+const lgSkin = on => { document.body.classList.toggle('lgon', on); const b = document.querySelector('.lgb'); b.classList.remove('more'); b.classList.toggle('all', !on); $('lgmore').style.display = on ? '' : 'none'; }; // v152
+for (const [id, on] of [['lgmore', true], ['lgless', false]]) $(id).addEventListener('click', () => { document.querySelector('.lgb').classList.toggle('more', on); focusIdx.leagueview = 0; renderFocus(); });
 function askLeagueLen(me) {
+  lgSkin(false);
   lgAsk = me;
   $('lgtitle').textContent = `NUOVO CAMPIONATO · ${tName(me)}`; $('lgtable').innerHTML = '<p>Quante giornate?</p>'; $('lgnext').textContent = ''; $('lglast').innerHTML = ''; $('lgscorers').innerHTML = '';
   for (const id of ['lgnew']) $(id).style.display = ''; for (const id of ['lgopts', 'lgsave', 'lgexp', 'lgimp', 'lgtrain']) $(id).style.display = 'none';
@@ -3135,13 +3141,14 @@ function lgStart(short) { const me = lgAsk; lgAsk = null; $('lggo').textContent 
 $('leaguebtn').addEventListener('click', () => showLeagueStart());
 // v102: entrando nel campionato si sceglie: continuare quello in corso, caricarne uno salvato (o da file) o iniziarne uno nuovo
 function showLeagueStart() {
+  lgSkin(false);
   const cur0 = LG.load(), cur = lgOk(cur0) ? cur0 : null, slots = LG.slots().filter(q => hasTeam(q.me));
   $('lgtitle').textContent = 'CAMPIONATO'; $('lgnext').textContent = ''; $('lglast').innerHTML = ''; $('lgscorers').innerHTML = ''; $('lgtable').innerHTML = '';
   const add = (txt, fn, off) => { const b = document.createElement('button'); b.className = 'nav lgslot' + (off ? ' off' : ''); b.textContent = txt; b.addEventListener('click', () => { if (!off) fn(); }); $('lgtable').appendChild(b); };
   if (cur && !LG.finished(cur)) add(`CONTINUA · ${teamByKey(cur.me).name} · giornata ${cur.round + 1} di ${cur.rounds.length}`, () => { league = cur; showLeague(); });
   else if (cur) add(`CONTINUA · ${teamByKey(cur.me).name} · campionato finito (classifica)`, () => { league = cur; showLeague(); });
   add(`CARICA UN SALVATAGGIO${slots.length ? ` (${slots.length})` : ' · nessuno'}`, () => showSlots(), !slots.length);
-  add('IMPORTA DA FILE (.json)', () => $('lgfile').click());
+  add('Importa da file (.json)', () => $('lgfile').click());
   add('NUOVO CAMPIONATO', () => { if (cur && !LG.finished(cur) && !confirm('Il campionato in corso resta solo se l\'hai salvato con nome o esportato. Iniziarne uno nuovo?')) return; openTeamSel('league'); });
   for (const id of ['lggo', 'lgopts', 'lgsave', 'lgexp', 'lgimp', 'lgnew', 'lgtrain']) if ($(id)) $(id).style.display = 'none';
   showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus();
@@ -3165,6 +3172,7 @@ $('lgfile').addEventListener('change', async () => { const f = $('lgfile').files
     league = L; LG.save(L); LG.saveAs(L, f.name.replace(/\.json$/i, '').slice(0, 40)); message('CAMPIONATO IMPORTATO', 1.6); showLeague();
   } catch (e) { message('FILE NON VALIDO: NON E\' UN CAMPIONATO DI SUPER PEPPE', 2); } });
 function showSlots() {
+  lgSkin(false);
   const list = LG.slots().filter(q => hasTeam(q.me));
   $('lgtitle').textContent = 'CARICA UN CAMPIONATO SALVATO'; $('lgnext').textContent = ''; $('lglast').innerHTML = ''; $('lgscorers').innerHTML = '';
   $('lgtable').innerHTML = list.length ? '' : '<p>Nessun salvataggio.</p>';
@@ -3179,18 +3187,19 @@ const tName = k => teamByKey(k).name;
 function showLeague() {
   LG.upgrade(league); const L = league, st = LG.standings(L); LG.ensureYouth(L, TEAMS);
   $('lgtitle').textContent = `${compName(L.comp || teamByKey(L.me).league)} · ${LG.finished(L) ? 'FINITO' : `GIORNATA ${L.round + 1} DI ${L.rounds.length}`}`;
-  $('lgtable').innerHTML = '<table><tr><th>#</th><th>Squadra</th><th>G</th><th>V</th><th>N</th><th>P</th><th>GF</th><th>GS</th><th>Pt</th></tr>' +
-    st.map((r, i) => `<tr class="${r.k === L.me ? 'me' : ''}"><td>${i + 1}</td><td>${tName(r.k)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}</td><td>${r.ga}</td><td>${r.pts}</td></tr>`).join('') + '</table>';
+  const div = L.comp || teamByKey(L.me).league, me = st.find(r => r.k === L.me), pos = st.indexOf(me) + 1, fin = LG.finished(L), shirt = shirtOf; lgSkin(true);
+  $('lgtable').innerHTML = tableV(st, { me: L.me, zones: zonesOf(div), hist: L.hist, name: tName, shirt }) + legend(div); // v152
   const m = LG.myFixture(L);
-  $('lgnext').textContent = LG.finished(L) ? `CAMPIONATO FINITO · ${tName(st[0].k)} CAMPIONE D'ITALIA!` : `PROSSIMA: ${tName(m.h)} - ${tName(m.a)}${m.h === L.me ? ' (in casa)' : ' (in trasferta)'}`;
+  const gap = pos === 1 ? me.pts - (st[1] || me).pts : st[0].pts - me.pts, pts = n => n === 1 ? '1 punto' : n + ' punti';
+  $('lgnext').innerHTML = `<div class="poscard"><div class="big">${pos}°</div><div><b>${tcase(tName(L.me))}</b><small>${pts(me.pts)}${!me.p ? '' : pos === 1 ? (gap ? `, ${gap} sulla seconda` : ', a pari con la seconda') : gap ? `, a ${gap} dalla vetta` : ', a pari con la prima'}</small></div>${fin ? `<div class="nx"><small>Campione</small><b>${tcase(tName(st[0].k))}</b></div>` : `<div class="nx"><small>Prossima, ${m.h === L.me ? 'in casa' : 'in trasferta'}</small><b>${tcase(tName(m.h === L.me ? m.a : m.h))}</b></div>`}</div>`;
   { const sc = L.scout, y = sc && ((L.youth && L.youth[L.me]) || []).find(q => q.name === sc.name), tk = teamByKey(L.me).name; // v110: lo scout
     $('lgscout').innerHTML = y ? `<div class="sect">Lo scout segnala</div><div><b>${y.name}</b> (PRIM. ${roleTxt(y)}) ${String(sc.why).replace(/^e' /, 'è ')} · V${y.sk.spd} C${y.sk.ctl} P${y.sk.pas} T${y.sk.sho}</div><button id="lgtag" class="nav">${isTagged(tk, y.name) ? 'Togli il rombo ◆' : 'Segna col rombo ◆'}</button>` : '';
     const b = $('lgtag'); if (b) b.addEventListener('click', () => { settings.tags = settings.tags || {}; const T = settings.tags[tk] = settings.tags[tk] || []; const k = T.indexOf(y.name); if (k >= 0) T.splice(k, 1); else { T.push(y.name); if (T.length > 4) T.shift(); } saveSettings(); showLeague(); }); }
-  $('lglast').innerHTML = L.last.length ? '<div class="sect">Ultima giornata</div>' + L.last.map(r => `<div>${tName(r.h)} ${r.gh} - ${r.ga} ${tName(r.a)}</div>`).join('') : '';
+  $('lglast').innerHTML = L.last.length ? '<div class="sect">Ultima giornata</div>' + '<div class="res">' + L.last.map(r => { const c = r.h === L.me || r.a === L.me ? ' class="me"' : ''; return `<span${c}>${tName(r.h)}</span><span${c}>${r.gh} - ${r.ga}</span><span${c}>${tName(r.a)}</span>`; }).join('') + '</div>' : '';
   const sc = Object.entries(L.scorers).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  $('lgscorers').innerHTML = sc.length ? '<div class="sect">Marcatori</div>' + sc.map(([id, n]) => { const [k, nm] = id.split('|'); return `<div>${n} · ${nm} (${tName(k)})</div>`; }).join('') : '';
+  $('lgscorers').innerHTML = sc.length ? '<div class="sect">Marcatori</div>' + sc.map(([id, n]) => { const [k, nm] = id.split('|'); return `<div class="scr${k === L.me ? ' me' : ''}"><img src="${shirt(k)}" alt=""><span>${nm}</span><b>${n}</b></div>`; }).join('') : '';
   $('lggo').style.display = LG.finished(L) ? 'none' : ''; for (const id of ['lgopts', 'lgsave', 'lgexp', 'lgimp', 'lgnew']) $(id).style.display = ''; $('lgtrain').style.display = LG.finished(L) ? 'none' : ''; /* v124 */
-  showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus();
+  showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus(); center($('lgtable'));
 }
 $('lggo').addEventListener('click', () => {
   if (lgAsk) { lgStart(false); return; }
@@ -3950,7 +3959,7 @@ function menuAction(act) {
     else if (menuName === 'replayask') $('askno').click();
     else if (menuName === 'quitask') $('quitno').click();
     else if (menuName === 'bench') $('bnclose').click();
-    else if (menuName === 'leagueview') $('lgquit').click();
+    else if (menuName === 'leagueview') (document.querySelector('.lgb').classList.contains('more') ? $('lgless') : $('lgquit')).click();
     else if (menuName === 'car') carUI.back(); else if (menuName === 'career') $('carback').click(); // v132
     else if (menuName === 'pagelle') $('pgback').click();
     else if (menuName === 'lghist') $('lghback').click();
@@ -5173,6 +5182,7 @@ function ipRestore() {
   const b = game.ball; b.x = sv.b[0]; b.y = sv.b[1]; b.z = sv.b[2]; IP.save = null;
 }
 requestAnimationFrame(frame);
+initNames(TEAMS); softMenus(OVERLAYS.filter(o => !['bench', 'replay', 'bye'].includes(o)).map(o => $(o))); // v152: menu' in minuscolo
 $('ver').textContent = 'SPOS ' + S.VERSION; { const pv = $('pfver'); if (pv) pv.textContent = 'versione ' + S.VERSION.replace(/^v/, '') + ' · © 2026 Giuseppe Madonia'; } // v115
 // accesso per i collaudi automatici (non usato dal gioco)
 window.__spos = { get rec() { return rec; }, recDownload, get game() { return game; }, get highlights() { return highlights; }, get replay() { return replay; } };

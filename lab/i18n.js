@@ -1,6 +1,36 @@
 // v136: inglese. I testi restano in italiano nel gioco; se la lingua e' l'inglese ogni scritta che compare sulla pagina viene tradotta al volo.
 // Righe «italiano=inglese»; {} = un pezzo qualsiasi (viene tradotto anche lui), {n} = un numero. Le maiuscole seguono l'originale.
 const TXT = `
+ultime 5=last 5
+allenati=train
+altro=more
+prossima, in casa=Next, at home
+prossima, in trasferta=Next, away
+1 punto=1 point
+{n} punti={n} points
+{n} vinte, {n} pari, {n} perse · gol {n} fatti, {n} subiti=W {n}, D {n}, L {n} · goals for {n}, against {n}
+retrocessione=relegation
+consigliato=suggested
+energia {n}% → {n}%=Energy {n}% → {n}%
+{n} ancora stanchi={n} still tired
+nessuno sotto il 60%=Nobody below 60%
+forma: circa {n} in crescita=Form: about {n} going up
+forma: circa {n} in calo=Form: about {n} going down
+forma stabile=Stable form
+rischio infortunio {n}%=Injury risk {n}%
+lo staff:=The staff:
+si gioca di nuovo tra pochi giorni: meglio recuperare.=Next match is only a few days away: better recover.
+{n} titolari resterebbero stanchi: meglio recuperare.={n} starters would still be tired: better recover.
+{n} titolare resterebbe stanco: meglio recuperare.={n} starter would still be tired: better recover.
+i titolari sono stanchi: meglio recuperare.=The starters are tired: better recover.
+la squadra è fresca: si può spingere.=The team is fresh: you can push.
+nessuna emergenza: una settimana normale va bene.=No emergency: a normal week is fine.
+in crescita: {}.=Going up: {}.
+in calo: {}.=Going down: {}.
+a {n} dalla vetta={n} off the top
+{n} sulla seconda={n} clear of second
+a pari con la seconda=level with second
+a pari con la prima=level with first
 nota per il collaudo=test note
 annulla=cancel
 salva=save

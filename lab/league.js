@@ -115,6 +115,7 @@ function played(L, k, name, endCond, sub, cIn) { const s = L.ps[k][name]; if (!s
 function yellow(L, k, name) { const s = L.ps[k][name]; if (!s) return; s.yt = (s.yt || 0) + 1; s.yel++; if (s.yel >= 4) { s.yel = 0; s.sus = Math.max(s.sus, 1); } }
 function record(L, r) {
   const H = L.table[r.h], A = L.table[r.a];
+  const F = (t, d) => { t.fo = ((t.fo || '') + (d > 0 ? 'V' : d < 0 ? 'P' : 'N')).slice(-5); }; if ((H.fo || !H.p) && (A.fo || !A.p)) { F(H, r.gh - r.ga); F(A, r.ga - r.gh); } // v152: ultime 5 (nei campionati gia' cominciati si leggono dallo storico)
   H.p++; A.p++; H.gf += r.gh; H.ga += r.ga; A.gf += r.ga; A.ga += r.gh;
   if (r.gh > r.ga) { H.w++; A.l++; H.pts += 3; } else if (r.gh < r.ga) { A.w++; H.l++; A.pts += 3; } else { H.d++; A.d++; H.pts++; A.pts++; }
 }

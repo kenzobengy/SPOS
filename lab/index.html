@@ -54,18 +54,18 @@
   .tsvs { align-self: center; font-size: 26px; font-weight: 900; color: #ffe94a; text-shadow: 2px 2px 0 #000; }
   .tsside { min-width: 0; } .tshdr { text-align: center; font-size: 12px; letter-spacing: 2px; padding: 3px; border-radius: 4px; margin-bottom: 4px; font-weight: bold; }
   .tsside.s0 .tshdr { background: #1438a8; } .tsside.s1 .tshdr { background: #8a1414; }
-  .tsrow { display: flex; align-items: center; gap: 4px; margin: 3px 0; padding: 3px 4px; border: 2px solid #2d5a26; border-radius: 6px; background: #183a15; touch-action: pan-y; user-select: none; }
+  .tsrow { display: flex; align-items: center; gap: 4px; margin: 3px 0; padding: 3px 4px; border: 2px solid var(--ln2); border-radius: 6px; background: var(--cd); touch-action: pan-y; user-select: none; }
   .tsrow .arr { flex: 0 0 auto; font-size: 22px; line-height: 1; padding: 2px 8px; color: #ffe94a; cursor: pointer; }
   .tsrow .tsv { flex: 1; min-width: 0; text-align: center; font-weight: bold; letter-spacing: 1px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tsrow.r-team .tsv { white-space: normal; }
   .tstop { display: flex; align-items: center; gap: 8px; justify-content: center; } .tstop .crest { width: 44px; height: 49px; }
   .tsname { font-size: 19px; letter-spacing: 2px; color: #fff; text-align: left; } .tsfull { font-size: 11px; opacity: .75; font-weight: normal; text-align: left; } .tsstars { color: #ffe94a; font-size: 14px; text-align: left; }
   .tsfig { width: 120px; height: 152px; display: block; margin: 2px auto; }
-  .tsbar { display: flex; align-items: center; gap: 6px; font-size: 10.5px; margin: 2px 0; } .tsbar span { flex: 0 0 86px; text-align: left; opacity: .85; } .tsbar i { flex: 1; height: 7px; background: #0b1f09; border-radius: 4px; overflow: hidden; } .tsbar u { display: block; height: 100%; background: linear-gradient(90deg, #ffd23a, #6fe36f); } .tsbar em { flex: 0 0 22px; font-style: normal; text-align: right; }
+  .tsbar { display: flex; align-items: center; gap: 6px; font-size: 10.5px; margin: 2px 0; } .tsbar span { flex: 0 0 86px; text-align: left; opacity: .85; } .tsbar i { flex: 1; height: 7px; background: var(--ln); border-radius: 4px; overflow: hidden; } .tsbar u { display: block; height: 100%; background: linear-gradient(90deg, #ffd23a, #6fe36f); } .tsbar em { flex: 0 0 22px; font-style: normal; text-align: right; }
   .tscoach { font-size: 11px; opacity: .8; font-weight: normal; margin-top: 3px; }
   @media (max-height: 500px) { .tsfig { width: 74px; height: 94px; } .tsname { font-size: 15px; } .tsbar { font-size: 9.5px; margin: 0; } .tsrow { margin: 2px 0; padding: 1px 3px; } .tshdr { font-size: 10.5px; padding: 1px; } .tstop .crest { width: 32px; height: 36px; } .tsrow.r-team .tsv { display: grid; grid-template-columns: 78px minmax(0, 1fr); column-gap: 6px; align-items: center; } .tsrow.r-team .tscoach { grid-column: 1 / -1; } .tsbar span { flex: 0 0 70px; } .tsrow.r-team .tstop { grid-column: 1 / -1; } .tsbars { min-width: 0; } }
-  #teamsel .btns { position: sticky; bottom: -8px; background: #10260e; padding: 6px 0 8px; margin-bottom: -8px; z-index: 2; }
-  .tcard { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 3px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; text-align: left; font-weight: bold; }
+  #teamsel .btns { position: sticky; bottom: -8px; background: var(--pn); padding: 6px 0 8px; margin-bottom: -8px; z-index: 2; }
+  .tcard { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 3px solid var(--ln2); border-radius: 8px; background: var(--cd); color: #fff; text-align: left; font-weight: bold; }
   .tcard canvas { width: 46px; height: 46px; flex: 0 0 46px; }
   .tcard .tn { font-size: 18px; letter-spacing: 2px; } .tcard .ts { font-size: 11px; opacity: .8; font-weight: normal; } .tcard .tr { color: #ffe94a; font-size: 13px; }
   .tcard.cpu { background: #8a1414; border-color: #ff5050; } .tcard.me { background: #1438a8; border-color: #6aa0ff; }
@@ -76,36 +76,36 @@
   #prhead { text-align: center; margin-bottom: 10px; }
   #prhead .vs { font-size: 26px; font-weight: bold; letter-spacing: 1px; display: flex; justify-content: center; align-items: center; gap: 14px; flex-wrap: wrap; }
   #prhead .tn { padding: 2px 10px; border-radius: 4px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
-  #prhead .info { font-size: 13px; color: #cfe3c0; margin-top: 6px; line-height: 1.5; }
+  #prhead .info { font-size: 13px; color: var(--mu); margin-top: 6px; line-height: 1.5; }
   #prcols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .prteam .hd { display: flex; align-items: center; gap: 8px; font-weight: bold; margin-bottom: 4px; }
   .kitsw { width: 22px; height: 26px; border-radius: 3px 3px 2px 2px; border: 1px solid #000; flex: 0 0 auto; }
-  .prrow { display: flex; gap: 6px; font-size: 14px; padding: 1px 4px; border-bottom: 1px solid #1d3a1a; }
+  .prrow { display: flex; gap: 6px; font-size: 14px; padding: 1px 4px; border-bottom: 1px solid var(--ln); }
   .prrow .n { width: 22px; text-align: right; color: #ffe066; }
-  .prrow .r { width: 16px; color: #9fd08a; }
+  .prrow .r { width: 16px; color: var(--mu); }
   .prrow .nm { flex: 1; }
   .prrow.bn { opacity: .55; }
-  .prsep { font-size: 11px; color: #9fd08a; margin: 5px 0 2px 4px; letter-spacing: 1px; }
+  .prsep { font-size: 11px; color: var(--mu); margin: 5px 0 2px 4px; letter-spacing: 1px; }
   @media (max-width: 640px) { #prcols { grid-template-columns: 1fr; } }
   .lutop { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; } #luhint { font-size: 11.5px; opacity: .8; }
-  #lutac { padding: 6px 12px; border: 2px solid #ffe94a; border-radius: 6px; background: #2e5a27; color: #ffe94a; font-weight: bold; }
+  #lutac { padding: 6px 12px; border: 2px solid #ffe94a; border-radius: 6px; background: var(--cd2); color: #ffe94a; font-weight: bold; }
   #lugrid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; align-items: start; }
   #lutacs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 4px 0 8px; }
-  .tacb { padding: 5px 2px; border: 2px solid #2d5a26; border-radius: 5px; background: #183a15; color: #fff; font-weight: bold; font-size: 12px; }
+  .tacb { padding: 5px 2px; border: 2px solid var(--ln2); border-radius: 5px; background: var(--cd); color: #fff; font-weight: bold; font-size: 12px; }
   .tacb.sel { border-color: #6fe36f; background: #1f7a2a; color: #fff; font-weight: 800; } .tacb.sel::before { content: '✓ '; } /* v104: il modulo scelto e' verde con la spunta; il giallo e' solo dove ti trovi */ /* v86: la tattica in uso si vede subito */
   .lupw { text-align: center; } #lupitch { width: 100%; max-width: 230px; image-rendering: auto; border-radius: 4px; } #luhint { font-size: 11px; opacity: .8; margin-top: 4px; }
   .lrow .oop { color: #ff5050; font-weight: bold; margin-left: 4px; }
   #lugrid .cap { font-size: 11px; color: #ffe94a; letter-spacing: 1px; margin: 2px 0; }
-  #luyouth { max-height: 132px; overflow-y: auto; margin-top: 4px; border-top: 1px dashed #3d6a35; } /* v100: Primavera: casella che scorre */
-  #luyouth .lrow { background: #12301a; border-color: #2a5a3a; } #luyouth .lrow.focus { background: #fff27a; color: #10260e; } /* v110: riga della Primavera selezionata leggibile */
+  #luyouth { max-height: 132px; overflow-y: auto; margin-top: 4px; border-top: 1px dashed var(--ln2); } /* v100: Primavera: casella che scorre */
+  #luyouth .lrow { background: var(--cd); border-color: var(--ln2); } #luyouth .lrow.focus { background: #fff27a; color: #10260e; } /* v110: riga della Primavera selezionata leggibile */
   .lrow .yt { color: #ffd84a; font-size: 10px; margin-left: 4px; } .lrow .up { color: #6fe36f; font-size: 10px; margin-left: 4px; }
-  .lrow { display: flex; align-items: center; gap: 6px; width: 100%; margin: 2px 0; padding: 3px 6px; border: 2px solid #2d5a26; border-radius: 5px; background: #183a15; color: #fff; font-size: 12.5px; text-align: left; }
+  .lrow { display: flex; align-items: center; gap: 6px; width: 100%; margin: 2px 0; padding: 3px 6px; border: 2px solid var(--ln2); border-radius: 5px; background: var(--cd); color: #fff; font-size: 12.5px; text-align: left; }
   .lrow .n { width: 22px; text-align: right; color: #ffe94a; font-weight: bold; } .lrow .rl { width: 28px; font-size: 10.5px; opacity: .8; } .lrow .nm { flex: 1; font-weight: bold; } .lrow .sk { font-size: 10.5px; opacity: .85; font-family: monospace; }
   .lrow.pick { border-color: #ffe94a; background: #3a5a12; } .lrow.inj .nm { color: #ff6060; } .lrow .tagm { color: #4d8bff; margin-right: 4px; text-shadow: 0 0 2px #fff; } /* v105: giocatore marcato */ .lrow.inj { border-color: #d02020; background: #3a1010; } /* v104 */ .lrow .ij { color: #ff4040; font-weight: bold; } .lrow.inj.pick, .lrow.inj.focus { border-color: #ffe94a; border-width: 3px; background: #fff3a0; color: #2a0a0a; } .lrow.inj.pick .nm, .lrow.inj.focus .nm { color: #b00000; } /* v124: infortunato selezionato ben visibile */
   .tsinfo { font-size: 12px; opacity: .9; margin: 4px 0; min-height: 16px; text-align: center; }
   #cupbr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; align-items: center; margin: 8px 0; }
   .cupcol { display: flex; flex-direction: column; gap: 14px; }
-  .cupm { border: 2px solid #4c9c40; border-radius: 6px; padding: 4px 8px; background: #183a15; font-size: 13px; }
+  .cupm { border: 2px solid var(--ln2); border-radius: 6px; padding: 4px 8px; background: var(--cd); font-size: 13px; }
   .cupm .r { display: flex; justify-content: space-between; gap: 6px; } .cupm .w { color: #ffe94a; font-weight: bold; } .cupm .me { text-decoration: underline; }
   .cupm .x { font-size: 10.5px; opacity: .8; text-align: right; }
   .cupchamp { text-align: center; font-size: 15px; font-weight: bold; color: #ffe94a; } .cupchamp .cup { font-size: 40px; }
@@ -140,7 +140,7 @@
   .hts .htcols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; } /* v117: cambi all'intervallo stile formazione */
   .hts .htt { color: #ffe94a; font-weight: bold; font-size: 12px; letter-spacing: 1px; margin: 4px 0; }
   .hts .htlist { display: flex; flex-direction: column; gap: 3px; max-height: 46vh; overflow: auto; }
-  .hts .htlist button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 10px; font-size: 14px; background: #183a15; color: #fff; border: 2px solid #4c9c40; border-radius: 6px; }
+  .hts .htlist button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 10px; font-size: 14px; background: var(--cd); color: #fff; border: 2px solid var(--ln2); border-radius: 6px; }
   .hts .htlist button.sel { background: #ffe94a; color: #10260e; } .hts .htlist button.chg { border-color: #ffe94a; }
   .hts .htlist button .r { opacity: .75; font-size: 11px; min-width: 2.6em; } .hts .htlist button .e { margin-left: auto; font-weight: bold; font-size: 12px; }
   .hts .httac { margin-top: 6px; } .hts .httac .optbtns button { padding: 3px 8px; font-size: 13px; }
@@ -153,12 +153,12 @@
   body.training #trainhud { display: block; }
   #pitchsel button.special.locked { opacity: .45; }
   .pslist { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; } /* v115: prima della partita: elenco compatto, ogni voce apre il suo sottomenu' */
-  .pslist button { display: flex; justify-content: space-between; align-items: center; text-align: left; padding: 9px 14px; font-size: 15px; background: #183a15; color: #fff; border: 2px solid #4c9c40; border-radius: 6px; } /* v116: stile scuro come gli altri menu' */
+  .pslist button { display: flex; justify-content: space-between; align-items: center; text-align: left; padding: 9px 14px; font-size: 15px; background: var(--cd); color: #fff; border: 2px solid var(--ln2); border-radius: 6px; } /* v116: stile scuro come gli altri menu' */
   .pslist button .v { margin-left: auto; padding-left: 12px; font-weight: bold; color: #ffe94a; }
   .pslist button.focus .v { color: #10260e; }
   .prematch { position: relative; }
   .pslist.under, #psmain.under { opacity: .3; pointer-events: none; }
-  #psbox { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94%, 820px); max-height: 92%; overflow: auto; z-index: 3; background: #10260e; border: 2px solid #ffe94a; border-radius: 8px; padding: 10px 16px; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
+  #psbox { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94%, 820px); max-height: 92%; overflow: auto; z-index: 3; background: var(--pn); border: 2px solid #ffe94a; border-radius: 8px; padding: 10px 16px; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
   #psbox.on { display: block; }
   body.menu-pitchsel #fsbtn { display: none; } /* v116: l'icona dello schermo intero copriva la prima riga */
   #pause.overlay.under { display: flex; z-index: 19; pointer-events: none; } #pause.overlay.under .panel { filter: brightness(.4); } /* v116: sottomenu' della pausa sopra la pausa scurita */
@@ -186,7 +186,7 @@
   body.menuenv .overlay.show { background: none; }
   .overlay { z-index: 20; position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
   .overlay.show { display: flex; }
-  .panel { background: #10260e; border: 2px solid #ffe94a; border-radius: 8px; padding: 16px 20px; max-width: 420px; width: 88%; }
+  .panel { background: var(--pn); border: 2px solid #ffe94a; border-radius: 8px; padding: 16px 20px; max-width: 420px; width: 88%; }
   .panel h2 { margin: 0 0 10px; color: #ffe94a; letter-spacing: 2px; font-size: 20px; }
   .row { padding: 2px 4px; display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 14px; }
   .row label { flex: 0 0 130px; }
@@ -199,10 +199,10 @@
   .pfhead { margin-top: 12px; font-weight: bold; }
   #infobtn { margin-left: 6px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #ffe94a; background: none; color: #ffe94a; font-weight: bold; font-style: italic; font-family: Georgia, serif; }
   .pfs { display: flex; gap: 8px; margin: 10px 0; }
-  .pfs button { flex: 1; padding: 10px 4px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 14px; }
-  .pfs button small { display: block; font-weight: normal; font-size: 11px; color: #cfe8c8; margin-top: 3px; }
-  .pfs button.sel { border-color: #ffe94a; background: #2e5a27; }
-  .info { display: none; text-align: left; font-size: 12px; line-height: 1.5; background: #183a15; border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; }
+  .pfs button { flex: 1; padding: 10px 4px; border: 2px solid var(--ln2); border-radius: 6px; background: var(--cd); color: #fff; font-weight: bold; font-size: 14px; }
+  .pfs button small { display: block; font-weight: normal; font-size: 11px; color: var(--mu); margin-top: 3px; }
+  .pfs button.sel { border-color: #ffe94a; background: var(--cd2); }
+  .info { display: none; text-align: left; font-size: 12px; line-height: 1.5; background: var(--cd); border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; }
   .info.show { display: block; }
   .startkey { color: #ffe94a; font-weight: bold; margin: 10px 0 0; }
   .btns button.ghost { background: none; border: 2px solid #ffe94a; color: #ffe94a; }
@@ -214,7 +214,7 @@
   .opthead { display: flex; align-items: center; gap: 10px; }
   #optback { flex: 0 0 auto; width: 34px; height: 30px; padding: 0 0 3px; border: 2px solid #ffe94a; border-radius: 6px; background: none; color: #ffe94a; font-size: 26px; line-height: 1; font-weight: bold; }
   #optback.focus { background: #ffe94a; color: #10260e; }
-  #opttitle small { color: #cfe8c8; font-size: .8em; letter-spacing: 1px; }
+  #opttitle small { color: var(--mu); font-size: .8em; letter-spacing: 1px; }
   #optlist { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
   .optsub { text-align: left; padding: 10px 14px; font-size: 18px; letter-spacing: 2px; }
   .optsub span { display: block; font-size: 12px; letter-spacing: 0; opacity: .75; font-weight: normal; margin-top: 2px; }
@@ -246,7 +246,7 @@
     background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, rgba(0,0,0,0) 1px 3px); }
   body.scan #scan { display: block; }
   body.frame-tv #scan { border-radius: 26px / 22px; }
-  .sect { margin-top: 12px; color: #ffe94a; font-weight: bold; letter-spacing: 1px; border-bottom: 1px solid #4c9c40; padding-bottom: 3px; }
+  .sect { margin-top: 12px; color: #ffe94a; font-weight: bold; letter-spacing: 1px; border-bottom: 1px solid var(--ln2); padding-bottom: 3px; }
   #padwarn { display: none; position: fixed; bottom: 18px; left: calc(var(--gx) + var(--gw) / 2); transform: translateX(-50%); z-index: 30; background: rgba(0,0,0,.75); color: #ffe94a; padding: 8px 14px; border-radius: 6px; font-weight: bold; }
   body.nopad #padwarn { display: block; }
   .nav.focus { outline: 3px solid #ffe94a; outline-offset: 3px; border-radius: 6px; }
@@ -254,7 +254,7 @@
   .optrow.nav.focus, .row.nav.focus { background: rgba(255,233,74,.08); }
   #bye { background: #000 !important; z-index: 99999; }
   .mainbtns { display: flex; flex-direction: column; gap: 10px; margin: 16px auto; max-width: 260px; }
-  .mainbtns button.big { padding: 14px; font-size: 20px; letter-spacing: 3px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #ffe94a; font-weight: bold; }
+  .mainbtns button.big { padding: 14px; font-size: 20px; letter-spacing: 3px; border: 2px solid var(--ln2); border-radius: 6px; background: var(--cd); color: #ffe94a; font-weight: bold; }
   .mainbtns button.big.focus { background: #ffe94a; color: #10260e; border-color: #ffe94a; }
   #menu .panel { text-align: center; }
   .small { font-size: 13px; opacity: .85; }
@@ -287,7 +287,7 @@
   .pag { max-width: 860px; width: 96vw; } .pgcols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-height: 66vh; overflow: auto; } .pgmvp { color: #ffe94a; font-weight: bold; text-align: center; margin: 2px 0 8px; letter-spacing: 1px; }
   .pgr { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 12.5px; } .pgr .n { width: 20px; text-align: right; color: #ffe94a; font-weight: bold; } .pgr .rl { width: 28px; font-size: 10px; opacity: .75; }
   .pgr .nm { flex: 1; font-weight: bold; min-width: 0; } .pgr .nm small { display: block; font-weight: normal; font-size: 10px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pgr b { font-size: 17px; min-width: 32px; text-align: right; } .pgr.mvp { background: rgba(255,233,74,.12); }
-  .lgh { max-width: 900px; width: 96vw; } .lghcols { display: grid; grid-template-columns: 1fr 1.1fr; gap: 14px; max-height: 70vh; overflow: auto; } #lghchart { width: 100%; max-width: 380px; background: #102a10; border-radius: 6px; }
+  .lgh { max-width: 900px; width: 96vw; } .lghcols { display: grid; grid-template-columns: 1fr 1.1fr; gap: 14px; max-height: 70vh; overflow: auto; } #lghchart { width: 100%; max-width: 380px; background: var(--cd); border-radius: 6px; }
   .lghround { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 6px 0; } .lghround button { padding: 2px 12px; } #lghres { font-size: 12px; } #lghres .me { color: #ffe94a; font-weight: bold; } #lghres small { display: block; opacity: .7; font-size: 10px; margin: -1px 0 3px 8px; }
   #lghpl table { width: 100%; border-collapse: collapse; font-size: 11.5px; } #lghpl th { color: #ffe94a; font-size: 10px; text-align: right; padding: 2px 3px; } #lghpl th:first-child, #lghpl td:first-child { text-align: left; } #lghpl td { text-align: right; padding: 2px 3px; border-bottom: 1px solid rgba(255,255,255,.07); }
   .lgscout { margin: 6px 0; padding: 6px 8px; border: 1px solid #ffe94a; border-radius: 6px; font-size: 12px; } .lgscout:empty { display: none; } .lgscout button { display: block; position: static; margin: 9px 0 2px; font-size: 12px; padding: 5px 10px; line-height: 1.2; }
@@ -302,18 +302,18 @@
   #pausehl:empty { display: none; } #pausehl span { font-size: 11px; opacity: .7; margin-left: 8px; } #pausehl b { color: #ffe94a; }
 
   .optrow { margin: 10px 0; padding: 2px 4px; }
-  .optrow .t { font-size: 13px; margin-bottom: 5px; color: #cfe8c8; }
+  .optrow .t { font-size: 13px; margin-bottom: 5px; color: var(--mu); }
   .optrow.off { opacity: .35; pointer-events: none; }
   .optbtns { display: flex; gap: 6px; }
-  .optbtns button { flex: 1; padding: 9px 4px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 13px; }
-  .optbtns button.sel { border-color: #ffe94a; background: #2e5a27; }
+  .optbtns button { flex: 1; padding: 9px 4px; border: 2px solid var(--ln2); border-radius: 6px; background: var(--cd); color: #fff; font-weight: bold; font-size: 13px; }
+  .optbtns button.sel { border-color: #ffe94a; background: var(--cd2); }
   #bntacbtns button.sel { background: #ffe94a; color: #000; text-decoration: underline; font-weight: 800; } /* v86: tattica in uso evidente */
   /* statistiche */
   .panel.stats { max-width: 460px; }
   .stscore { text-align: center; font-size: 22px; font-weight: bold; margin: 4px 0 10px; }
   .stscore .r { color: #ff5a5a; } .stscore .b { color: #7aa8ff; }
   #sttable { width: 100%; border-collapse: collapse; font-size: 15px; }
-  #sttable td { padding: 5px 4px; border-bottom: 1px solid rgba(76,156,64,.45); }
+  #sttable td { padding: 5px 4px; border-bottom: 1px solid var(--ln); }
   #sttable td.v { width: 60px; text-align: center; font-weight: bold; color: #ffe94a; font-size: 17px; }
   #sttable td.l { text-align: center; }
   .btns.wrap { flex-wrap: wrap; } .btns.wrap button { flex: 1 1 30%; }
@@ -334,43 +334,43 @@
   .bnchip.queued { border-color: #ffe94a !important; color: #ffe94a; } /* v110: cambio prenotato */
   #bench:not(.coachmode) #bnspr { display: none; } #bnsp button.sel, #lineup .spb.sel { background: #ffe94a; color: #000; }
   .spt { font-style: normal; font-size: 10px; font-weight: 800; background: #ffe94a; color: #000; border-radius: 3px; padding: 0 3px; margin-left: 5px; }
-  .bigt { font-size: 1.35em; color: #ffe94a; } #lusp { margin: 4px auto 2px; max-width: 240px; } #lusp .spb { display: block; width: 100%; margin: 3px 0; padding: 3px 7px; font-size: 11px; text-align: left; background: #183a15; border: 2px solid #2d5a26; border-radius: 5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #lusp .spb.focus { background: #fff27a; color: #10260e; } #lusp .spb.focus b { color: #10260e; } /* v110: piccoli, sotto il campetto */ #lineup .spb b, #bnsp b { color: #ffe94a; } #lineup .spb.sel b, #bnsp .sel b { color: #000; }
+  .bigt { font-size: 1.35em; color: #ffe94a; } #lusp { margin: 4px auto 2px; max-width: 240px; } #lusp .spb { display: block; width: 100%; margin: 3px 0; padding: 3px 7px; font-size: 11px; text-align: left; background: var(--cd); border: 2px solid var(--ln2); border-radius: 5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #lusp .spb.focus { background: #fff27a; color: #10260e; } #lusp .spb.focus b { color: #10260e; } /* v110: piccoli, sotto il campetto */ #lineup .spb b, #bnsp b { color: #ffe94a; } #lineup .spb.sel b, #bnsp .sel b { color: #000; }
   #lineup.spmode #lubench, #lineup.spmode #luyouth { opacity: .35; }
   #bench:not(.pickmode) #bnpick { display: none; } #bench.pickmode button.nav.focus { outline: none; } /* v104 */
   #bench.outmode #bntac, #bench.outmode #bnoff, #bench.outmode .bncols > div:last-child { display: none; }
   #bench.coachmode #bnoff, #bench.coachmode .bncols > div:last-child, #bench.coachmode #bngo { display: none; }
-  .bnpick { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; justify-content: center; } .bnpick button { padding: 7px 8px; white-space: nowrap; font-size: 13px; border: 2px solid #4c9c40; border-radius: 8px; background: #183a15; color: #fff; font-weight: bold; } .bnpick button.used { opacity: .45; } .bnpick button.coach { border-color: #ffd23a; }
+  .bnpick { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; justify-content: center; } .bnpick button { padding: 7px 8px; white-space: nowrap; font-size: 13px; border: 2px solid var(--ln2); border-radius: 8px; background: var(--cd); color: #fff; font-weight: bold; } .bnpick button.used { opacity: .45; } .bnpick button.coach { border-color: #ffd23a; }
   .bnpick button { flex: 1 1 0; min-width: 0; overflow: hidden; } .bnpick button.cur { background: #ffe94a; color: #10260e; border-color: #ffe94a; } .bnpick button.two { white-space: normal; display: flex; flex-direction: column; align-items: center; line-height: 1.1; padding: 3px 4px; font-size: 11px; } /* v104: la casella si illumina sotto la freccia; il carattere si stringe finche' il nome entra */
   #bench:not(.coachmode) .bnpw { display: none; } .bnpw canvas { border-radius: 6px; }
   /* v132: carriera */
   .carp { max-width: 980px; width: min(980px, 96vw); display: flex; flex-direction: column; max-height: 96vh; box-sizing: border-box; overflow: hidden; } #carbody { overflow-y: auto; flex: 1 1 auto; min-height: 0; font-size: 14px; line-height: 1.4; } #carbtns { flex: 0 0 auto; padding-top: 8px; gap: 5px; flex-wrap: wrap; } #carbtns button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; min-width: 0; } @media (max-height: 520px) { #carbtns button { max-width: 50%; letter-spacing: -.2px; } } /* v137: dieci pulsanti anche sul telefono */
   .carcols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } .carcol { display: flex; flex-direction: column; gap: 8px; max-width: 560px; margin: 0 auto; } .carp .sect { margin-top: 10px; }
-  #carbody button.nav { background: rgba(255,255,255,.06); color: #fff; border: 1px solid #3f8a35; border-radius: 7px; padding: 10px 12px; font: bold 14px Arial, sans-serif; cursor: pointer; } #carbody .btns button.nav, #carbody .carcol > button.nav:not(.ghost) { background: #ffe94a; color: #142810; border-color: #ffe94a; } #carbody button.nav.focus { background: #fff27a; color: #10260e; outline: 3px solid #fff6a0; } #carbody .carteam.focus small.rl { color: #10260e; } #carbody .btns { margin: 6px 0; }
+  #carbody button.nav { background: rgba(255,255,255,.06); color: #fff; border: 1px solid var(--ln2); border-radius: 7px; padding: 10px 12px; font: bold 14px Arial, sans-serif; cursor: pointer; } #carbody .btns button.nav, #carbody .carcol > button.nav:not(.ghost) { background: #ffe94a; color: #142810; border-color: #ffe94a; } #carbody button.nav.focus { background: #fff27a; color: #10260e; outline: 3px solid #fff6a0; } #carbody .carteam.focus small.rl { color: #10260e; } #carbody .btns { margin: 6px 0; }
   .carsh { width: 26px; height: 26px; vertical-align: middle; } .cargrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin-top: 8px; } #carbody button.carteam { display: flex; align-items: center; gap: 8px; text-align: left; padding: 6px 8px; } .carteam small { display: block; color: #ffe94a; font-size: 11px; }
   .carme { display: flex; align-items: center; gap: 12px; } .carme img { width: 48px; height: 48px; } #carname { font: bold 16px Arial, sans-serif; padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.4); background: rgba(0,0,0,.4); color: #fff; width: min(220px, 46vw); user-select: text; -webkit-user-select: text; }
   .carbar { height: 9px; border-radius: 5px; background: rgba(255,255,255,.18); overflow: hidden; margin: 4px 0; } .carbar i { display: block; height: 100%; }
   .carnext { background: rgba(0,0,0,.3); border-radius: 8px; padding: 8px 10px; } .carnext div { font-size: 16px; font-weight: bold; color: #ffe94a; margin: 3px 0; } .carweek { background: rgba(255,233,74,.12); border-radius: 8px; padding: 4px 10px 8px; margin-bottom: 8px; } .carweek .sect { margin-top: 4px; }
   .carp table { width: 100%; border-collapse: collapse; font-size: 13px; } .carp td, .carp th { padding: 2px 4px; text-align: right; } .carp td:nth-child(2), .carp th:nth-child(2) { text-align: left; } .carp tr.me { background: rgba(255,233,74,.25); font-weight: bold; } .carp tr.zup td:first-child, .carp tr.zc1 td:first-child { border-left: 4px solid #6fe36f; } .carp tr.zc2 td:first-child { border-left: 4px solid #5ab4ff; } .carp tr.zdn td:first-child { border-left: 4px solid #ff5040; }
   .cartree { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px 18px; font-size: 13px; } .cartree .mine { color: #ffe94a; font-weight: bold; } .cartree .mygr { order: -1; } #carbody button.skrow { display: flex; justify-content: space-between; gap: 14px; } .skn { min-width: 130px; text-align: left; } .skd { color: #ffe94a; letter-spacing: 2px; } .st-primavera { color: #ffb04a; } .st-panchina { color: #ffd23a; } .st-titolare { color: #6fe36f; } .st-fermo { color: #ff5040; }
-  .carp .carteam small.rl { color: #cfe8c4; }
-  .plist { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; } #carbody button.prow { display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 8px; font-weight: normal; } #carbody button.prow.sel { border-color: #ffe94a; background: rgba(255,233,74,.14); } .prow .rr { width: 14px; color: #ffe94a; } .prow .fc { width: 26px; height: 26px; } .prow .pn { flex: 1; min-width: 0; } .prow .pn small { display: block; font-size: 11px; color: #cfe8c4; } .prow .pv { background: #2f7a2a; border-radius: 4px; padding: 1px 6px; font-weight: bold; } .prow .pr { min-width: 84px; text-align: right; font-weight: bold; color: #ffe94a; } #carbody button.prow.focus small, #carbody button.prow.focus .rr, #carbody button.prow.focus .pr { color: #10260e; } #carbody button.focus small, #carbody button.focus .skd { color: #10260e; } .neg { color: #ff6a5a; } .carp table.mon td:first-child { text-align: left; } .carp table.mon td:nth-child(2) { text-align: right; }
-  :where(.overlay button, #notebox button) { background: #1c3a17; color: #fff; border: 1px solid #3f8a35; border-radius: 6px; } /* v133: nessun pulsante resta bianco se gli manca lo stile (specificita' zero: non tocca gli altri) */
+  .carp .carteam small.rl { color: var(--mu); }
+  .plist { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; } #carbody button.prow { display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 8px; font-weight: normal; } #carbody button.prow.sel { border-color: #ffe94a; background: rgba(255,233,74,.14); } .prow .rr { width: 14px; color: #ffe94a; } .prow .fc { width: 26px; height: 26px; } .prow .pn { flex: 1; min-width: 0; } .prow .pn small { display: block; font-size: 11px; color: var(--mu); } .prow .pv { background: var(--cd2); border-radius: 4px; padding: 1px 6px; font-weight: bold; } .prow .pr { min-width: 84px; text-align: right; font-weight: bold; color: #ffe94a; } #carbody button.prow.focus small, #carbody button.prow.focus .rr, #carbody button.prow.focus .pr { color: #10260e; } #carbody button.focus small, #carbody button.focus .skd { color: #10260e; } .neg { color: #ff6a5a; } .carp table.mon td:first-child { text-align: left; } .carp table.mon td:nth-child(2) { text-align: right; }
+  :where(.overlay button, #notebox button) { background: var(--cd); color: #fff; border: 1px solid var(--ln2); border-radius: 6px; } /* v133: nessun pulsante resta bianco se gli manca lo stile (specificita' zero: non tocca gli altri) */
   /* v150: su schermo basso (telefono) Club/Nazionali e nazione stanno sulla stessa riga; se c'e' la serie va sotto a tutta larghezza */
   @media (max-height: 500px) { #teamsel .tsside { display: flex; flex-wrap: wrap; column-gap: 4px; align-content: flex-start; } #teamsel .tsside > * { flex: 1 1 100%; min-width: 0; } #teamsel .tsside > .r-type, #teamsel .tsside > .r-coll, #teamsel .tsside > .r-lg { flex: 1 1 40%; } #teamsel .r-type .tsv, #teamsel .r-coll .tsv { font-size: 12px; letter-spacing: .3px; } #teamsel .r-type .arr, #teamsel .r-coll .arr { padding: 2px 6px; } #teamsel .tsfig { width: 62px; height: 78px; } }
-  .trb { background: #1c3a17; color: #fff; border: 1px solid #3f8a35; border-radius: 7px; padding: 10px 12px; font: bold 14px Arial, sans-serif; cursor: pointer; } .trb small { display: block; margin-top: 3px; font-weight: normal; font-size: 11px; color: #cfe8c4; } .trb.focus small { color: #10260e; } /* v133: i pulsanti dell'allenamento erano bianchi */
+  .trb { background: var(--cd); color: #fff; border: 1px solid var(--ln2); border-radius: 7px; padding: 10px 12px; font: bold 14px Arial, sans-serif; cursor: pointer; } .trb small { display: block; margin-top: 3px; font-weight: normal; font-size: 11px; color: var(--mu); } .trb.focus small { color: #10260e; } /* v133: i pulsanti dell'allenamento erano bianchi */
   #carbody .optbtns.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
   #solohud .fx { display: block; } #solohud .up { color: #6fe36f; } #solohud .dn { color: #ff6a5a; }
   @media (max-width: 640px) { .carcols { grid-template-columns: 1fr; } }
   .lgv { max-width: 980px; } .lgcols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; font-size: 13px; }
   .lgv table { width: 100%; border-collapse: collapse; } .lgv td, .lgv th { padding: 2px 5px; text-align: right; } .lgv td:nth-child(2), .lgv th:nth-child(2) { text-align: left; }
   .lgv tr.me { background: rgba(255,233,74,.22); font-weight: bold; } .lgnext { font-size: 16px; font-weight: bold; color: #ffe94a; margin-bottom: 8px; } .lgv .sect { margin-top: 8px; }
-  .lgslot { display: block; width: 100%; text-align: left; margin: 3px 0; padding: 7px 10px; background: #12301a; color: #ffe94a; border: 2px solid #ffe94a; border-radius: 6px; font-weight: bold; } .lgslot.off { opacity: 0.45; } button.lgslot.nav.focus { background: #ffe94a; color: #10260e; } /* v126: voci del menu' campionato con i colori del gioco */
+  .lgslot { display: block; width: 100%; text-align: left; margin: 3px 0; padding: 7px 10px; background: var(--cd); color: #ffe94a; border: 2px solid #ffe94a; border-radius: 6px; font-weight: bold; } .lgslot.off { opacity: 0.45; } button.lgslot.nav.focus { background: #ffe94a; color: #10260e; } /* v126: voci del menu' campionato con i colori del gioco */
   .lrow .cf { min-width: 74px; text-align: right; font-size: 12px; } .lrow.out { opacity: .45; }
   .rptl { display: flex; align-items: center; gap: 6px; min-width: 220px; flex: 1; } .rptl input { flex: 1; } .rptl span { color: #fff; font: bold 12px monospace; min-width: 52px; }
   .rprow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .rprow > button, .rprow .choice button { padding: 7px 10px; border: 2px solid #4c9c40; border-radius: 6px; background: #183a15; color: #fff; font-weight: bold; font-size: 13px; }
+  .rprow > button, .rprow .choice button { padding: 7px 10px; border: 2px solid var(--ln2); border-radius: 6px; background: var(--cd); color: #fff; font-weight: bold; font-size: 13px; }
   .rprow .choice { display: flex; gap: 4px; padding: 2px; border-radius: 6px; }
-  .rprow .choice button.sel { border-color: #ffe94a; background: #2e5a27; }
+  .rprow .choice button.sel { border-color: #ffe94a; background: var(--cd2); }
   .rprow > button.focus { background: #ffe94a; color: #10260e; }
   /* v99: replay del gol in stile tv: bande nere, scritta REPLAY, lampo bianco tra un'inquadratura e l'altra */
   body.goalrp::before, body.goalrp::after { content: ''; position: fixed; left: 0; right: 0; height: 9vh; background: #000; z-index: 18; pointer-events: none; }
@@ -405,7 +405,7 @@
     .panel .help, #menu .info { font-size: 10.5px !important; }
     .panel button, .panel .btn { padding-top: 4px !important; padding-bottom: 4px !important; }
     .btns button { font-size: 12px !important; }
-    .overlay .panel > .btns:last-child, .overlay .panel > div > .btns:last-child { position: sticky; bottom: -6px; background: #10260e; padding: 4px 0 6px; margin-bottom: -6px; z-index: 2; }
+    .overlay .panel > .btns:last-child, .overlay .panel > div > .btns:last-child { position: sticky; bottom: -6px; background: var(--pn); padding: 4px 0 6px; margin-bottom: -6px; z-index: 2; }
     div.sub[data-sub]:not(.hidden) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
     div.sub[data-sub]:not(.hidden) > :not(.optrow) { grid-column: 1 / -1; }
     .optrow { margin: 2px 0 !important; gap: 5px !important; }
@@ -444,15 +444,15 @@
     #pause .panel > h2, #pause .panel > .btns, #pause .panel > .help { flex: 0 0 100%; }
     #pause .row { flex: 0 0 calc(50% - 8px); margin: 3px 0; box-sizing: border-box; }
     #pause .row label { flex: 0 0 105px; } #pause .row span { flex: 0 0 46px; }
-    #options .btns, .panel.stats .btns:last-child { position: sticky; bottom: -8px; background: #10260e; padding: 6px 0 8px; margin-bottom: -8px; z-index: 2; }
+    #options .btns, .panel.stats .btns:last-child { position: sticky; bottom: -8px; background: var(--pn); padding: 6px 0 8px; margin-bottom: -8px; z-index: 2; }
     /* v75: ancora piu' compatti, intestazione e pulsanti finali sempre visibili */
     .optrow .t { flex: 0 0 30%; font-size: 11.5px; }
     .optbtns { flex: 1 1 70%; flex-wrap: wrap; }
     .optbtns button { flex: 1 1 0; min-width: 0; padding: 4px 2px; font-size: 11px; line-height: 1.15; }
     .optrow { margin: 3px 0; gap: 8px; }
-    .opthead { position: sticky; top: -8px; background: #10260e; z-index: 3; padding: 4px 0; margin-top: -4px; }
+    .opthead { position: sticky; top: -8px; background: var(--pn); z-index: 3; padding: 4px 0; margin-top: -4px; }
     .opthead h2, .panel h2 { font-size: 15px; }
-    #pitchsel .btns, #compopts .btns, #bench .btns { position: sticky; bottom: -8px; background: #10260e; padding: 6px 0 8px; margin-bottom: -8px; z-index: 2; }
+    #pitchsel .btns, #compopts .btns, #bench .btns { position: sticky; bottom: -8px; background: var(--pn); padding: 6px 0 8px; margin-bottom: -8px; z-index: 2; }
     #pitchsel h2 { margin-bottom: 2px; }
     #pitchsel .help { display: none; }
     .prematch .optrow .t { flex: 0 0 18%; }
@@ -470,12 +470,83 @@
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
 <style>html.c5boot #platform { visibility: hidden; } .hllist { max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin: 6px 0; padding: 6px 8px; } .hlrow { display: flex; gap: 10px; }
-  .hlrow button { background: #183a15; border: 2px solid #ffe94a; color: #ffe94a; font-weight: bold; border-radius: 6px; padding: 8px 12px; } .hlrow button.focus { background: #ffe94a; color: #10260e; } .hlrow .hlplay { flex: 1; min-width: 0; text-align: left; } .hlrow .hldel { flex: 0 0 auto; } /* v127: colori del gioco; la cornice della selezione ha spazio e non viene tagliata */
+  .hlrow button { background: var(--cd); border: 2px solid #ffe94a; color: #ffe94a; font-weight: bold; border-radius: 6px; padding: 8px 12px; } .hlrow button.focus { background: #ffe94a; color: #10260e; } .hlrow .hlplay { flex: 1; min-width: 0; text-align: left; } .hlrow .hldel { flex: 0 0 auto; } /* v127: colori del gioco; la cornice della selezione ha spazio e non viene tagliata */
   .pkr { color: #ffe94a; font-weight: 800; } .sorows button b.pkr, .sogk b { margin: 0 6px; color: inherit; } .luopp { color: #ffe94a; font-weight: bold; font-size: 13px; margin: -4px 0 6px; } .luopp:empty { display: none; }
   body.menu-leagueview #lgtitle { padding-right: 60px; } body.menu-leagueview #lgnext { padding-right: 56px; } /* v127: l'icona dello schermo intero copriva PROSSIMA */
   .bnpick button { flex: 1 1 0 !important; box-sizing: border-box; padding: 7px 4px; overflow: hidden; } .bnpick.two button { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; padding: 4px; } .bnpick button span { white-space: nowrap; }
   body.training #trainhud { display: none; }</style>
 <script>try { if (sessionStorage.getItem('spos_c5') || sessionStorage.getItem('spos_tomenu')) document.documentElement.classList.add('c5boot'); } catch (e) {} /* v124 */ /* v125: anche tornando al menu' */</script>
+<style>/* ===== v152: menu' nuovi: un colore per modalita' (th-*), il giallo solo come accento ===== */
+  body { --pn: #0f2212; --pnA: rgba(12,28,15,.88); --cd: #183019; --cd2: #24432a; --ln: #2b472f; --ln2: #3f6244; --mu: #b4c2ae; }
+  body.th-league { --pn: #0f1c33; --pnA: rgba(13,24,44,.9); --cd: #182a4a; --cd2: #24406c; --ln: #263858; --ln2: #41587f; --mu: #a6b4cc; }
+  body.th-cup { --pn: #2a0e16; --pnA: rgba(38,12,20,.9); --cd: #401523; --cd2: #5c2132; --ln: #502030; --ln2: #7c3c4d; --mu: #d3b0b8; }
+  body.th-career { --pn: #1a1d23; --pnA: rgba(24,27,33,.92); --cd: #262a32; --cd2: #3a404c; --ln: #363b45; --ln2: #545b69; --mu: #aeb4bf; }
+  body.bg-career #menubg { background: repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 60px, rgba(0,0,0,0) 60px 120px), radial-gradient(ellipse at 50% 32%, #474d59 0%, #272b33 55%, #0e1014 100%); }
+  .panel { border: 0; border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.45); }
+  .panel h2, .opthead h2 { font-weight: 600; letter-spacing: .3px; } #platform h1, #menu h1 { font-weight: 600; }
+  #pause .panel { background: var(--pnA); } #bench .panel { background: rgba(14,17,23,.86); }
+  .sect, .htt, .hts .htt, .trn .htt, #lugrid .cap, .pgmvp, .prsep { letter-spacing: 0 !important; font-weight: 600; } .sect { border-bottom-color: var(--ln); }
+  /* pulsanti in fondo: tondi e bassi, uno solo pieno */
+  .btns button { background: transparent; border: 1px solid var(--ln2); color: #eef1ec; border-radius: 20px; font-weight: 600; padding: 9px 14px; }
+  .btns button.ghost { background: transparent; border: 1px solid var(--ln2); color: #eef1ec; }
+  .btns button.nav:first-child:not(.ghost), #pitchgo, .btns button.pri { background: #ffe94a; border-color: #ffe94a; color: #1a2a10; }
+  #pitchgo { font-weight: 600; }
+  .nav.focus { outline: none; }
+  button.nav.focus { background: var(--cd2); color: #fff; box-shadow: inset 3px 0 0 #ffe94a; }
+  .btns button.nav.focus { box-shadow: 0 0 0 2px #ffe94a; background: var(--cd2); color: #fff; }
+  .btns button.nav.focus:first-child:not(.ghost), #pitchgo.focus, .btns button.pri.focus { background: #fff27a; color: #1a2a10; box-shadow: 0 0 0 2px var(--pn), 0 0 0 4px #fff; }
+  .optrow.nav.focus, .row.nav.focus { background: var(--cd); box-shadow: inset 3px 0 0 #ffe94a; border-radius: 6px; }
+  .pfs.nav.focus, .rpcams.nav.focus, .rpslow.nav.focus { box-shadow: 0 0 0 2px #ffe94a; border-radius: 8px; }
+  /* scelte affiancate */
+  .optrow { padding: 3px 8px; } .optbtns button { border: 1px solid var(--ln2); border-radius: 14px; background: transparent; font-weight: 400; color: #e6eae3; }
+  .optbtns button.sel, #bntacbtns button.sel, #bnsp button.sel { background: rgba(255,233,74,.14); border-color: #ffe94a; color: #ffe94a; font-weight: 600; text-decoration: none; }
+  .pitchrow button { border-width: 1px; } .pitchrow button.sel { box-shadow: 0 0 0 1px #ffe94a; color: #fff; }
+  /* elenchi: righe con una linea sottile */
+  .pslist { gap: 0; } .pslist button, .optsub, .lgslot, .hlrow button, .hts .htlist button, .sorows button { background: transparent; border: 0; border-bottom: 1px solid var(--ln); border-radius: 0; color: #eef1ec; font-weight: 400; }
+  .pslist button:last-child { border-bottom: 0; } .pslist button .v { font-weight: 600; } .pslist button.focus .v { color: #ffe94a; }
+  .lgslot { color: #eef1ec; padding: 10px 12px; margin: 0; } button.lgslot.nav.focus { background: var(--cd2); color: #fff; }
+  .optsub { background: var(--cd); border: 1px solid var(--ln); border-radius: 10px; letter-spacing: 0; font-weight: 600; } .optsub span { color: var(--mu); opacity: 1; }
+  .hlrow button.focus, .rprow > button.focus { background: var(--cd2); color: #fff; } .hlrow { gap: 4px; } .hlrow button { color: #eef1ec; }
+  .hts .htlist { gap: 0; } .hts .htlist button.sel, .sorows button.sel { background: rgba(255,233,74,.16); color: #ffe94a; } .sorows button.focus b, .sorows button.sel b { color: #ffe94a; } .hts .htlist button.chg { border-bottom-color: #ffe94a; }
+  .trn .trch button, .trb { background: var(--cd); border: 1px solid var(--ln); border-radius: 10px; font-weight: 600; font-family: inherit; } .trb.focus small { color: var(--mu); }
+  .lrow, .tacb, .bnchip, #lusp .spb { border-width: 1px; border-color: var(--ln); } .lrow { border-radius: 7px; } .lrow .nm, .tacb { font-weight: 600; } .tacb.sel { background: rgba(255,233,74,.14); border-color: #ffe94a; color: #ffe94a; font-weight: 600; } .tacb.sel::before { content: ''; }
+  .lrow.focus, #luyouth .lrow.focus { background: var(--cd2); color: #fff; box-shadow: inset 3px 0 0 #ffe94a; } .lrow.pick { background: rgba(255,233,74,.2); border-color: #ffe94a; } #luyouth .lrow { background: transparent; }
+  #lutac { border: 1px solid #ffe94a; font-weight: 600; } #lusp .spb.focus { background: var(--cd2); color: #fff; } #lusp .spb.focus b, #lineup .spb.sel b, #bnsp .sel b { color: #ffe94a; } #lineup .spb.sel { background: rgba(255,233,74,.14); color: #ffe94a; }
+  .tsrow { border: 1px solid var(--ln); border-radius: 10px; } .tsrow .tsv { font-weight: 600; letter-spacing: 0; } .tsrow.focus { background: var(--cd2); box-shadow: inset 3px 0 0 #ffe94a; } .tsname { letter-spacing: .3px; font-weight: 600; } .tshdr { letter-spacing: .3px; border-radius: 8px; font-weight: 600; } .tsvs { font-weight: 600; text-shadow: none; font-size: 20px; }
+  .cupm { border: 1px solid var(--ln); border-radius: 10px; background: var(--cd); } .cupm .me { text-decoration: none; color: #ffe94a; } .pfs button { border-width: 1px; border-radius: 10px; font-weight: 600; } .info { background: var(--cd); border-radius: 10px; }
+  .rprow > button, .rprow .choice button { border-width: 1px; border-radius: 14px; font-weight: 600; } .rprow .choice button.sel { background: rgba(255,233,74,.14); color: #ffe94a; }
+  .bnpick button { border-width: 1px; } #optback { border: 1px solid var(--ln2); border-radius: 50%; width: 32px; height: 32px; } #optback.focus { background: var(--cd2); color: #ffe94a; } #infobtn { border-width: 1px; } .lgscout { border-color: var(--ln2); border-radius: 10px; } #psbox { border: 1px solid var(--ln2); border-radius: 14px; }
+  /* carriera */
+  #carbody button.nav { background: var(--cd); border: 1px solid var(--ln); border-radius: 10px; font: 600 14px "Trebuchet MS", Arial, sans-serif; } #carbody .btns button.nav { background: transparent; border: 1px solid var(--ln2); border-radius: 20px; color: #eef1ec; }
+  #carbody .btns button.nav:first-child:not(.ghost), #carbody .carcol > button.nav:not(.ghost) { background: #ffe94a; border-color: #ffe94a; color: #1a2a10; } #carbody .btns.eq button.nav { background: transparent; border-color: var(--ln2); color: #eef1ec; }
+  #carbody button.nav.focus, #carbody .btns.eq button.nav.focus { background: var(--cd2); color: #fff; outline: none; box-shadow: inset 3px 0 0 #ffe94a; } #carbody .btns button.nav.focus { box-shadow: 0 0 0 2px #ffe94a; } #carbody .btns button.nav.focus:first-child:not(.ghost), #carbody .carcol > button.nav.focus:not(.ghost) { background: #fff27a; color: #1a2a10; box-shadow: 0 0 0 2px var(--pn), 0 0 0 4px #fff; }
+  #carbody button.focus small, #carbody button.prow.focus small, #carbody .carteam.focus small.rl { color: var(--mu); } #carbody button.focus .skd, #carbody button.prow.focus .rr, #carbody button.prow.focus .pr { color: #ffe94a; } #carbody .carteam.focus small { color: #ffe94a; } #carbody .carcol > button.nav.focus:not(.ghost) small { color: #1a2a10; }
+  #carbody button.prow { border: 0; border-bottom: 1px solid var(--ln); border-radius: 0; background: transparent; } .plist { gap: 0; } .carnext { background: var(--cd); border-radius: 12px; } .carnext div { font-weight: 600; } .carweek { background: var(--cd); border: 1px solid var(--ln); border-radius: 12px; } .prow .pv { font-weight: 600; } .carp table.mon tr.me { background: var(--cd2); }
+  /* menu' principale: quattro riquadri e le altre voci piccole sotto */
+  .mainbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 520px; margin: 18px auto 0; } #menu .panel { max-width: 600px; padding-top: 22px; }
+  .mainbtns button.big { display: flex; align-items: center; gap: 14px; padding: 18px; font-size: 18px; letter-spacing: 0; font-weight: 600; text-align: left; background: var(--cd); border: 1px solid var(--ln2); border-radius: 14px; color: #eef1ec; } .mainbtns svg { width: 26px; height: 26px; flex: none; color: #ffe94a; }
+  .mainbtns button.big.focus { background: #ffe94a; border-color: #ffe94a; color: #1a2a10; box-shadow: none; } .mainbtns button.big.focus svg { color: #1a2a10; }
+  .minibtns { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin: 14px auto 6px; max-width: 580px; } .minibtns button { display: flex; align-items: center; gap: 7px; padding: 9px 11px; background: transparent; border: 0; border-radius: 18px; color: var(--mu); font-size: 14px; } .minibtns svg { width: 17px; height: 17px; flex: none; } .minibtns button.nav.focus { background: var(--cd2); color: #ffe94a; box-shadow: none; }
+  /* classifica */
+  .tbl { width: 100%; border-collapse: collapse; } .lgv .tbl td, .lgv .tbl th, .carp .tbl td, .carp .tbl th { padding: 5px 4px; text-align: center; border-top: 1px solid var(--ln); } .tbl th { color: var(--mu); font-weight: 400; font-size: 11px; border-top: 0 !important; position: sticky; top: 0; background: var(--pn); z-index: 1; }
+  .lgv .tbl td:nth-child(2), .lgv .tbl th:nth-child(2), .carp .tbl td:nth-child(2), .carp .tbl th:nth-child(2) { text-align: left; } .tbl td:first-child { width: 26px; border-left: 3px solid transparent !important; } .tbl .tq { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; } .tbl .tq img { width: 22px; height: 22px; } .tbl td.pt { font-size: 17px; font-weight: 600; width: 34px; } .tbl td { cursor: default; }
+  .tbl tr.zup td:first-child, .tbl tr.zc1 td:first-child { border-left-color: #5fd07a !important; } .tbl tr.zc2 td:first-child { border-left-color: #5ab4ff !important; } .tbl tr.zdn td:first-child { border-left-color: #ff6a5a !important; }
+  .lgv .tbl tr.me, .carp .tbl tr.me { background: #ffe94a; color: #1a2a10; font-weight: 600; } .tbl .f5 { white-space: nowrap; } .tbl .f5 i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 1.5px; background: var(--ln); } .tbl .f5 .v { background: #5fd07a; } .tbl .f5 .n { background: #98a3b5; } .tbl .f5 .p { background: #ff6a5a; } .tbl .me .f5 i { background: rgba(0,0,0,.15); } .tbl .me .f5 .v { background: #1f8a3c; } .tbl .me .f5 .n { background: #7a7648; } .tbl .me .f5 .p { background: #c23325; }
+  .tbl .ext { display: none; } .tbl .ext td { text-align: center !important; color: var(--mu); font-size: 12px; border-top: 0 !important; } .tleg { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 11px; color: var(--mu); margin: 6px 0 2px; } .tleg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  @media (max-width: 1000px), (max-height: 500px) { .tbl .big { display: none; } .tbl .ext.on { display: table-row; } }
+  .cartree .tbl tr > :nth-child(3), .cartree .tbl .big, .cartree .tbl .ext.on { display: none; } .cartree .tbl .ext td { display: none; }
+  .lgv { display: flex; flex-direction: column; box-sizing: border-box; } .lgv > h2, .lgv > .btns { flex: none; } .lgcols { flex: 1 1 auto; min-height: 0; } .lgcols > div { min-height: 0; } #lgtable { overflow-y: auto; }
+  body.lgon .lgv { height: min(96vh, 760px); } body.lgon .lgcols { overflow: hidden; } body.lgon .lgcols > div { overflow-y: auto; }
+  .poscard { display: flex; align-items: center; gap: 14px; background: var(--cd); border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; } .poscard .big { font-size: 36px; font-weight: 600; color: #ffe94a; line-height: 1; } .poscard b { font-size: 16px; font-weight: 600; } .poscard small { display: block; color: var(--mu); font-size: 12px; line-height: 1.45; } .poscard .nx { margin-left: auto; text-align: right; } .poscard .nx b { color: #fff; }
+  .lgnext { font-weight: 600; } .lgv .res { display: grid; grid-template-columns: 1fr auto 1fr; gap: 1px 8px; font-size: 12px; } .lgv .res span:nth-child(3n+1) { text-align: right; } .lgv .res .me { color: #ffe94a; font-weight: 600; } .scr { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 2px 0; } .scr img { width: 18px; height: 18px; } .scr b { margin-left: auto; } .scr.me { color: #ffe94a; font-weight: 600; }
+  .lgb:not(.more):not(.all) .ot, .lgb.more .mn { display: none !important; } .lgb:not(.more) .bk { display: none !important; }
+  /* settimana della squadra */
+  .wkc { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0; } #carbody .wkc button.nav { text-align: left; font-weight: 400; font-size: 12px; line-height: 1.45; padding: 9px 11px; background: var(--pn); } .wkc b { display: block; font-size: 15px; font-weight: 600; color: #ffe94a; margin-bottom: 2px; } .wkc .tip { display: inline-block; font-size: 10.5px; font-weight: 600; background: #5fd07a; color: #0d2a14; border-radius: 8px; padding: 0 7px; margin-left: 6px; vertical-align: 1px; } .wkc .bad { color: #ff9a8a; }
+  @media (max-height: 640px), (pointer: coarse) and (max-height: 780px) { #menu .panel { padding-top: 14px; } .mainbtns { display: grid; gap: 8px; margin: 10px auto 0; } .mainbtns button.big { padding: 12px 16px; font-size: 16px; } .minibtns { margin: 8px auto 2px; gap: 0 4px; } .minibtns button { font-size: 13px; } .btns button { padding: 7px 12px; } }
+  @media (max-height: 460px) { .mainbtns button.big { padding: 13px 14px !important; font-size: 16px !important; } #menu h1 { font-size: 22px !important; } .minibtns button { padding: 7px 8px !important; font-size: 12.5px !important; } .btns button { border-radius: 16px; } .pslist button { padding: 5px 10px !important; font-size: 13.5px; } .lgslot { padding: 9px 10px !important; } #menu .panel { max-width: 640px; } .lgv .tbl td, .carp .tbl td { padding: 3px 3px; } .poscard { padding: 7px 12px; } .poscard .big { font-size: 28px; } body.lgon .lgv { height: calc(100% - 4px); } }
+  @media (max-width: 640px) { .wkc { grid-template-columns: 1fr; } }
+  .optbtns.wrapbtns button { flex: 1 1 auto !important; min-width: max-content; padding-left: 9px !important; padding-right: 9px !important; } .optbtns.many button { min-width: 0; }
+</style>
 </head>
 <body>
 <canvas id="blurbg"></canvas>
@@ -533,15 +604,17 @@
     <p class="sub">Old-school Soccer</p>
     <p id="menuinfo" class="small"></p>
     <div class="mainbtns">
-      <button id="play" class="nav big">AMICHEVOLE</button>
-      <button id="cupbtn" class="nav big">COPPA</button>
-      <button id="leaguebtn" class="nav big">CAMPIONATO</button>
-      <button id="trainbtn" class="nav big">ALLENAMENTO</button>
-      <button id="carbtn" class="nav big labonly">CARRIERA</button>
-      <button id="trialbtn" class="nav big labonly">PROVA UN RUOLO</button>
-      <button id="hlmenu" class="nav big">HIGHLIGHTS</button>
-      <button id="optmenu" class="nav big">OPZIONI</button>
-      <button id="quitbtn" class="nav big">ESCI</button>
+      <button id="play" class="nav big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7l4.8 3.5-1.8 5.6H9l-1.800-5.600z M12 3v4 M16.800 10.500l3.900-1.300 M15 16.100l2.400 3.300 M9 16.100l-2.400 3.300 M7.200 10.500L3.300 9.200"/></svg><span>Amichevole</span></button>
+      <button id="cupbtn" class="nav big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0z M7 6H4v1a3 3 0 0 0 3 3 M17 6h3v1a3 3 0 0 1-3 3 M12 14v4 M8 20h8 M10 18h4"/></svg><span>Coppa</span></button>
+      <button id="leaguebtn" class="nav big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h1v4 M4 10h2 M10 7h10 M10 12h10 M10 17h10 M4 15h2l-2 3h2"/></svg><span>Campionato</span></button>
+      <button id="carbtn" class="nav big labonly"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2 M3 13h18 M12 12v2"/></svg><span>Carriera</span></button>
+    </div>
+    <div class="minibtns">
+      <button id="trainbtn" class="nav "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="14.500" cy="4.500" r="1.700"/><path d="M8 9l4-2 3 3 3 1 M12 7l-1.500 6 3.500 3v5 M10.500 13L9 17l-4 1"/></svg><span>Allenamento</span></button>
+      <button id="trialbtn" class="nav labonly"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4L3 7l2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg><span>Prova un ruolo</span></button>
+      <button id="hlmenu" class="nav "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg><span>Highlights</span></button>
+      <button id="optmenu" class="nav "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.600 5.600l2.100 2.100 M16.300 16.300l2.100 2.100 M5.600 18.400l2.100-2.100 M16.300 7.700l2.100-2.100"/></svg><span>Opzioni</span></button>
+      <button id="quitbtn" class="nav "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5H5v14h9 M10 12h10 M17 8.500l3.500 3.500-3.500 3.500"/></svg><span>Esci</span></button>
     </div>
     <p class="small">Due tempi · scegli difficoltà e tattica in Opzioni › Partita</p>
     <div class="help">
@@ -699,8 +772,8 @@
     <div class="optrow nav choice psub hidden" data-ps="halfSeconds"><div class="t">Durata della partita</div><div class="optbtns"><button data-opt="halfSeconds" data-val="90">3 min</button><button data-opt="halfSeconds" data-val="120">4 min</button><button data-opt="halfSeconds" data-val="150">5 min</button><button data-opt="halfSeconds" data-val="210">7 min</button><button data-opt="halfSeconds" data-val="300">10 min</button></div></div>
     <div class="optrow nav choice psub hidden" data-ps="extraMode" id="extrarow"><div class="t">Supplementari e rigori (se finisce pari)</div><div class="optbtns wrapbtns"><button data-opt="extraMode" data-val="none">No, finisce pari</button><button data-opt="extraMode" data-val="et">Solo supplementari</button><button data-opt="extraMode" data-val="pens">Rigori dopo i 90'</button><button data-opt="extraMode" data-val="etpens">Supplementari e rigori</button></div></div>
     <div class="help psub hidden" data-ps="pitch">Ghiacciato: la palla scivola e rimbalza tanto, nevica · Fangoso: la palla si ferma, piove forte · Bagnato: piove · Secco e Duro: palla veloce e rimbalzi alti. Vulcano e Spazio: campi speciali, solo in amichevole. Pallone: con la neve (campo ghiacciato) c'e' sempre quello arancione. Durata: minuti veri di gioco, il cronometro conta sempre fino a 90'.</div>
-    <div class="btns" id="psmain"><button id="pitchgo" class="nav">GIOCA</button><button id="pitchback" class="nav">Indietro</button></div>
-    <div class="btns hidden" id="pssubb"><button id="psback" class="nav">‹ Indietro</button></div>
+    <div class="btns" id="psmain"><button id="pitchgo" class="nav">GIOCA</button><button id="pitchback" class="nav ghost">Indietro</button></div>
+    <div class="btns hidden" id="pssubb"><button id="psback" class="nav ghost">‹ Indietro</button></div>
   </div>
 </div>
 <div id="teamsel" class="overlay">
@@ -725,7 +798,7 @@
     <h2 id="pgtitle">PAGELLE</h2>
     <div id="pgmvp" class="pgmvp"></div>
     <div id="pgcols" class="pgcols"></div>
-    <div class="btns"><button id="pgback" class="nav">Indietro</button></div>
+    <div class="btns"><button id="pgback" class="nav ghost">Indietro</button></div>
   </div>
 </div>
 <div id="htsubs" class="overlay">
@@ -734,7 +807,7 @@
     <p class="sohint">Tocca un giocatore in campo e poi un altro per scambiarli di posto, oppure uno della panchina per fare il cambio</p>
     <div class="htcols"><div><div class="htt">IN CAMPO</div><div id="htsfield" class="htlist"></div></div><div><div class="htt">PANCHINA</div><div id="htsbench" class="htlist"></div></div></div>
     <div class="httac"><span class="htt">MODULO</span><div id="htstac" class="optbtns wrapbtns"></div></div>
-    <div class="btns"><button id="htsok" class="nav">CONFERMA</button><button id="htsundo" class="nav">ANNULLA</button><button id="htsback" class="nav">Indietro</button></div>
+    <div class="btns"><button id="htsok" class="nav">CONFERMA</button><button id="htsundo" class="nav ghost">ANNULLA</button><button id="htsback" class="nav ghost">Indietro</button></div>
   </div>
 </div>
 <div id="train" class="overlay">
@@ -746,7 +819,7 @@
     <div class="htt">SFIDE 3 CONTRO 3 PIU' IL PORTIERE</div>
     <div id="trch" class="trch"></div>
     <p class="sohint" id="trbonus"></p>
-    <div class="btns"><button id="trback" class="nav">Indietro</button></div>
+    <div class="btns"><button id="trback" class="nav ghost">Indietro</button></div>
   </div>
 </div>
 <div id="trainhud"></div>
@@ -767,7 +840,7 @@
     <div class="optrow nav choice"><div class="t">Chi sei</div><div class="optbtns wrapbtns"><button data-car="who" data-val="tit">Titolare della squadra</button><button data-car="who" data-val="kid">Ragazzo di 17 anni</button></div></div>
     <div class="optrow nav choice"><div class="t">Quando giochi</div><div class="optbtns wrapbtns"><button data-car="from" data-val="start">Dall'inizio</button><button data-car="from" data-val="65">Entri al 65'</button></div></div>
     <div class="help" id="cartxt"></div>
-    <div class="btns"><button id="cargo" class="nav">AVANTI</button><button id="carback" class="nav">Indietro</button></div>
+    <div class="btns"><button id="cargo" class="nav">AVANTI</button><button id="carback" class="nav ghost">Indietro</button></div>
   </div>
 </div>
 <div id="soorder" class="overlay">
@@ -784,14 +857,14 @@
     <div class="lghcols"><div><div class="sect">La tua posizione giornata per giornata</div><canvas id="lghchart" width="380" height="150"></canvas>
       <div class="lghround"><button id="lghprev" class="nav">◀</button><span id="lghrt"></span><button id="lghnext" class="nav">▶</button></div><div id="lghres"></div></div>
       <div id="lghpl"></div></div>
-    <div class="btns"><button id="lghback" class="nav">Indietro</button></div>
+    <div class="btns"><button id="lghback" class="nav ghost">Indietro</button></div>
   </div>
 </div>
 <div id="leagueview" class="overlay">
   <div class="panel lgv">
     <h2 id="lgtitle">CAMPIONATO</h2>
     <div class="lgcols"><div id="lgtable"></div><div><div id="lgnext" class="lgnext"></div><div id="lgscout" class="lgscout"></div><div id="lglast"></div><div id="lgscorers"></div></div></div>
-    <div class="btns"><button id="lggo" class="nav">GIOCA</button><button id="lgtrain" class="nav ghost">Allenamento</button><button id="lghl" class="nav ghost">Highlights</button><button id="lghistb" class="nav ghost">Storico</button><button id="lgopts" class="nav ghost">Opzioni</button><button id="lgsave" class="nav ghost">Salva con nome</button><button id="lgload" class="nav ghost">Carica</button><button id="lgexp" class="nav ghost">Esporta file</button><button id="lgimp" class="nav ghost">Importa file</button><input id="lgfile" type="file" accept=".json,application/json" style="display:none"><button id="lgquit" class="nav ghost">Esci</button><button id="lgnew" class="nav ghost">Nuovo campionato</button></div>
+    <div class="btns lgb"><button id="lggo" class="nav mn">GIOCA</button><button id="lgtrain" class="nav ghost mn">Allenati</button><button id="lgmore" class="nav ghost mn">Altro</button><button id="lgless" class="nav ghost bk">‹ Indietro</button><button id="lghl" class="nav ghost ot">Highlights</button><button id="lghistb" class="nav ghost ot">Storico</button><button id="lgopts" class="nav ghost ot">Opzioni</button><button id="lgsave" class="nav ghost ot">Salva con nome</button><button id="lgload" class="nav ghost ot">Carica</button><button id="lgexp" class="nav ghost ot">Esporta file</button><button id="lgimp" class="nav ghost ot">Importa file</button><input id="lgfile" type="file" accept=".json,application/json" style="display:none"><button id="lgquit" class="nav ghost mn">Esci</button><button id="lgnew" class="nav ghost ot">Nuovo campionato</button></div>
   </div>
 </div>
 <div id="present" class="overlay">
@@ -828,7 +901,7 @@
     <div class="optrow nav choice" id="bntac"><div class="t">Tattica</div><div class="optbtns wrapbtns" id="bntacbtns"></div></div>
     <div class="bncols"><div><div class="sect">In campo · esce</div><div id="bnon"></div></div><div id="bnpw" class="bnpw"><canvas id="bnpitch" width="200" height="270"></canvas></div><div><div class="sect">In panchina · entra</div><div id="bnoff"></div></div></div>
     <div class="help" id="bnhelp" data-x="">Scegli chi esce e chi entra: il cambio si fa alla prossima palla ferma (il portiere solo col portiere). Due giocatori in campo uno dopo l'altro: si scambiano di posizione. Esc o Torna per uscire. A palla ferma la panchina si apre anche con due colpetti rapidi a destra o a sinistra.</div>
-    <div class="btns"><button id="bngo" class="nav">Fai il cambio</button><button id="bnclose" class="nav">Torna (Esc)</button></div>
+    <div class="btns"><button id="bngo" class="nav">Fai il cambio</button><button id="bnclose" class="nav ghost">Torna (Esc)</button></div>
   </div>
 </div>
 <div id="stats" class="overlay">
@@ -860,7 +933,7 @@
     <h2>HIGHLIGHTS SALVATI</h2>
     <p class="muted" id="hlinfo">Le azioni salvate dai replay (le ultime 20).</p>
     <div id="hllist" class="hllist"></div>
-    <div class="btns"><button id="hlback" class="nav">Indietro</button></div>
+    <div class="btns"><button id="hlback" class="nav ghost">Indietro</button></div>
   </div>
 </div>
 

@@ -41,7 +41,7 @@ export function clearC(mode) { try { localStorage.removeItem(KEYS[mode]); } catc
 const poisson = l => { let k = 0, p = Math.exp(-l), s = p; const u = rnd(); while (u > s && k < 9) { k++; p *= l / k; s += p; } return k; };
 function simLight(h, a, neutral) { const x = rating(h) ** 2.4, y = rating(a) ** 2.4, r = x / (x + y); return [poisson(0.35 + 2.3 * r + (neutral ? 0 : 0.25)), poisson(0.35 + 2.3 * (1 - r))]; }
 const emptyRow = () => ({ p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 });
-function rec(tab, h, a, gh, ga) { const H = tab[h], A = tab[a]; H.p++; A.p++; H.gf += gh; H.ga += ga; A.gf += ga; A.ga += gh; if (gh > ga) { H.w++; A.l++; H.pts += 3; } else if (gh < ga) { A.w++; H.l++; A.pts += 3; } else { H.d++; A.d++; H.pts++; A.pts++; } }
+function rec(tab, h, a, gh, ga) { const H = tab[h], A = tab[a], F = (t, d) => { t.fo = ((t.fo || '') + (d > 0 ? 'V' : d < 0 ? 'P' : 'N')).slice(-5); }; F(H, gh - ga); F(A, ga - gh); /* v152: ultime 5 */ H.p++; A.p++; H.gf += gh; H.ga += ga; A.gf += ga; A.ga += gh; if (gh > ga) { H.w++; A.l++; H.pts += 3; } else if (gh < ga) { A.w++; H.l++; A.pts += 3; } else { H.d++; A.d++; H.pts++; A.pts++; } }
 export const sortTab = tab => Object.entries(tab).map(([k, t]) => ({ k, ...t, dr: t.gf - t.ga })).sort((x, y) => y.pts - x.pts || y.dr - x.dr || y.gf - x.gf || x.k.localeCompare(y.k));
 const freshDiv = keys => ({ tab: Object.fromEntries(keys.map(k => [k, emptyRow()])), keys: shuffle(keys), done: 0 }), roundsOf = O => O.rounds || robin(O.keys); // il calendario si ricava dall'ordine delle squadre: salvataggi piccoli
 function robin(keys) { const arr = keys.slice(), n = arr.length, R = []; for (let r = 0; r < n - 1; r++) { const m = []; for (let i = 0; i < n / 2; i++) { const a = arr[i], b = arr[n - 1 - i]; m.push(r % 2 ? { h: b, a } : { h: a, a: b }); } R.push(m); arr.splice(1, 0, arr.pop()); } return R.concat(R.map(r => r.map(m => ({ h: m.a, a: m.h })))); }
@@ -192,12 +192,22 @@ export function advance(C) {
 }
 // ---------- la settimana: allenamento o recupero ----------
 export const WEEK = { coach: { riposo: 'Recupero', normale: 'Equilibrato', duro: 'Intenso' }, player: { riposo: 'Riposa', normale: 'Migliora una qualità', duro: 'Fatti notare' } };
+// v152: che cosa succede con ogni scelta (stessi numeri di doWeek), per mostrarlo prima
+const WK_E = { riposo: 0.16, normale: 0, duro: -0.12 }, WK_F = { riposo: [-1, 0.08], normale: [1, 0.12], duro: [1, 0.3] };
+export function weekPreview(C) {
+  const ps = C.L.ps[C.me], short = C.short, base = short ? 0.22 : 0.42, all = Object.values(ps).filter(s => s.inj <= 0), pl = all.filter(s => s._pl), T = pl.length >= 7 ? pl : all, av = f => Math.round(T.reduce((q, s) => q + f(s), 0) / Math.max(1, T.length) * 100), o = { now: av(s => s.c), short, n: T.length, opt: {} };
+  for (const k in WK_E) { const c = s => clamp(Math.max(0.35, s.c) + base + WK_E[k] + (s._pl ? 0 : 0.2), 0.25, 1); o.opt[k] = { to: av(c), low: T.filter(s => c(s) < 0.6).length, dir: WK_F[k][0], form: Math.round(all.filter(s => WK_F[k][0] > 0 ? s.f < 2 : s.f > -2).length * WK_F[k][1]), inj: k === 'duro' ? Math.round((1 - Math.pow(0.996, all.length)) * 100) : 0 }; }
+  const O = o.opt; o.tip = short || O.normale.to < 78 || O.normale.low >= 3 ? 'riposo' : O.duro.to >= 85 && !O.duro.low ? 'duro' : 'normale';
+  o.why = o.tip === 'riposo' ? (short ? 'Si gioca di nuovo tra pochi giorni: meglio recuperare.' : `${O.normale.low >= 1 ? O.normale.low + (O.normale.low > 1 ? ' titolari resterebbero stanchi' : ' titolare resterebbe stanco') : 'I titolari sono stanchi'}: meglio recuperare.`) : o.tip === 'duro' ? 'La squadra è fresca: si può spingere.' : 'Nessuna emergenza: una settimana normale va bene.';
+  return o;
+}
 export function doWeek(C, choice) { // recupero dalla partita prima (in settimana di coppa c'e' meno tempo)
-  const short = C.short, base = short ? 0.22 : 0.42, L = C.L; let hurt = null, up = 0;
+  const short = C.short, base = short ? 0.22 : 0.42, L = C.L, was = {}; let hurt = null, up = 0; if (C.mode === 'coach') for (const n in L.ps[C.me]) was[n] = L.ps[C.me][n].f;
   for (const k in L.ps) for (const n in L.ps[k]) { const s = L.ps[k][n], mine = k === C.me && C.mode === 'coach', add = mine ? { riposo: 0.16, normale: 0, duro: -0.12 }[choice] : 0.04; s.c = clamp(Math.max(0.35, s.c) + base + add + (s._pl ? 0 : 0.2), 0.25, 1);
     if (mine) { if (choice === 'duro') { if (rnd() < 0.3) { s.f = clamp(s.f + 1, -2, 2); up++; } if (!hurt && s.inj <= 0 && rnd() < 0.004) { s.inj = 1 + Math.floor(rnd() * 2); hurt = n; } } else if (choice === 'normale') { if (rnd() < 0.12) { s.f = clamp(s.f + 1, -2, 2); up++; } } else if (rnd() < 0.08) s.f = clamp(s.f - 1, -2, 2); } }
   let msg = '';
-  if (C.mode === 'coach') msg = hurt ? `${hurt} si è fatto male in allenamento.` : choice === 'riposo' ? 'Squadra più riposata.' : up ? `${up} giocatori in crescita di forma.` : 'Settimana tranquilla.';
+  if (C.mode === 'coach') msg = hurt ? `${hurt} si è fatto male in allenamento.` : choice === 'riposo' ? 'Squadra più riposata.' : up ? '' : 'Settimana tranquilla.';
+  if (C.mode === 'coach') { const P = L.ps[C.me], lst = a => a.slice(0, 5).join(', ') + (a.length > 5 ? ` e altri ${a.length - 5}` : ''), U = Object.keys(was).filter(n => P[n].f > was[n]), D = Object.keys(was).filter(n => P[n].f < was[n]); msg = [msg, U.length ? `In crescita: ${lst(U)}.` : '', D.length ? `In calo: ${lst(D)}.` : ''].filter(Boolean).join(' '); } // v152: con i nomi
   else { const P = C.pl, s = L.ps[C.me][P.name]; if (choice === 'riposo') { P.wear = Math.max(0, P.wear - 0.45); s.c = clamp(s.c + 0.2, 0, 1); msg = 'Sei più riposato.'; } else if (choice === 'normale') { addXp(P, 1.1); msg = 'Hai lavorato sulle tue qualità.'; } else { P.wear += 0.5; s.c = clamp(s.c - 0.1, 0.25, 1); const d = 0.8 + rnd() * 1.6; C.trust = clamp(C.trust + d, 0, 100); msg = d > 1.8 ? 'L\'allenatore ti ha fatto i complimenti.' : 'L\'allenatore ti ha visto lavorare.'; } }
   C.week = choice; C.weekMsg = msg; saveC(C); return msg;
 }
