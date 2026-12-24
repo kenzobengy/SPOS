@@ -1,4 +1,5 @@
 // v93: modalita' campionato:
+import * as ST from './stats.js'; // v153
 // calendario all'italiana, classifica, marcatori, condizione fisica che si trascina tra le giornate,
 // forma (frecce), infortuni e squalifiche. Il salvataggio e' nel browser (localStorage).
 import { makeYouth } from './youth.js';
@@ -44,6 +45,7 @@ export function ensureYouth(L, TEAMS) {
 function rename(L) {
   if (L.nm) return; L.nm = 132; const nn = (k, n) => (RENAMES[k] && RENAMES[k][n]) || n;
   for (const k in L.ps || {}) { const o = {}; for (const n in L.ps[k]) o[nn(k, n)] = L.ps[k][n]; L.ps[k] = o; }
+  for (const f of ['assists', 'rat']) if (L[f]) { const o = {}; for (const id in L[f]) { const [k, n] = id.split('|'); o[k + '|' + nn(k, n)] = L[f][id]; } L[f] = o; }
   if (L.scorers) { const o = {}; for (const id in L.scorers) { const [k, n] = id.split('|'); o[k + '|' + nn(k, n)] = L.scorers[id]; } L.scorers = o; }
   const res = a => { for (const m of a || []) if (m.sc) m.sc = m.sc.map(([k, n]) => [k, nn(k, n)]); };
   for (const h of L.hist || []) res(h.res); if (!(L.hist || []).some(h => h.res === L.last)) for (const m of L.last || []) if (m.sc) m.sc = m.sc.map(([k, n]) => [k, nn(k, n)]);
@@ -51,7 +53,9 @@ function rename(L) {
 }
 export function upgrade(L) { if (!L) return L; rename(L); L.hist = L.hist || []; L.scorers = L.scorers || {}; L.last = L.last || []; L.ps = L.ps || {};
   for (const k in L.ps) for (const n in L.ps[k]) { const s = L.ps[k][n]; for (const f of ['c', 'f', 'inj', 'sus', 'yel', 'g', 'ap']) if (s[f] == null) s[f] = f === 'c' ? 1 : 0; }
+  if (!L.assists) { L.assists = {}; L.rat = {}; for (const k in L.ps) for (const n in L.ps[k]) { const s = L.ps[k][n]; if (s.as) L.assists[k + '|' + n] = s.as; if (s.nv) L.rat[k + '|' + n] = [s.vt, s.nv]; } } // v153: campionati gia' cominciati
   return L; }
+export const statsOf = L => ({ g: L.scorers, a: L.assists || {}, v: L.rat || {} });
 export function load() { try { const s = localStorage.getItem(KEY); return s ? upgrade(JSON.parse(s)) : null; } catch (e) { return null; } }
 export function save(L) { if (L.car) { if (carSaver) carSaver(L); return; } try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) {} }
 export function clear() { try { localStorage.removeItem(KEY); } catch (e) {} }
@@ -85,25 +89,25 @@ function teamStrength(L, T) {
 }
 const poisson = l => { let k = 0, p = Math.exp(-l), s = p, u = rnd(); while (u > s && k < 9) { k++; p *= l / k; s += p; } return k; };
 // partite senza di te: risultato verosimile in base alla forza; gol a giocatori d'attacco, condizione che cala
-export function simulate(L, TEAMS, m) {
+export function simulate(L, TEAMS, m, cup) { // cup = classifiche della coppa (v153), altrimenti quelle del campionato
   const H = TEAMS.find(t => t.key === m.h), A = TEAMS.find(t => t.key === m.a);
-  let sc = null; const sh = teamStrength(L, H), sa = teamStrength(L, A), pw = L.car ? 2.4 : 1, r = sh ** pw / (sh ** pw + sa ** pw); // v132: nella carriera la forza delle rose pesa di piu'
+  if (!L.assists) upgrade(L); const S = cup || statsOf(L); let sc = null; const sh = teamStrength(L, H), sa = teamStrength(L, A), pw = L.car ? 2.4 : 1, r = sh ** pw / (sh ** pw + sa ** pw); // v132: nella carriera la forza delle rose pesa di piu'
   const gh = poisson(0.35 + 2.3 * r + 0.25), ga = poisson(0.35 + 2.3 * (1 - r));
   for (const [T, g] of [[H, gh], [A, ga]]) {
     const xi = cpuEleven(L, T).slice(0, 11);
-    for (let i = 0; i < g; i++) { const att = xi.filter(p => p.role === 'FW' || p.role === 'MF'); const p = att[Math.floor(rnd() * att.length)] || xi[10]; addGoal(L, T.key, p.name); (sc || (sc = [])).push([T.key, p.name]); }
+    for (let i = 0; i < g; i++) { const p = ST.pick(xi, 'g'); if (cup) ST.goal(cup, T.key + '|' + p.name); else addGoal(L, T.key, p.name); (sc || (sc = [])).push([T.key, p.name]); }
     for (const p of xi) played(L, T.key, p.name, 0.6 + rnd() * 0.2);
     { // v117: pagelle credibili anche per le partite simulate (medie di tutte le squadre, per un futuro calciomercato)
       const mineG = T === H ? gh : ga, oppG = T === H ? ga : gh, res = mineG > oppG ? 0.3 : mineG < oppG ? -0.3 : 0, scorers = (sc || []).filter(x => x[0] === T.key).map(x => x[1]);
       const att = xi.filter(p => p.role !== 'GK');
-      const assists = {}; for (let i = 0; i < mineG; i++) if (rnd() < 0.7) { const a = att[Math.floor(rnd() * att.length)]; if (a) assists[a.name] = (assists[a.name] || 0) + 1; }
+      const assists = {}; for (let i = 0; i < mineG; i++) if (rnd() < 0.7) { const a = ST.pick(att, 'a', att.find(p => p.name === scorers[i])); if (a) { assists[a.name] = (assists[a.name] || 0) + 1; ST.assist(S, T.key + '|' + a.name); } }
       for (const p of xi) { const s = L.ps[T.key][p.name]; if (!s) continue; const sk = p.sk || {}, q = ((sk.sho || 3) + (sk.pas || 3) + (sk.tac || 3) + (sk.spd || 3)) / 28 - 0.5;
         let v = 6 + res + q * 0.8 + (rnd() + rnd() + rnd() - 1.5) * 0.6, g0 = scorers.filter(n => n === p.name).length, a0 = assists[p.name] || 0;
         v += g0 * 1 + a0 * 0.6;
         if (p.role === 'GK') { v += oppG ? -0.5 * oppG : 0.6; s.gs = (s.gs || 0) + oppG; }
         else if (p.role === 'DF') v += oppG ? -0.35 * oppG : 0.5; else if (p.role === 'MF') v -= 0.1 * oppG;
         if ((p.role === 'GK' || p.role === 'DF') && !oppG) s.cs = (s.cs || 0) + 1;
-        v = Math.max(4, Math.min(9.5, Math.round(v * 2) / 2)); s.vt = (s.vt || 0) + v; s.nv = (s.nv || 0) + 1; s.as = (s.as || 0) + a0; } }
+        v = Math.max(4, Math.min(9.5, Math.round(v * 2) / 2)); s.vt = (s.vt || 0) + v; s.nv = (s.nv || 0) + 1; s.as = (s.as || 0) + a0; ST.rate(S, T.key + '|' + p.name, v); } }
     if (rnd() < 0.18) { const p = xi[1 + Math.floor(rnd() * 10)]; L.ps[T.key][p.name].inj = 1 + Math.floor(rnd() * 3); }
     if (rnd() < 0.07) { const p = xi[1 + Math.floor(rnd() * 10)]; L.ps[T.key][p.name].sus = 1; }
     for (let i = 0; i < 2; i++) if (rnd() < 0.5) { const p = xi[1 + Math.floor(rnd() * 10)]; yellow(L, T.key, p.name); }
@@ -125,6 +129,7 @@ export function applyMine(L, mine, cup) {
     if (R.v != null) { s.vt = (s.vt || 0) + R.v; s.nv = (s.nv || 0) + 1; } s.as = (s.as || 0) + (R.a || 0);
     if (R.role === 'GK') s.gs = (s.gs || 0) + (R.ga || 0); if ((R.role === 'GK' || R.role === 'DF') && R.min >= 60 && !R.ga) s.cs = (s.cs || 0) + 1; }
   L.lastPag = mine.ratings || null;
+  if (!L.assists) upgrade(L); if (!cup) for (const R of mine.ratings || []) { const id = R.team + '|' + R.name; if (R.a) ST.assist(statsOf(L), id, R.a); ST.rate(statsOf(L), id, R.v); } // v153
   for (const g of mine.goals) { if (!cup) addGoal(L, g.team, g.name); }
   for (const p of mine.players) { played(L, p.team, p.name, p.en, p.sub, p.cIn); const s = L.ps[p.team][p.name]; if (!s) continue;
     if (p.inj) s.inj = Math.max(s.inj, p.inj); if (p.red) s.sus = Math.max(s.sus, p.red); for (let i = 0; i < (p.yel || 0); i++) yellow(L, p.team, p.name); }

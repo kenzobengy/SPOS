@@ -1,6 +1,30 @@
 // v136: inglese. I testi restano in italiano nel gioco; se la lingua e' l'inglese ogni scritta che compare sulla pagina viene tradotta al volo.
 // Righe «italiano=inglese»; {} = un pezzo qualsiasi (viene tradotto anche lui), {n} = un numero. Le maiuscole seguono l'originale.
 const TXT = `
+media voto=average rating
+classifiche dei giocatori=player rankings
+le classifiche dei giocatori partono con la prossima giornata.=Player rankings start with the next matchday.
+i migliori della fase finale=Best of the finals
+i migliori delle qualificazioni=Best of the qualifiers
+i migliori della {}=Best of {}
+premi personali=personal awards
+premi dei tuoi giocatori=your players' awards
+premi dei tuoi giocatori: {n}=your players' awards: {n}
+premi personali da giocatore=personal awards as a player
+capocannoniere=top scorer
+re degli assist=assist king
+miglior media voto=best average rating
+capocannoniere: {}=Top scorer: {}
+re degli assist: {}=Assist king: {}
+miglior media voto: {}=Best average rating: {}
+⭐ capocannoniere {}=⭐ Top scorer {}
+⭐ re degli assist {}=⭐ Assist king {}
+⭐ miglior media voto {}=⭐ Best average rating {}
+👑 re {}=👑 King {}
+{} è capocannoniere {} con {n} gol: premio di {}.={} is top scorer {} with {n} goals: bonus of {}.
+{} è re degli assist {} con {n} assist: premio di {}.={} is assist king {} with {n} assists: bonus of {}.
+{} ha la miglior media voto {}: {}: premio di {}.={} has the best average rating {}: {}: bonus of {}.
+{} chiude al {n}° posto ({}): premio di {}.={} finishes in position {n} ({}): bonus of {}.
 ultime 5=last 5
 allenati=train
 altro=more

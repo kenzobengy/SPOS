@@ -539,6 +539,11 @@
   body.lgon .lgv { height: min(96vh, 760px); } body.lgon .lgcols { overflow: hidden; } body.lgon .lgcols > div { overflow-y: auto; }
   .poscard { display: flex; align-items: center; gap: 14px; background: var(--cd); border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; } .poscard .big { font-size: 36px; font-weight: 600; color: #ffe94a; line-height: 1; } .poscard b { font-size: 16px; font-weight: 600; } .poscard small { display: block; color: var(--mu); font-size: 12px; line-height: 1.45; } .poscard .nx { margin-left: auto; text-align: right; } .poscard .nx b { color: #fff; }
   .lgnext { font-weight: 600; } .lgv .res { display: grid; grid-template-columns: 1fr auto 1fr; gap: 1px 8px; font-size: 12px; } .lgv .res span:nth-child(3n+1) { text-align: right; } .lgv .res .me { color: #ffe94a; font-weight: 600; } .scr { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 2px 0; } .scr img { width: 18px; height: 18px; } .scr b { margin-left: auto; } .scr.me { color: #ffe94a; font-weight: 600; }
+  .rkt { display: flex; gap: 6px; margin: 10px 0 4px; } .rkt .rk, #carbody .rkt button.rk { flex: 1; padding: 6px 4px; font: 600 12.5px "Trebuchet MS", Arial, sans-serif; background: transparent; border: 1px solid var(--ln2); border-radius: 14px; color: #e6eae3; } .rkt .rk.focus, #carbody .rkt .rk.focus { box-shadow: 0 0 0 2px #ffe94a; }
+  .rks[data-on=g] .rk.g, .rks[data-on=a] .rk.a, .rks[data-on=v] .rk.v { background: rgba(255,233,74,.14) !important; border-color: #ffe94a !important; color: #ffe94a !important; } .rks .rkl { display: none; } .rks[data-on=g] .rkl.g, .rks[data-on=a] .rkl.a, .rks[data-on=v] .rkl.v { display: block; }
+  .scr u { text-decoration: none; color: var(--mu); width: 20px; text-align: right; font-size: 11px; } .scr span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .scr small { color: var(--mu); font-size: 11px; font-weight: 400; } .scr.me small { color: inherit; opacity: .8; } .rkl .scr { border-bottom: 1px solid var(--ln); padding: 3px 4px 3px 0; } .rkl .scr:first-child b { font-size: 16px; } .rkl .dots { text-align: center; color: var(--mu); line-height: 1; }
+  #car.sp .carp { height: 96vh; } #car.sp #carbody { display: flex; flex-direction: column; overflow: hidden; } #car.sp .carcols { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); } #car.sp .carcols > div { overflow-y: auto; min-height: 0; } #car.sp .rkt { margin-top: 0; }
+  .ttl { color: #ffe94a; font-weight: 600; font-size: 13px; } .aw { padding: 3px 0; border-bottom: 1px solid var(--ln); }
   .lgb:not(.more):not(.all) .ot, .lgb.more .mn { display: none !important; } .lgb:not(.more) .bk { display: none !important; }
   /* settimana della squadra */
   .wkc { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0; } #carbody .wkc button.nav { text-align: left; font-weight: 400; font-size: 12px; line-height: 1.45; padding: 9px 11px; background: var(--pn); } .wkc b { display: block; font-size: 15px; font-weight: 600; color: #ffe94a; margin-bottom: 2px; } .wkc .tip { display: inline-block; font-size: 10.5px; font-weight: 600; background: #5fd07a; color: #0d2a14; border-radius: 8px; padding: 0 7px; margin-left: 6px; vertical-align: 1px; } .wkc .bad { color: #ff9a8a; }
@@ -855,7 +860,7 @@
   <div class="panel lgh">
     <h2 id="lghtitle">STORICO DEL CAMPIONATO</h2>
     <div class="lghcols"><div><div class="sect">La tua posizione giornata per giornata</div><canvas id="lghchart" width="380" height="150"></canvas>
-      <div class="lghround"><button id="lghprev" class="nav">◀</button><span id="lghrt"></span><button id="lghnext" class="nav">▶</button></div><div id="lghres"></div></div>
+      <div class="lghround"><button id="lghprev" class="nav">◀</button><span id="lghrt"></span><button id="lghnext" class="nav">▶</button></div><div id="lghres"></div><div id="lghrk"></div></div>
       <div id="lghpl"></div></div>
     <div class="btns"><button id="lghback" class="nav ghost">Indietro</button></div>
   </div>
@@ -863,7 +868,7 @@
 <div id="leagueview" class="overlay">
   <div class="panel lgv">
     <h2 id="lgtitle">CAMPIONATO</h2>
-    <div class="lgcols"><div id="lgtable"></div><div><div id="lgnext" class="lgnext"></div><div id="lgscout" class="lgscout"></div><div id="lglast"></div><div id="lgscorers"></div></div></div>
+    <div class="lgcols"><div id="lgtable"></div><div><div id="lgnext" class="lgnext"></div><div id="lgscout" class="lgscout"></div><div id="lgscorers"></div><div id="lglast"></div></div></div>
     <div class="btns lgb"><button id="lggo" class="nav mn">GIOCA</button><button id="lgtrain" class="nav ghost mn">Allenati</button><button id="lgmore" class="nav ghost mn">Altro</button><button id="lgless" class="nav ghost bk">‹ Indietro</button><button id="lghl" class="nav ghost ot">Highlights</button><button id="lghistb" class="nav ghost ot">Storico</button><button id="lgopts" class="nav ghost ot">Opzioni</button><button id="lgsave" class="nav ghost ot">Salva con nome</button><button id="lgload" class="nav ghost ot">Carica</button><button id="lgexp" class="nav ghost ot">Esporta file</button><button id="lgimp" class="nav ghost ot">Importa file</button><input id="lgfile" type="file" accept=".json,application/json" style="display:none"><button id="lgquit" class="nav ghost mn">Esci</button><button id="lgnew" class="nav ghost ot">Nuovo campionato</button></div>
   </div>
 </div>

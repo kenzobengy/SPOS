@@ -36,6 +36,7 @@ import * as LG from './league.js';
 import * as Y from './youth.js';
 import * as I18N from './i18n.js';
 import * as K from './career.js'; // v132 (LAB)
+import * as ST from './stats.js'; // v153
 import { table as tableV, zonesOf, legend, center, title as tcase, initNames, softMenus } from './table.js'; // v152
 import { make as makeCarUI } from './carui.js';
 
@@ -2890,7 +2891,7 @@ function careerSolo() { const p = game.players.find(q => q.team === 0 && q.name 
 function careerDone() { // dal fischio finale alla pagina della carriera
   const C = carUI.C, kind = match.car, R = S.ratings(game), g0 = game;
   const nat = C.cur && C.cur.nat ? C.cur : null;
-  if (nat && C.pl) { const me = R.find(r => r.team === 0 && r.name === C.pl.name) || {}, p = g0.players.find(q => q.team === 0 && q.name === C.pl.name); K.finish(C, { gf: g0.score[0], ga: g0.score[1], win: g0.winner === 0 }); K.afterNat(C, nat, me.v ?? 6, me.g || 0, me.a || 0, p ? Math.min(p.en ?? 0.6, kind === 'NAZ65' ? 0.85 : 0.7) : 0.6); } // v133
+  if (nat && C.pl) { const me = R.find(r => r.team === 0 && r.name === C.pl.name) || {}, p = g0.players.find(q => q.team === 0 && q.name === C.pl.name); K.finish(C, { gf: g0.score[0], ga: g0.score[1], win: g0.winner === 0, ratings: R.map(r => ({ ...r, team: r.team === 0 ? nat.me : match.t1 })) }); K.afterNat(C, nat, me.v ?? 6, me.g || 0, me.a || 0, p ? Math.min(p.en ?? 0.6, kind === 'NAZ65' ? 0.85 : 0.7) : 0.6); } // v133
   else if (C.pl && match.t0 === C.me) { const me = R.find(r => r.team === 0 && r.name === C.pl.name) || {}, p = g0.players.find(q => q.team === 0 && q.name === C.pl.name), dw = g0.solo ? g0.solo.w - g0.solo.w0 : 0;
     K.finish(C, kind === 'PRIMAVERA' ? null : careerMine(R)); K.afterMatch(C, kind, me.v ?? 6, me.g || 0, me.a || 0, p ? Math.min(p.en ?? 0.6, kind === 'PANCHINA' ? 0.85 : 0.7) : 0.6, dw); }
   else { if (nat) { C.natOrder = league.squadOrder; C.natTac = league.tactic; } else for (const y of (C.L.youth && C.L.youth[C.me]) || []) { // i ragazzi della Primavera schierati crescono
@@ -3128,7 +3129,8 @@ $('tsgo').addEventListener('click', () => {
 let league = null, lgPlaying = null;
 let lgAsk = null; // squadra scelta, in attesa della durata (34 giornate o solo andata)
 const lgSkin = on => { document.body.classList.toggle('lgon', on); const b = document.querySelector('.lgb'); b.classList.remove('more'); b.classList.toggle('all', !on); $('lgmore').style.display = on ? '' : 'none'; }; // v152
-for (const [id, on] of [['lgmore', true], ['lgless', false]]) $(id).addEventListener('click', () => { document.querySelector('.lgb').classList.toggle('more', on); focusIdx.leagueview = 0; renderFocus(); });
+for (const [id, on] of [['lgmore', true], ['lgless', false]]) $(id).addEventListener('click', () => { document.querySelector('.lgb').classList.toggle('more', on); lgFocus(on ? 'lgless' : 'lgmore'); });
+const lgFocus = id => { focusIdx.leagueview = Math.max(0, navItems().indexOf($(id))); renderFocus(); }; // v153: sopra ci sono le schede dei marcatori
 function askLeagueLen(me) {
   lgSkin(false);
   lgAsk = me;
@@ -3196,10 +3198,9 @@ function showLeague() {
     $('lgscout').innerHTML = y ? `<div class="sect">Lo scout segnala</div><div><b>${y.name}</b> (PRIM. ${roleTxt(y)}) ${String(sc.why).replace(/^e' /, 'è ')} · V${y.sk.spd} C${y.sk.ctl} P${y.sk.pas} T${y.sk.sho}</div><button id="lgtag" class="nav">${isTagged(tk, y.name) ? 'Togli il rombo ◆' : 'Segna col rombo ◆'}</button>` : '';
     const b = $('lgtag'); if (b) b.addEventListener('click', () => { settings.tags = settings.tags || {}; const T = settings.tags[tk] = settings.tags[tk] || []; const k = T.indexOf(y.name); if (k >= 0) T.splice(k, 1); else { T.push(y.name); if (T.length > 4) T.shift(); } saveSettings(); showLeague(); }); }
   $('lglast').innerHTML = L.last.length ? '<div class="sect">Ultima giornata</div>' + '<div class="res">' + L.last.map(r => { const c = r.h === L.me || r.a === L.me ? ' class="me"' : ''; return `<span${c}>${tName(r.h)}</span><span${c}>${r.gh} - ${r.ga}</span><span${c}>${tName(r.a)}</span>`; }).join('') + '</div>' : '';
-  const sc = Object.entries(L.scorers).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  $('lgscorers').innerHTML = sc.length ? '<div class="sect">Marcatori</div>' + sc.map(([id, n]) => { const [k, nm] = id.split('|'); return `<div class="scr${k === L.me ? ' me' : ''}"><img src="${shirt(k)}" alt=""><span>${nm}</span><b>${n}</b></div>`; }).join('') : '';
+  $('lgscorers').innerHTML = ST.html(ST_L(L), { mine: id => id.startsWith(L.me + '|'), shirt, name: tName }); // v153: gol, assist e media voto
   $('lggo').style.display = LG.finished(L) ? 'none' : ''; for (const id of ['lgopts', 'lgsave', 'lgexp', 'lgimp', 'lgnew']) $(id).style.display = ''; $('lgtrain').style.display = LG.finished(L) ? 'none' : ''; /* v124 */
-  showMenu('leagueview'); focusIdx.leagueview = 0; renderFocus(); center($('lgtable'));
+  showMenu('leagueview'); lgFocus(fin ? 'lgmore' : 'lggo'); center($('lgtable'));
 }
 $('lggo').addEventListener('click', () => {
   if (lgAsk) { lgStart(false); return; }
@@ -3228,6 +3229,7 @@ $('lghprev').addEventListener('click', () => { lghR = Math.max(0, lghR - 1); ren
 $('lghnext').addEventListener('click', () => { lghR = Math.min((league.hist || []).length - 1, lghR + 1); renderLgHist(); });
 let lghTeam = null;
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.lghtb'); if (!b || !league) return; const keys = Object.keys(league.table), i = Math.max(0, keys.indexOf(lghTeam || league.me)); lghTeam = keys[(i + Number(b.dataset.d) + keys.length) % keys.length]; const f = focusIdx.lghist; renderLgHist(); focusIdx.lghist = f; renderFocus(); });
+const ST_L = L => LG.statsOf(LG.upgrade(L));
 function renderLgHist() {
   const L = league, H = L.hist || [], nT = Object.keys(L.table).length, cv = $('lghchart'), c = cv.getContext('2d'), W = cv.width, Hh = cv.height, mx = 26, my = 12;
   c.clearRect(0, 0, W, Hh); c.font = '10px Arial'; c.fillStyle = 'rgba(255,255,255,.55)'; c.strokeStyle = 'rgba(255,255,255,.12)';
@@ -3239,6 +3241,7 @@ function renderLgHist() {
   const h = H[lghR]; $('lghrt').textContent = h ? `GIORNATA ${h.r} · ${h.pos}° · ${h.pts} PT` : '';
   const scs = (r, k) => (r.sc || []).filter(x => x[0] === k).map(x => x[1]).join(', ');
   $('lghres').innerHTML = h ? h.res.map(r => `<div class="${r.h === L.me || r.a === L.me ? 'me' : ''}">${tName(r.h)} ${r.gh} - ${r.ga} ${tName(r.a)}${(r.sc || []).length ? `<small>${[scs(r, r.h), scs(r, r.a)].filter(Boolean).join(' · ')}</small>` : ''}</div>`).join('') : '';
+  $('lghrk').innerHTML = ST.html(ST_L(L), { mine: id => id.startsWith(L.me + '|'), shirt: shirtOf, name: tName, title: 'Classifiche dei giocatori' }); // v153
   const keys = Object.keys(L.table), K = keys.includes(lghTeam) ? lghTeam : L.me; // v117: pagelle e medie di tutte le squadre
   const T = teamByKey(K), pool = T.players.concat((L.youth && L.youth[K]) || []), ps = L.ps[K] || {};
   const rows = pool.map(p => ({ p, s: ps[p.name] || {} })).filter(o => o.s.ap).sort((a, b) => ((b.s.nv ? b.s.vt / b.s.nv : 0) - (a.s.nv ? a.s.vt / a.s.nv : 0)));
