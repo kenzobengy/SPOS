@@ -1,6 +1,7 @@
 // v134 (LAB): il mondo della carriera: eta', crescita, calo, ritiri, rose che cambiano, valori, bilancio e mercato.
 // Eta' e crescita si ricavano dal giocatore e dalla stagione (niente da salvare): nel salvataggio finiscono solo le rose cambiate dal mercato.
 import { NATKEYS, NATOF, natIdx } from './nat2526.js';
+import * as NUM from './numbers.js'; // v159
 import { HOME, NAMES, NPOOL, DARK } from './natworld.js'; // v154
 import { FIRST, LAST } from './youth.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = Math.random;
@@ -52,8 +53,9 @@ function order(slots, pool, stick) { // undici col posto giusto, poi la panchina
   const left = pool.slice(), xi = slots.map((b, i) => { let best = null, bv = -1e9; for (const p of left) { const v = p.price + (p.role !== b.role ? -60 : p.pos !== b.pos ? -3 : 0) + (stick && p.pid === stick[i] ? 1.6 : 0); if ((p.role === 'GK') !== (b.role === 'GK')) continue; if (v > bv) { bv = v; best = p; } } if (!best) best = left[0]; left.splice(left.indexOf(best), 1); return best; });
   left.sort((a, b) => b.price - a.price); const g = left.findIndex(p => p.role === 'GK'); if (g > 0) left.unshift(left.splice(g, 1)[0]); return xi.concat(left);
 }
+const natNum = (L, k) => { const N = NUM.assign(L, k, Math.max(26, L.length)); return L.map((p, i) => ({ ...p, num: N[i] })); }; // v159: in nazionale numeri da 1 a 26
 function unique(L) { // due cognomi uguali o due numeri uguali nella stessa squadra: si distinguono
-  const nm = new Set(), no = new Set(); return L.map(p => { let n = p.name, num = p.num; if (nm.has(n.toUpperCase())) n = (p.full[0] + '. ' + p.name).slice(0, 18); while (nm.has(n.toUpperCase())) n += 'o'; nm.add(n.toUpperCase()); while (no.has(num)) num = num % 49 + 1; no.add(num); return n === p.name && num === p.num ? p : { ...p, name: n, num }; });
+  const nm = new Set(), no = new Set(); return L.map(p => { let n = p.name, num = p.num; if (nm.has(n.toUpperCase())) n = (p.full[0] + '. ' + p.name).slice(0, 18); while (nm.has(n.toUpperCase())) n += 'o'; nm.add(n.toUpperCase()); if (no.has(num) || (num === 1 && p.role !== 'GK')) num = NUM.pick(p, no, p.pid || p.name, p.role === 'GK' && !no.has(1)); no.add(num); return n === p.name && num === p.num ? p : { ...p, name: n, num }; });
 }
 export function refresh(k) { const t = BASE[k], s = act.season, I = ids(k); let L = I.map(id => person(id, s)); L = unique(s === 1 && !(act.ros && act.ros[k]) ? L : order(t.p0.slice(0, 11), L, t.p0.map((p, i) => k + '#' + i))); t.players = L; t.rating = Math.round(L.slice(0, 11).reduce((a, p) => a + p.price, 0) / 11 * 10) / 10; }
 let byNat = {};
@@ -62,11 +64,11 @@ export function poolOf(k) { const t = BASE[k], club = byNat[k] || [], ids0 = new
 export const nationsNow = () => nations();
 function nations() { // nazionali: i migliori di quella nazione in tutti i campionati, piu' quelli che giocano altrove
   const by = {}, full = new Map(); byNat = by; for (const t of CLUBS) for (const p of t.players) { if (p.nat) (by[p.nat] = by[p.nat] || []).push(p); if (act.season === 1) full.set(p.full, p); }
-  for (const t of NATS) { const Q = act.nq && act.nq.k === t.key && act.nq.ids.length >= 11 ? act.nq.ids : null; if (Q) { const P = new Map(poolOf(t.key).map(p => [p.pid, p])), L0 = Q.map(id => P.get(id)).filter(Boolean); if (L0.length >= 11) { t.players = unique(order(t.p0.slice(0, 11), L0)); t.rating = Math.round(t.players.slice(0, 11).reduce((a, p) => a + p.price, 0) / 11 * 10) / 10; continue; } } // v154: la tua nazionale e' quella che convochi tu
+  for (const t of NATS) { const Q = act.nq && act.nq.k === t.key && act.nq.ids.length >= 11 ? act.nq.ids : null; if (Q) { const P = new Map(poolOf(t.key).map(p => [p.pid, p])), L0 = Q.map(id => P.get(id)).filter(Boolean); if (L0.length >= 11) { t.players = natNum(unique(order(t.p0.slice(0, 11), L0)), t.key); t.rating = Math.round(t.players.slice(0, 11).reduce((a, p) => a + p.price, 0) / 11 * 10) / 10; continue; } } // v154: la tua nazionale e' quella che convochi tu
     const own = t.p0.map((p, i) => person(t.key + '#' + i, act.season)), has = new Set((by[t.key] || []).map(p => p.full)), pool = (by[t.key] || []).slice(); let L;
     if (act.season === 1) { const nm = new Set(own.map(p => p.full)); L = own.map(p => full.has(p.full) ? { ...p, pid: full.get(p.full).pid } : p).concat(pool.filter(p => !nm.has(p.full)).sort((a, b) => b.price - a.price).slice(0, 8)); }
     else { for (const p of own) if (!has.has(p.full)) pool.push(p); L = order(t.p0.slice(0, 11), pool.sort((a, b) => b.price - a.price).slice(0, 60)); const x = L.slice(0, 11), r = L.slice(11), want = { GK: 1, DF: 4, MF: 4, FW: 3 }; for (const q in want) x.push(...r.filter(p => p.role === q).slice(0, want[q])); const g = x.slice(11).sort((a, b) => (b.role === 'GK') - (a.role === 'GK') || b.price - a.price), five = [g[0]]; for (const q of ['DF', 'MF', 'FW']) { const p = g.find(o => o.role === q && !five.includes(o)); if (p) five.push(p); } for (const p of g) if (five.length < 5 && !five.includes(p)) five.push(p); L = x.slice(0, 11).concat(five, g.filter(p => !five.includes(p))); }
-    t.players = unique(L); t.rating = Math.round(L.slice(0, 11).reduce((a, p) => a + p.price, 0) / 11 * 10) / 10; }
+    t.players = natNum(unique(L), t.key); t.rating = Math.round(L.slice(0, 11).reduce((a, p) => a + p.price, 0) / 11 * 10) / 10; }
 }
 export function enter(C) { act = C; C.ros = C.ros || {}; C.cust = C.cust || {}; memo = new Map(); for (const t of CLUBS) refresh(t.key); nations(); }
 export function leave() { if (!act) return; act = null; memo = new Map(); for (const t of T0) { t.players = t.p0; t.rating = t.r0; } }

@@ -377,9 +377,10 @@ export const winOpen = C => !C.idle && !C.done && (C.L.round < 3 || C.pos <= (C.
 // ---------- v155: prova da commissario tecnico (LAB): solo la nazionale, i campionati vanno avanti da soli ----------
 // kind: wc (Mondiale) | cont (coppa del continente); from: all | pre (dalla pre-lista) | fin (dal torneo)
 export function newTrial(k, kind, from) {
-  const eu = contOf(k) === 'EU', year = kind === 'wc' ? (from === 'all' ? 2024 : 2025) : from === 'all' && eu ? 2026 : 2027; let C; mute = true;
+  const year = kind === 'wc' ? 2025 : 2027; // v159: "dall'inizio" = ultime due soste prima della fase finale
+  let C; mute = true;
   try { C = newCareer('coach', C0(), { year, trial: { k, kind, from, log: [], force: from !== 'all' } }); C.news = []; news(C, `Sei il c.t.: ${nm(k)}.`); trialGo(C);
-    if (from !== 'all') { let n = 0; while (!C.done && C.cur && !(C.cur.e.t === 'P' && C.cur.e.k === 0) && n++ < 40) { finish(C, null); trialGo(C); } if (from === 'fin') { n = 0; while (!C.done && C.cur && C.cur.e.t === 'P' && n++ < 4) { finish(C, null); trialGo(C); } natSkip(C); } C.trial.log = []; }
+    if (from === 'all') { let n = 0; while (!C.done && C.cur && C.sched.filter((e, i) => e.t === 'N' && i >= C.pos).length > 2 && n++ < 9) { finish(C, null); trialGo(C); } C.trial.log = []; } else { let n = 0; while (!C.done && C.cur && !(C.cur.e.t === 'P' && C.cur.e.k === 0) && n++ < 40) { finish(C, null); trialGo(C); } if (from === 'fin') { n = 0; while (!C.done && C.cur && C.cur.e.t === 'P' && n++ < 4) { finish(C, null); trialGo(C); } natSkip(C); } C.trial.log = []; }
   } finally { mute = false; } saveC(C); return C; }
 const C0 = () => COUNTRIES.IT.divs[0] && TEAMS.find(t => t.league === COUNTRIES.IT.divs[0]).key;
 export function trialGo(C) { // avanti fino alla prossima partita della nazionale
