@@ -7,16 +7,14 @@ import { TEAMS_SB2526F, TEAMS_EU2526F, TEAMS_NZ2526F } from './teams2526eu.js';
 import { WORLD, MOVE } from './world2526.js'; // v133: campionati esteri
 import { applyKits, paintTorso, paintSleeve, paintShirt, kitKey } from './kits.js';
 // v138: solo squadre inventate della stagione 25/26 (tolti i classici 96/97 coi nomi veri)
-const TEAMS = applyKits([...TEAMS_SA2526F, ...TEAMS_SB2526F, ...TEAMS_LL2526F, ...TEAMS_EU2526F.map(t => MOVE[t.key] ? { ...t, league: MOVE[t.key] } : t), ...WORLD, ...TEAMS_NZ2526F]); /* v131: maglie vere */
+const TEAMS = applyKits([...TEAMS_SA2526F, ...TEAMS_SB2526F, ...TEAMS_LL2526F, ...TEAMS_EU2526F.map(t => MOVE[t.key] ? { ...t, league: MOVE[t.key] } : t), ...WORLD, ...TEAMS_NZ2526F, ...TEAMS_NZ2]); /* v131: maglie vere */
 // v150: albero della scelta squadra: Club > nazione > serie > squadra, Nazionali > continente > squadra (tra parentesi quadre, per le nazionali, le chiavi del gruppo)
 const AB = (name, a, b) => ({ name, leagues: [{ id: a, name: 'SERIE A' }, { id: b, name: 'SERIE B' }] });
-const nat9 = q => q.split(' ').map(k => 'N_' + k);
 const TREE = [
   { name: 'CLUB', groups: [AB('ITALIA', 'SA2526F', 'SB2526F'), AB('SPAGNA', 'LL2526F', 'ES2'), AB('INGHILTERRA', 'EN1', 'EN2'), AB('GERMANIA', 'DE1', 'DE2'), AB('FRANCIA', 'FR1', 'FR2'), AB('OLANDA', 'NL1', 'NL2'), { name: 'ALTRE EUROPEE', noLg: true, leagues: [{ id: 'EU2526F' }] }] },
-  { name: 'NAZIONALI', groups: [{ name: 'EUROPA', leagues: [{ id: 'NZ2526F' }] }, { name: 'SUDAMERICA', leagues: [{ id: 'NZ2526F', keys: nat9('ARGENTINA BRASILE URUGUAY COLOMBIA') }] }, { name: 'RESTO DEL MONDO', leagues: [{ id: 'NZ2526F', keys: nat9('MESSICO STATI_UNITI GIAPPONE MAROCCO') }] }] },
+  { name: 'NAZIONALI', groups: [['EUROPA', 'EU'], ['AMERICHE', 'AM'], ['AFRICA', 'AF'], ['ASIA', 'AS']].map(([name, c]) => ({ name, leagues: [{ id: 'NZ2526F', keys: Object.keys(CONT).filter(k => CONT[k] === c) }] })) }, // v154
 ];
 const teamsOf = lg => TEAMS.filter(t => t.league === lg);
-{ const G = TREE[1].groups, far = G.slice(1).flatMap(g => g.leagues[0].keys); G[0].leagues[0].keys = teamsOf('NZ2526F').map(t => t.key).filter(k => !far.includes(k)); } // l'Europa e' tutto quello che non sta negli altri gruppi
 const tsGroups = k => tsMode === 'league' ? TREE[0].groups.filter(g => !g.noLg) : TREE[k].groups; // campionato: solo le nazioni con le due serie
 const tsList = S0 => { const l = tsGroups(S0.k)[S0.ci].leagues[S0.li]; return teamsOf(l.id).filter(t => !l.keys || l.keys.includes(t.key)); };
 const compName = lg => (K.DIV_NAME[lg] || 'CAMPIONATO') + (K.DIV_NAME[lg] ? ' 25/26' : '');
@@ -37,6 +35,7 @@ import * as Y from './youth.js';
 import * as I18N from './i18n.js';
 import * as K from './career.js'; // v132 (LAB)
 import * as ST from './stats.js'; // v153
+import { TEAMS_NZ2, CONT } from './natworld.js'; // v154
 import { table as tableV, zonesOf, legend, center, title as tcase, initNames, softMenus } from './table.js'; // v152
 import { make as makeCarUI } from './carui.js';
 
@@ -2891,7 +2890,7 @@ function careerSolo() { const p = game.players.find(q => q.team === 0 && q.name 
 function careerDone() { // dal fischio finale alla pagina della carriera
   const C = carUI.C, kind = match.car, R = S.ratings(game), g0 = game;
   const nat = C.cur && C.cur.nat ? C.cur : null;
-  if (nat && C.pl) { const me = R.find(r => r.team === 0 && r.name === C.pl.name) || {}, p = g0.players.find(q => q.team === 0 && q.name === C.pl.name); K.finish(C, { gf: g0.score[0], ga: g0.score[1], win: g0.winner === 0, ratings: R.map(r => ({ ...r, team: r.team === 0 ? nat.me : match.t1 })) }); K.afterNat(C, nat, me.v ?? 6, me.g || 0, me.a || 0, p ? Math.min(p.en ?? 0.6, kind === 'NAZ65' ? 0.85 : 0.7) : 0.6); } // v133
+  if (nat && C.pl) { const me = R.find(r => r.team === 0 && r.name === C.pl.name) || {}, p = g0.players.find(q => q.team === 0 && q.name === C.pl.name); K.finish(C, { gf: g0.score[0], ga: g0.score[1], win: g0.winner === 0, ratings: R.map(r => ({ ...r, team: r.team === 0 ? nat.me : match.t1 })) }, me.v ?? 6); K.afterNat(C, nat, me.v ?? 6, me.g || 0, me.a || 0, p ? Math.min(p.en ?? 0.6, kind === 'NAZ65' ? 0.85 : 0.7) : 0.6); } // v133
   else if (C.pl && match.t0 === C.me) { const me = R.find(r => r.team === 0 && r.name === C.pl.name) || {}, p = g0.players.find(q => q.team === 0 && q.name === C.pl.name), dw = g0.solo ? g0.solo.w - g0.solo.w0 : 0;
     K.finish(C, kind === 'PRIMAVERA' ? null : careerMine(R)); K.afterMatch(C, kind, me.v ?? 6, me.g || 0, me.a || 0, p ? Math.min(p.en ?? 0.6, kind === 'PANCHINA' ? 0.85 : 0.7) : 0.6, dw); }
   else { if (nat) { C.natOrder = league.squadOrder; C.natTac = league.tactic; } else for (const y of (C.L.youth && C.L.youth[C.me]) || []) { // i ragazzi della Primavera schierati crescono

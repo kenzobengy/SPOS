@@ -128,6 +128,23 @@ export const KITS = {
   N_MESSICO: { home: p(0x1a7a4a, W, R, { acc: R, trim: W }), away: p(W, W, W, { acc: E, trim: E }) },
   N_STATI_UNITI: { home: p(W, N, W, { pat: [['sides', [R, N], 0.04]], acc: N, trim: N }), away: p(N, N, N, { acc: R, trim: R }) },
   N_GIAPPONE: { home: p(0x1a3fa0, W, 0x1a3fa0, { acc: W, trim: W }), away: p(W, W, W, { pat: [['bolt', 0x8fb4e8]], acc: B, trim: B }) },
+  // v154: America, Africa e Asia
+  N_ECUADOR: { home: p(Y, 0x1f3f8f, R, { acc: B, trim: B }), away: p(0x1f3f8f, W, 0x1f3f8f, { acc: Y, trim: Y }) },
+  N_CANADA: { home: p(R, R, R, { acc: W, trim: W, slv: { ops: [['cuff', W]] } }), away: p(W, W, W, { acc: R, trim: R }) },
+  N_SENEGAL: { home: p(W, W, W, { pat: [['band', 0.38, 0.14, [E, Y, R]]], acc: E, trim: E }), away: p(0x1a7a4a, 0x1a7a4a, 0x1a7a4a, { acc: Y, trim: Y }) },
+  N_COSTA_AVORIO: { home: p(O, W, 0x1a7a4a, { acc: 0x1a7a4a, trim: 0x1a7a4a }), away: p(W, W, W, { acc: O, trim: O }) },
+  N_NIGERIA: { home: p(0x1a8a4a, W, 0x1a8a4a, { slv: { ops: [['cuff', W]] }, acc: W, trim: W }), away: p(W, 0x1a8a4a, W, { acc: E, trim: E }) },
+  N_GHANA: { home: p(W, W, W, { acc: K, trim: K, slv: { ops: [['cuff', K]] } }), away: p(Y, Y, Y, { acc: K, trim: R }) },
+  N_ALGERIA: { home: p(W, W, W, { acc: E, trim: E, slv: { ops: [['cuff', E]] } }), away: p(0x1a8a4a, 0x1a8a4a, 0x1a8a4a, { acc: W, trim: W }) },
+  N_CAMERUN: { home: p(0x14784a, R, Y, { acc: Y, trim: Y, slv: { ops: [['cuff', R]] } }), away: p(Y, Y, Y, { acc: R, trim: E }) },
+  N_EGITTO: { home: p(R, W, K, { acc: W, trim: K }), away: p(W, K, W, { acc: R, trim: R }) },
+  N_COREA: { home: p(0xd8202e, K, 0xd8202e, { acc: K, trim: K }), away: p(W, W, W, { acc: R, trim: B }) },
+  N_AUSTRALIA: { home: p(Y, 0x1a5a3a, Y, { acc: E, trim: E, slv: { ops: [['cuff', E]] } }), away: p(N, N, N, { acc: Y, trim: Y }) },
+  N_IRAN: { home: p(W, W, W, { pat: [['sides', [E, R], 0.05]], acc: R, trim: R }), away: p(R, R, R, { acc: W, trim: W }) },
+  N_ARABIA_SAUDITA: { home: p(0x12683a, W, 0x12683a, { acc: W, trim: W }), away: p(W, 0x12683a, W, { acc: E, trim: E }) },
+  N_UZBEKISTAN: { home: p(0x2a8ad8, 0x2a8ad8, 0x2a8ad8, { acc: W, trim: W }), away: p(W, W, W, { acc: B, trim: B }) },
+  N_QATAR: { home: p(0x7a1a38, 0x7a1a38, 0x7a1a38, { acc: W, trim: W, slv: { ops: [['cuff', W]] } }), away: p(W, 0x7a1a38, W, { acc: G, trim: G }) },
+  N_IRAQ: { home: p(0x1a6a3a, W, 0x1a6a3a, { acc: K, trim: W }), away: p(W, W, W, { acc: E, trim: K }) },
   N_MAROCCO: { home: p(0xb8121f, E, 0xb8121f, { slv: { ops: [['cuff', E]] }, acc: E, trim: E }), away: p(W, W, W, { acc: E, trim: E }) },
 };
 // v146: maglie 25/26 confrontate una per una con l'archivio delle divise vere: queste sostituiscono casa e/o trasferta scritte sopra (o i colori di base delle squadre estere)
