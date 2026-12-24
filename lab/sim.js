@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v150';
+export const VERSION = 'v151';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -850,7 +850,7 @@ function updateReferee(g, dt) {
       g.events.push({ type: 'card', card: r.card === 'yellow' ? 'yellow' : 'red', player: off.id, second: r.card === 'red2' });
     } else { const n = norm(tx - r.x, tz - r.z); r.x += n.x * 9 * dt; r.z += n.z * 9 * dt; r.fx = n.x; r.fz = n.z; }
   } else if (r.state === 'show') {
-    if (r.t > (r.card === 'red2' ? 2.5 : 1.6)) { // v117: secondo giallo: prima il giallo, poi il rosso
+    if (r.t > (r.card === 'red2' ? 3.05 : 1.6)) { // v117: secondo giallo: prima il giallo, poi (v151) braccio giu' e il rosso
       if (r.card !== 'yellow') { off.off = true; off.state = 'run'; }
       r.state = 'leave'; r.t = 0;
     }

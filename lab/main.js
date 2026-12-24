@@ -26,7 +26,7 @@ let MO = null;
 const stadOf = k => (T => { if (!T) return ['', 'small']; if (T.league === 'NZ2526F') return ['Nazionale', 'big']; const city = (T.full || T.name).split(' ').slice(-1)[0]; // v103: squadre nuove: stadio inventato secondo la forza
   return ['Comunale di ' + city, T.rating > 29 ? 'big' : T.rating > 24 ? 'mid' : 'small']; })(TEAMS.find(t => t.key === k));
 let rndStad = null; // v116: stadio 'A caso' in amichevole: estratto a ogni partita
-const curStadium = () => (MO && MO.stadium) || (!MO && match.fr && match.away ? stadOf(match.t1)[1] : null) || /* v143: amichevole fuori casa: stadio dell'avversario */ (settings.stadium === 'CASUALE' ? (rndStad || (rndStad = ['small', 'mid', 'big'][Math.floor(Math.random() * 3)])) : settings.stadium);
+const curStadium = () => (MO && MO.stadium) || (!MO && match.fr && match.away && match.stad !== 'CASUALE' ? match.stad || stadOf(match.t1)[1] : null) || /* v143: amichevole fuori casa: stadio dell'avversario (v151: si puo' cambiare per questa partita) */ (settings.stadium === 'CASUALE' || match.stad === 'CASUALE' ? (rndStad || (rndStad = ['small', 'mid', 'big'][Math.floor(Math.random() * 3)])) : settings.stadium);
 const curTod = () => (MO && MO.tod) || settings.tod;
 import { drawSprite, dir8, SW, SH } from './sprites.js';
 import { createSpace, spaceGroundTexture } from './space.js';
@@ -606,7 +606,7 @@ const netLineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: t
 const netMeshes = [], goalShadows = [], goalStays = [];
 // v107: ombra vera della porta: pali, traversa, telaio e rete proiettati a terra nella direzione del sole (misure reali della porta)
 const goalShadowFrameMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
-const goalShadowNetMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false });
+const goalShadowNetMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }); // v151: ombra della rete piena e leggera (le righe sottili di un pixel tremavano quando la telecamera si muove)
 function updateGoalShadow(G, kx, kz) { // kx, kz: spostamento a terra per ogni metro d'altezza
   const P = (x, y, z) => [x + kx * y, 0.012, z + kz * y];
   const np = G.netGeo.attributes.position, src = G.netSrc;
@@ -649,10 +649,11 @@ for (const s of [-1, 1]) {
       [[-gw, 0, gz], [-gw, gh, gz], 0.18], [[gw, 0, gz], [gw, gh, gz], 0.18], [[-gw, gh, gz], [gw, gh, gz], 0.18], // pali e traversa
       [[-gw, gh, gz], [-gw, gh, zt], 0.06], [[gw, gh, gz], [gw, gh, zt], 0.06], [[-gw, gh, zt], [gw, gh, zt], 0.06], // telaio in alto
       [[-gw, gh, zt], [-gw, 0, zb], 0.06], [[gw, gh, zt], [gw, 0, zb], 0.06]]; // sostegni posteriori
-    const netGeo = new THREE.BufferGeometry(); netGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts.slice(), 3));
+    const quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d], A0 = [-gw, gh, gz], B0 = [gw, gh, gz], shp = [...quad(TL, TR, BR, BL), ...quad(A0, B0, TR, TL), ...quad(A0, TL, BL, [-gw, 0, gz]), ...quad(B0, TR, BR, [gw, 0, gz])]; // fondo, tetto e lati
+    const netGeo = new THREE.BufferGeometry(); netGeo.setAttribute('position', new THREE.Float32BufferAttribute(shp.slice(), 3));
     const frameGeo = new THREE.BufferGeometry(); frameGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Array(segs.length * 18).fill(0), 3));
-    const nl = new THREE.LineSegments(netGeo, goalShadowNetMat), fm = new THREE.Mesh(frameGeo, goalShadowFrameMat); nl.frustumCulled = fm.frustumCulled = false; scene.add(nl); scene.add(fm);
-    const G = { netGeo, frameGeo, netSrc: pts.slice(), segs, m: fm, n: nl }; goalShadows.push(G); updateGoalShadow(G, 0.3, 0.3); }
+    const nl = new THREE.Mesh(netGeo, goalShadowNetMat), fm = new THREE.Mesh(frameGeo, goalShadowFrameMat); nl.frustumCulled = fm.frustumCulled = false; scene.add(nl); scene.add(fm);
+    const G = { netGeo, frameGeo, netSrc: shp, segs, m: fm, n: nl }; goalShadows.push(G); updateGoalShadow(G, 0.3, 0.3); }
 }
 
 const SPACE = createSpace(scene, HW, HL, S.PITCH.goalH); // v90: campo nello spazio
@@ -1021,13 +1022,13 @@ function buildBigStadium(nT = 3) { // v95: nT = 3 anelli (grande) o 2 (medio)
       m.rotation.order = 'YXZ'; m.rotation.y = yaw; m.rotation.x = -Math.PI / 2 + ang;
       const d = Math.sign(pos) * (Math.abs(pos) + off + depth / 2), y = y0 + depth * slope / 2;
       if (isSide) m.position.set(d, y, 0); else m.position.set(0, y, d);
-      gr.add(m); standEdges(m, width, hyp, ang, true);
+      gr.add(m); standEdges(m, width, hyp, ang, true); if (!isSide && ti >= 1) m.userData.endS = Math.sign(pos); // v151
       // parapetto con gli striscioni davanti a ogni anello
       const fh = ti ? 3.2 : 1.2, fm = new THREE.Mesh(new THREE.PlaneGeometry(width, fh), new THREE.MeshBasicMaterial({ map: (() => { const t = facadeTexture(ti + (isSide ? 2 : 0)); t.repeat.set(width / 40, 1); return t; })() }));
       crowdMats.push(fm.material);
       fm.rotation.y = yaw; const fd = Math.sign(pos) * (Math.abs(pos) + off - 0.05);
       if (isSide) fm.position.set(fd, y0 - fh / 2 + 0.4, 0); else fm.position.set(0, y0 - fh / 2 + 0.4, fd);
-      gr.add(fm);
+      gr.add(fm); if (!isSide && ti >= 1) fm.userData.endS = Math.sign(pos);
       if (isSide && pos > 0 && ti >= 1) m.userData.near = fm.userData.near = true;
       if (isSide && pos < 0 && ti >= 1) m.userData.nearL = fm.userData.nearL = true; /* v102: anche le tribune dal lato del tunnel */ // nascosti quando la telecamera TV e' da quel lato
     }
@@ -1037,12 +1038,12 @@ function buildBigStadium(nT = 3) { // v95: nT = 3 anelli (grande) o 2 (medio)
   for (const [len, yaw, pos, isSide] of sides) {
     const wl = len + 2 * R + 10;
     const wall = new THREE.Mesh(new THREE.BoxGeometry(wl, roofY, 1.5), concrete); wall.rotation.y = yaw;
-    const d = Math.sign(pos) * (Math.abs(pos) + R); if (isSide) wall.position.set(d, roofY / 2, 0); else wall.position.set(0, roofY / 2, d); gr.add(wall); if (isSide && pos > 0) wall.userData.near = true; if (isSide && pos < 0) wall.userData.nearL = true;
+    const d = Math.sign(pos) * (Math.abs(pos) + R); if (isSide) wall.position.set(d, roofY / 2, 0); else wall.position.set(0, roofY / 2, d); gr.add(wall); if (isSide && pos > 0) wall.userData.near = true; if (isSide && pos < 0) wall.userData.nearL = true; if (!isSide) wall.userData.endS = Math.sign(pos);
     // fari in cima al muro
     const lm = new THREE.MeshBasicMaterial({ color: 0x777777 }); lampMats.push(lm);
     const strip = new THREE.Mesh(new THREE.BoxGeometry(len * 0.8, 0.7, 0.9), lm); strip.rotation.y = yaw;
-    const sd = Math.sign(pos) * (Math.abs(pos) + R - 1.2); if (isSide) strip.position.set(sd, roofY + 0.4, 0); else strip.position.set(0, roofY + 0.4, sd); if (isSide) strip.userData[pos > 0 ? 'near' : 'nearL'] = true; gr.add(strip); /* v109: i fari stanno in cima al muro esterno (prima sotto il tetto) */
-    for (let k = -3; k <= 3; k++) { const t = k * len * 0.8 / 7; if (isSide) addGlow(gr, sd, roofY + 0.2, t, 16); else addGlow(gr, t, roofY + 0.2, sd, 16); const gw = glows[glows.length - 1]; if (isSide) gw.userData[pos > 0 ? 'glowN' : 'glowL'] = true; bigLamps.push(gw); } /* v125: l'alone segue il suo muro (nascosto con lui) */
+    const sd = Math.sign(pos) * (Math.abs(pos) + R - 1.2); if (isSide) strip.position.set(sd, roofY + 0.4, 0); else strip.position.set(0, roofY + 0.4, sd); if (isSide) strip.userData[pos > 0 ? 'near' : 'nearL'] = true; else strip.userData.endS = Math.sign(pos); gr.add(strip); /* v109: i fari stanno in cima al muro esterno (prima sotto il tetto) */
+    for (let k = -3; k <= 3; k++) { const t = k * len * 0.8 / 7; if (isSide) addGlow(gr, sd, roofY + 0.2, t, 16); else addGlow(gr, t, roofY + 0.2, sd, 16); const gw = glows[glows.length - 1]; if (isSide) gw.userData[pos > 0 ? 'glowN' : 'glowL'] = true; else gw.userData.glowE = Math.sign(pos); bigLamps.push(gw); } /* v125: l'alone segue il suo muro (nascosto con lui) */
   }
   // le torri cilindriche con le rampe a spirale agli angoli
   const sp = spiralTexture();
@@ -1102,11 +1103,11 @@ function setSky(top, mid, low) {
 function stadiumCull(rc, force) {
   smallLights.visible = !S.C5 && !spaceOn() && !bigStad && !rc.isOrthographicCamera; // v64: dall'alto le torri faro (alte 40 m) finivano sopra il campo come quadrati chiari
   if (!bigStad || !bigStad.visible) return;
-  const hide = rc.isPerspectiveCamera && rc.position.x > HW + 20, hideL = rc.isPerspectiveCamera && rc.position.x < -(HW + 12), top = !!force || !!rc.isOrthographicCamera, key = hide + '/' + hideL + '/' + top; // v96: tribune vicine nascoste solo se la telecamera e' oltre (come per la laterale)
+  const hide = rc.isPerspectiveCamera && rc.position.x > HW + 20, hideL = rc.isPerspectiveCamera && rc.position.x < -(HW + 12), top = !!force || !!rc.isOrthographicCamera, endH = force && Math.abs(rc.position.z) > HL + 8 ? Math.sign(rc.position.z) : 0 /* v151: in volo via il muro, i fari e gli anelli alti della curva da cui passa la telecamera (il fotogramma grigio e quello nero) */, key = hide + '/' + hideL + '/' + top + '/' + endH; // v96: tribune vicine nascoste solo se la telecamera e' oltre (come per la laterale)
   if (bigStad.userData.key === key) { lampNearCull(rc); return; } bigStad.userData.key = key;
-  bigStad.traverse(o => { const u = o.userData; if (!(u.near || u.nearL || u.top)) return; u.baseVis = !(u.near && hide) && !(u.nearL && hideL);
+  bigStad.traverse(o => { const u = o.userData; if (!(u.near || u.nearL || u.top || u.endS)) return; u.baseVis = !(u.near && hide) && !(u.nearL && hideL) && !(u.endS && u.endS === endH);
     o.visible = u.baseVis && !(u.top && top); }); if (tunnelGr) tunnelGr.visible = !hideL; // v109: niente piu' tetto; dall'alto (e in volo) si nascondono solo le torri agli angoli
-  for (const g of bigLamps) g.userData.on = !top && curTod() !== 'day' && !(g.userData.glowN && hide) && !(g.userData.glowL && hideL); /* v125: gli aloni del muro nascosto spariscono con lui (le luci in mezzo al campo nella laterale larga) */
+  for (const g of bigLamps) g.userData.on = !top && curTod() !== 'day' && !(g.userData.glowN && hide) && !(g.userData.glowL && hideL) && !(g.userData.glowE && g.userData.glowE === endH); /* v125: gli aloni del muro nascosto spariscono con lui (le luci in mezzo al campo nella laterale larga) */
   lampNearCull(rc);
 }
 const _gw = new THREE.Vector3();
@@ -1155,7 +1156,7 @@ function applyTod() {
     const ox = -sx / hz * len, oz = -sz / hz * len;
     const kh = len / S.PITCH.goalH; // v107: ombra proiettata: per ogni metro d'altezza si sposta di kh metri nella direzione opposta al sole
     for (const G of goalShadows) updateGoalShadow(G, ox / len * kh, oz / len * kh);
-    goalShadowFrameMat.opacity = tod === 'night' ? 0.16 : tod === 'sunset' ? 0.4 : 0.34; goalShadowNetMat.opacity = tod === 'night' ? 0.08 : tod === 'sunset' ? 0.2 : 0.17;
+    goalShadowFrameMat.opacity = tod === 'night' ? 0.16 : tod === 'sunset' ? 0.4 : 0.34; goalShadowNetMat.opacity = tod === 'night' ? 0.035 : tod === 'sunset' ? 0.09 : 0.075;
   }
   for (const m of crowdMats) m.color.setHex(T.crowd);
   if (panoMat) panoMat.color.setHex(T.pano);
@@ -2367,9 +2368,10 @@ function drawBlur() {
 }
 
 // ---------- Opzioni ----------
+const awayPick = () => pitchBackTo === 'teamsel' && !started && !MO && !!(match && match.fr && match.away); // v151: amichevole in trasferta: la scelta dello stadio vale solo per questa partita
 function renderOptions() {
   document.querySelectorAll('[data-opt]').forEach(b => {
-    const v = settings[b.dataset.opt];
+    const v = b.dataset.opt === 'stadium' && awayPick() ? match.stad || stadOf(match.t1)[1] : settings[b.dataset.opt];
     b.classList.toggle('sel', String(v) === b.dataset.val);
   });
   document.getElementById('framerow').classList.toggle('off', settings.format !== '4:3');
@@ -2383,6 +2385,7 @@ document.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click',
   const k = b.dataset.opt; let v = b.dataset.val;
   if (v === 'true' || v === 'false') v = v === 'true';
   if (k === 'halfSeconds' || k === 'maxSubs') v = +v;
+  if (k === 'stadium' && awayPick()) { match.stad = v; rndStad = null; renderOptions(); applyStadium(); return; }
   settings[k] = v; saveSettings(); renderOptions(); resize();
   if (game && k === 'offside') game.cfg.offside = v;
   if (game && k === 'bicycle') game.cfg.bicycle = v;
@@ -2793,7 +2796,7 @@ let psOpenK = null, psLast = null;
 function renderPsList() {
   const box = $('pslist'); box.innerHTML = '';
   for (const row of document.querySelectorAll('#pitchsel .optrow.choice.psub')) {
-    const k = row.dataset.ps; if (k === 'extraMode' && pitchCup) continue; if (k === 'stadium' && pitchBackTo === 'teamsel' && !started && settings.frAway) continue; /* v143: fuori casa lo stadio e' il loro */
+    const k = row.dataset.ps; if (k === 'extraMode' && pitchCup) continue;
     const sel = row.querySelector('button.sel'), b = document.createElement('button'); b.className = 'nav'; b.dataset.psk = k;
     b.innerHTML = `<span>${row.querySelector('.t').textContent.replace(/ \(se finisce pari\)/, '')}</span><span class="v">${sel ? sel.textContent : ''}</span>`;
     b.addEventListener('click', () => psOpen(k)); box.appendChild(b);
@@ -2823,8 +2826,8 @@ function openPitchSel(then, cup) { // v62: schermata unica prima della partita: 
 }
 $('pitchgo').addEventListener('click', () => { saveSettings();
   if (settings.pitch === 'CALCETTO' && !S.C5 && LU && LU.friendly && !started) { try { sessionStorage.setItem('spos_c5', JSON.stringify({ me: LU.me, opp: LU.opp })); } catch (e) {} location.reload(); return; } /* v117: il calcio a 5 riparte con il campo piccolo */
-  if (settings.stadium === 'CASUALE') { rndStad = null; applyStadium(); } const f = pitchThen; pitchThen = null; f && f(); });
-let pitchBackTo = null;
+  if (settings.stadium === 'CASUALE' || (match && match.stad === 'CASUALE')) { rndStad = null; applyStadium(); } const f = pitchThen; pitchThen = null; f && f(); });
+var pitchBackTo = null; // v151: var: la legge anche renderOptions all'avvio
 $('pitchback').addEventListener('click', () => { const b = pitchBackTo; pitchBackTo = null; if (b === 'teamsel' && !started) openTeamSel('friendly'); else showMenu(started ? 'pause' : 'menu'); });
 function freshMatch() { drone = null; spPrevOn = false; autoHL = []; pendHL = []; pauseBg = null; /* v102: una partita nuova non parte con un volo dalla telecamera della partita prima (si vedeva il tunnel da sotto la tribuna) */ newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); }
 // v131 (solo LAB): prova della carriera: amichevole in cui controlli un solo giocatore
@@ -4152,8 +4155,10 @@ function drawFrame(g = game) {
       if (wt > -0.05 && wt < 0.9 && r.state !== 'show') { const k = Math.min(1, Math.sin(Math.min(1, wt / 0.9) * Math.PI) * 1.6);
         refMesh.shoulders[1].rotation.set(-0.55 * k, 0, -0.35 * k); refMesh.elbows[1].rotation.x = -2.3 * k; } }
     if (g.bref && g.bref.state === 'carry') { refMesh.shoulders[1].rotation.set(-0.25, 0, -0.15); refMesh.elbows[1].rotation.x = -1.35; } // palla tenuta in mano, braccio piegato lungo il fianco
-    cardMesh.visible = r.state === 'show';
-    cardMesh.material.color.setHex(r.card === 'yellow' || (r.card === 'red2' && r.t < 1.1) ? 0xffe000 : 0xe01010); // v117: secondo giallo: giallo e poi rosso
+    const up2 = r.card !== 'red2' ? 1 : r.t < 1 ? 1 : r.t < 1.25 ? 1 - (r.t - 1) / 0.25 : r.t < 1.45 ? 0 : Math.min(1, (r.t - 1.45) / 0.25); // v151: doppia ammonizione: giallo, braccio giu', rosso
+    if (r.state === 'show' && up2 < 1) { const k = up2 * up2 * (3 - 2 * up2); refMesh.shoulders[1].rotation.set(-Math.PI * k, 0, -0.12); refMesh.elbows[1].rotation.x = -0.7 * (1 - k); }
+    cardMesh.visible = r.state === 'show' && up2 > 0.12;
+    cardMesh.material.color.setHex(r.card === 'yellow' || (r.card === 'red2' && r.t < 1.35) ? 0xffe000 : 0xe01010); // v117: secondo giallo: giallo e poi rosso
     if (r.state === 'show') { refMesh.root.updateMatrixWorld(true); cardMesh.lookAt(camera.position); }
   }
   if (g === game) drawBench(g);
