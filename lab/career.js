@@ -27,6 +27,7 @@ const loaded = {};
 export function saveC(C) { if (!C.L || mute) return; C.when = new Date().toISOString(); try { localStorage.setItem(KEYS[C.trial ? 'ct' : C.mode], JSON.stringify(C)); } catch (e) { C.saveErr = true; } }
 export function loadC(mode) { try { const s = localStorage.getItem(KEYS[mode]); return s ? modern(JSON.parse(s)) : null; } catch (e) { return null; } }
 function modern(C) { // carriere cominciate con la v132: si aggiungono i campionati nuovi, le soste e il mercato
+  LG.renameCareer(C); // v158
   for (const c in COUNTRIES) for (const d of COUNTRIES[c].divs) if (!C.comp[d]) { C.comp[d] = TEAMS.filter(t => t.league === d).map(t => t.key); C.other[d] = freshDiv(C.comp[d]); }
   if (C.pl) { C.pl.nat = C.pl.nat || 'N_ITALIA'; C.pl.naz = C.pl.naz || { ap: 0, g: 0, u: 0, ug: 0 }; }
   C.ros = C.ros || {}; C.cust = C.cust || {}; if (C.pl) { C.pl.wear = C.pl.wear || 0; C.pl.care = C.pl.care || 0; if (C.pl.gift == null) C.pl.gift = giftOf(); }
@@ -176,7 +177,7 @@ function natOffers(C) { // le federazioni guardano la reputazione
 }
 export function natLeague(C) { // un piccolo campionato di servizio: serve alla schermata della formazione e alla partita
   const k = C.natJob, m = C.call.m, o = m.h === k ? m.a : m.h, ps = {}; for (const x of [k, o]) { ps[x] = {}; for (const p of byKey[x].players) { const s = p.pid && x === k && C.nq ? natSt(C, p.pid) : null; ps[x][p.name] = { ...freshPs(), c: s ? Math.max(0.5, s.c) : 1, f: s ? s.f || 0 : 0, inj: s ? s.inj || 0 : 0 }; } }
-  return { v: 1, nm: 132, car: 'coach', nat: true, me: k, comp: 'NZ2526F', round: C.L.round, rounds: C.L.rounds, table: {}, scorers: {}, last: [], ps, hist: [], youth: {}, special: { h: m.h, a: m.a }, squadOrder: C.natOrder, tactic: C.natTac };
+  return { v: 1, nm: 158, car: 'coach', nat: true, me: k, comp: 'NZ2526F', round: C.L.round, rounds: C.L.rounds, table: {}, scorers: {}, last: [], ps, hist: [], youth: {}, special: { h: m.h, a: m.a }, squadOrder: C.natOrder, tactic: C.natTac };
 }
 // v133: soste per le nazionali (N) e mercato di gennaio (M), oltre alle coppe
 const EXTRA = [{ a: 5, t: 'N', k: 0 }, { a: 11, t: 'N', k: 1 }, { a: 19, t: 'M', k: 0 }, { a: 25, t: 'N', k: 2 }, { a: 33, t: 'N', k: 3 }];
@@ -187,7 +188,7 @@ function fitName(C) { while (byKey[C.me].players.some(p => p.name === C.pl.name)
 export function startSeason(C) {
   const nat = natOf(C), div = divOf(C, C.me); C.nat = nat; C.div = div;
   const Tm = C.comp[div].map(k => byKey[k]), oldYouth = C.L && C.L.youth, oldOrder = C.L && C.L.me === C.me ? C.L.squadOrder : null, tactic = C.L && C.L.me === C.me ? C.L.tactic : null;
-  const L = { v: 1, nm: 132, car: C.mode, me: C.me, comp: div, round: 0, rounds: robin(shuffle(C.comp[div])), table: {}, scorers: {}, assists: {}, rat: {}, last: [], ps: {}, hist: [], youth: oldYouth || {} };
+  const L = { v: 1, nm: 158, car: C.mode, me: C.me, comp: div, round: 0, rounds: robin(shuffle(C.comp[div])), table: {}, scorers: {}, assists: {}, rat: {}, last: [], ps: {}, hist: [], youth: oldYouth || {} };
   if (oldOrder) L.squadOrder = oldOrder; if (tactic) L.tactic = tactic;
   for (const T of Tm) { L.table[T.key] = emptyRow(); L.ps[T.key] = {}; for (const p of T.players) L.ps[T.key][p.name] = freshPs(); }
   youthFor(C, L); LG.ensureYouth(L, TEAMS); C.L = L; const preNew = preSeason(C, L);
@@ -408,7 +409,7 @@ export function takeJob(C, k) { // nuova squadra: subito (esonero o mercato di g
     // gli appuntamenti rimasti si rimettono in fila sulle giornate del nuovo campionato
     let r = old.round; const X = []; for (const e of C.sched.slice(C.pos)) if (e.t === 'L') r = e.k + 1; else X.push({ f: e.t === 'T' || e.t === 'P' ? 9 : r / nr0, t: e.t, k: e.k }); C.sched = weave(R.length, O.done, X); C.pos = 0; C.callPos = -1; C.call = null;
     const os = O.s || ST.fresh(false); C.other[oldDiv] = { tab: old.table, rounds: old.rounds, done: old.round, s: { g: old.scorers, a: old.assists || {} } }; delete C.other[C.div];
-    C.L = { v: 1, nm: 132, car: C.mode, me: k, comp: C.div, round: O.done, rounds: R, table: O.tab, scorers: os.g, assists: os.a, rat: {}, last: [], ps: {}, hist: [], youth: old.youth }; for (const q of C.comp[C.div]) { C.L.ps[q] = {}; for (const p of byKey[q].players) C.L.ps[q][p.name] = freshPs(); } }
+    C.L = { v: 1, nm: 158, car: C.mode, me: k, comp: C.div, round: O.done, rounds: R, table: O.tab, scorers: os.g, assists: os.a, rat: {}, last: [], ps: {}, hist: [], youth: old.youth }; for (const q of C.comp[C.div]) { C.L.ps[q] = {}; for (const p of byKey[q].players) C.L.ps[q][p.name] = freshPs(); } }
   else { C.L.me = k; C.L.squadOrder = null; C.L.tactic = null; C.L.scout = null; }
   LG.ensureYouth(C.L, TEAMS); if (C.pl) { fitName(C); C.L.ps[k][C.pl.name] = ps0 || freshPs(); }
   syncPs(C); C.obj = objective(C); C.tenure = 0; C.L.special = null; news(C, `${C.pl ? 'Nuova squadra' : 'Nuova panchina'}: ${nm(k)}.`); advance(C); saveC(C);

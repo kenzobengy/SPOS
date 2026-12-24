@@ -37,6 +37,7 @@ import * as K from './career.js'; // v132 (LAB)
 import * as ST from './stats.js'; // v153
 import { TEAMS_NZ2, CONT } from './natworld.js'; // v154
 import * as AGE from './age.js'; // v155
+import { newName, newYouth } from './renames.js'; // v158
 import { TONES, toneFor } from './tone.js'; // v157
 import { NATKEYS, NATOF, natIdx } from './nat2526.js';
 import { table as tableV, zonesOf, legend, center, title as tcase, initNames, softMenus } from './table.js'; // v152
@@ -1625,6 +1626,7 @@ const markerShell = new THREE.Mesh(marker.geometry, tagShellMat); markerShell.sc
 const tagMarks = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(marker.geometry, new THREE.MeshBasicMaterial({ color: 0xffffff })); m.scale.set(1, 1.3, 0.4);
   const sh = new THREE.Mesh(marker.geometry, tagShellMat); sh.scale.setScalar(1.5); m.add(sh); m.visible = false; scene.add(m); return m; });
 const tagKey = () => (game && game.teams[0] ? game.teams[0].name : '');
+if (settings.nm !== 158) { const ky = n => (TEAMS.find(t => t.name === n) || {}).key || '', nn = (t, n) => newName(ky(t), n) || newYouth(n) || n; for (const t in settings.tags || {}) settings.tags[t] = settings.tags[t].map(n => nn(t, n)); for (const t in settings.spk || {}) for (const f of ["pk", "fk"]) if (settings.spk[t] && settings.spk[t][f]) settings.spk[t][f] = nn(t, settings.spk[t][f]); settings.nm = 158; saveSettings(); } // v158: marcature e rigoristi coi nomi nuovi
 const isTagged = (team, name) => !!(settings.tags && settings.tags[team] && settings.tags[team].includes(name));
 
 // arbitro: entra solo per i cartellini, come in SWOS

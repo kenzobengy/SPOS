@@ -4,7 +4,7 @@ import * as ST from './stats.js'; // v153
 // forma (frecce), infortuni e squalifiche. Il salvataggio e' nel browser (localStorage).
 import { makeYouth, makePre, putPre } from './youth.js';
 import * as AGE from './age.js'; // v155
-import { RENAMES } from './renames.js';
+import { newName, newYouth } from './renames.js';
 let carSaver = null; export const setCarSaver = f => { carSaver = f; }; // v132: la carriera usa lo stesso motore del campionato ma si salva a parte
 const KEY = 'spos_league_v1';
 const rnd = Math.random;
@@ -25,7 +25,7 @@ export function newLeague(TEAMS, myKey, short) {
   const keys = TEAMS.map(t => t.key);
   const sh = keys.slice(1).sort(() => rnd() - 0.5); keys.splice(1, keys.length - 1, ...sh);
   const andata = roundRobin(keys), ritorno = andata.map(r => r.map(m => ({ h: m.a, a: m.h })));
-  const L = { v: 1, nm: 132, me: myKey, short: !!short, round: 0, rounds: short ? andata : andata.concat(ritorno), table: {}, scorers: {}, last: [], ps: {} };
+  const L = { v: 1, nm: 158, me: myKey, short: !!short, round: 0, rounds: short ? andata : andata.concat(ritorno), table: {}, scorers: {}, last: [], ps: {} };
   for (const k of keys) {
     L.table[k] = { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 };
     const T = TEAMS.find(t => t.key === k);
@@ -42,15 +42,26 @@ export function ensureYouth(L, TEAMS) {
   return L;
 }
 // v110: campionati salvati con versioni vecchie: si completano i dati che mancano (prima a ogni versione si ripartiva da zero)
-// v132: nomi della stagione 25/26 cambiati: il campionato salvato prosegue coi nomi nuovi
-function rename(L) {
-  if (L.nm) return; L.nm = 132; const nn = (k, n) => (RENAMES[k] && RENAMES[k][n]) || n;
+// v158: nomi nuovi: campionati e carriere gia' cominciati proseguono coi nomi nuovi
+const kidFix = (p, seen) => { if (!p || seen.has(p)) return; seen.add(p); const n = newYouth(p.name) || newName('', p.name); if (n) { p.full = (p.full || p.name).replace(p.name, n); p.name = n; } };
+export function renamer(L, C) { // funzione (squadra, nome) -> nome nuovo; i ragazzi della Primavera hanno un elenco loro
+  const kids = new Set(); for (const k in L.youth || {}) for (const y of L.youth[k] || []) if (!y.pre) kids.add(y.name); for (const id in (C && C.cust) || {}) if (!C.cust[id].b.pre) kids.add(C.cust[id].b.name);
+  const own = C && C.pl ? C.pl.name : null; return (k, n) => n === own ? n : (kids.has(n) && newYouth(n)) || newName(k, n) || newYouth(n) || n; }
+export const renIds = (o, nn) => { const r = {}; for (const id in o || {}) { const i = id.indexOf('|'); r[id.slice(0, i) + '|' + nn(id.slice(0, i), id.slice(i + 1))] = o[id]; } return r; };
+function rename(L, C) {
+  if (L.nm === 158) return; const nn = renamer(L, C); L.nm = 158;
   for (const k in L.ps || {}) { const o = {}; for (const n in L.ps[k]) o[nn(k, n)] = L.ps[k][n]; L.ps[k] = o; }
-  for (const f of ['assists', 'rat']) if (L[f]) { const o = {}; for (const id in L[f]) { const [k, n] = id.split('|'); o[k + '|' + nn(k, n)] = L[f][id]; } L[f] = o; }
-  if (L.scorers) { const o = {}; for (const id in L.scorers) { const [k, n] = id.split('|'); o[k + '|' + nn(k, n)] = L.scorers[id]; } L.scorers = o; }
-  const res = a => { for (const m of a || []) if (m.sc) m.sc = m.sc.map(([k, n]) => [k, nn(k, n)]); };
-  for (const h of L.hist || []) res(h.res); if (!(L.hist || []).some(h => h.res === L.last)) for (const m of L.last || []) if (m.sc) m.sc = m.sc.map(([k, n]) => [k, nn(k, n)]);
-  if (L.squadOrder) L.squadOrder = L.squadOrder.map(n => nn(L.me, n)); for (const q of L.lastPag || []) if (q.team) q.name = nn(q.team, q.name);
+  for (const f of ['scorers', 'assists', 'rat']) if (L[f]) L[f] = renIds(L[f], nn);
+  const seen = new Set(), res = a => { for (const m of a || []) if (m.sc && !seen.has(m)) { seen.add(m); m.sc = m.sc.map(([k, n]) => [k, nn(k, n)]); } };
+  for (const h of L.hist || []) res(h.res); res(L.last);
+  if (L.squadOrder) L.squadOrder = L.squadOrder.map(n => nn(L.me, n)); for (const q of L.lastPag || []) if (q.team) q.name = nn(q.team, q.name); for (const f of ['pk', 'fk']) if (typeof L[f] === 'string') L[f] = nn(L.me, L[f]); if (L.scout) L.scout.name = nn(L.me, L.scout.name);
+  const ys = new Set(); for (const k in L.youth || {}) for (const y of L.youth[k] || []) if (!y.pre) kidFix(y, ys); return nn;
+}
+export function renameCareer(C) { // carriera: anche coppe, altri campionati, nazionali, premi e ragazzi promossi
+  if (!C.L || C.L.nm === 158) return; const nn = rename(C.L, C), st = S => { if (S) for (const f of ['g', 'a', 'v']) if (S[f]) S[f] = renIds(S[f], nn); };
+  for (const d in C.other || {}) st(C.other[d].s); for (const k in C.cs || {}) st(C.cs[k]); for (const N of [C.nt, ...(C.ntx || [])]) if (N) { st(N.sq); st(N.sf); }
+  if (C.natOrder && C.natJob) C.natOrder = C.natOrder.map(n => nn(C.natJob, n)); for (const p of C.pers || []) if (p.who) p.who = nn('', p.who); for (const b of (C.fin && C.fin.bids) || []) if (b.name) b.name = nn(C.me, b.name);
+  const ys = new Set(); for (const id in C.cust || {}) if (!C.cust[id].b.pre) kidFix(C.cust[id].b, ys); if (C.recap && C.recap.aw) for (const a of C.recap.aw) a.who = a.who.map(id => { const i = id.indexOf('|'); return id.slice(0, i) + '|' + nn(id.slice(0, i), id.slice(i + 1)); }); C.news = [];
 }
 export function upgrade(L) { if (!L) return L; rename(L); L.hist = L.hist || []; L.scorers = L.scorers || {}; L.last = L.last || []; L.ps = L.ps || {};
   for (const k in L.ps) for (const n in L.ps[k]) { const s = L.ps[k][n]; for (const f of ['c', 'f', 'inj', 'sus', 'yel', 'g', 'ap']) if (s[f] == null) s[f] = f === 'c' ? 1 : 0; }
