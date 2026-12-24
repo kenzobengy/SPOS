@@ -11,7 +11,8 @@ export const COUNTRIES = {
   IT: { name: 'Italia', divs: ['SA2526F', 'SB2526F'], cup: 'COPPA NAZIONALE', up: 3, c1: 4, c2: 3 }, EN: { name: 'Inghilterra', divs: ['EN1', 'EN2'], cup: 'COPPA D\'INGHILTERRA', up: 3, c1: 4, c2: 2 },
   ES: { name: 'Spagna', divs: ['LL2526F', 'ES2'], cup: 'COPPA DI SPAGNA', up: 3, c1: 4, c2: 2 }, DE: { name: 'Germania', divs: ['DE1', 'DE2'], cup: 'COPPA DI GERMANIA', up: 2, c1: 4, c2: 2 },
   FR: { name: 'Francia', divs: ['FR1', 'FR2'], cup: 'COPPA DI FRANCIA', up: 2, c1: 3, c2: 2 }, NL: { name: 'Olanda', divs: ['NL1', 'NL2'], cup: 'COPPA D\'OLANDA', up: 2, c1: 2, c2: 2 } };
-export const DIV_NAME = { SA2526F: 'SERIE A', SB2526F: 'SERIE B', LL2526F: 'LIGA', ES2: 'LIGA 2', EN1: 'INGHILTERRA 1', EN2: 'INGHILTERRA 2', DE1: 'GERMANIA 1', DE2: 'GERMANIA 2', FR1: 'FRANCIA 1', FR2: 'FRANCIA 2', NL1: 'OLANDA 1', NL2: 'OLANDA 2' };
+export const DIV_NAME = {}; for (const c in COUNTRIES) COUNTRIES[c].divs.forEach((d, i) => { DIV_NAME[d] = `SERIE ${'AB'[i]} ${COUNTRIES[c].name.toUpperCase()}`; }); // v150: stessi nomi per tutti
+const OLD_DIV = { 'SERIE A': 'SA2526F', 'SERIE B': 'SB2526F', LIGA: 'LL2526F', 'LIGA 2': 'ES2', 'INGHILTERRA 1': 'EN1', 'INGHILTERRA 2': 'EN2', 'GERMANIA 1': 'DE1', 'GERMANIA 2': 'DE2', 'FRANCIA 1': 'FR1', 'FRANCIA 2': 'FR2', 'OLANDA 1': 'NL1', 'OLANDA 2': 'NL2' }; // nomi di prima, nei trofei gia' salvati
 export const countryOf = d => Object.keys(COUNTRIES).find(c => COUNTRIES[c].divs.includes(d));
 export const CUP_NAME = { NC: 'COPPA NAZIONALE', C1: 'COPPA DELLE STELLE', C2: 'COPPA CONTINENTALE' }; // C1 = i campioni, C2 = la seconda coppa europea
 let TEAMS = [], byKey = {};
@@ -28,6 +29,7 @@ function modern(C) { // carriere cominciate con la v132: si aggiungono i campion
   C.ros = C.ros || {}; C.cust = C.cust || {}; if (C.pl) { C.pl.wear = C.pl.wear || 0; C.pl.care = C.pl.care || 0; if (C.pl.gift == null) C.pl.gift = giftOf(); }
   if (C.mode === 'coach' && !C.fin) { W.enter(C); W.newFin(C); W.add(C, 'sponsor', C.fin.w0 * 0.45); } if (C.fired) { C.idle = true; C.wait = C.wait || 0; }
   if (!C.done && !C.sched.some(e => e.t === 'N')) { const nr = C.L.rounds.length, from = C.L.round + 1, S0 = C.sched, out = []; for (const e of S0) { if (e.t === 'L') for (const x of EXTRA.filter(x => x.t !== 'T')) if (Math.round(x.a * nr / 38) === e.k && e.k > from) out.push({ t: x.t, k: x.k }); out.push(e); } C.sched = out; }
+  for (const p of C.palmares || []) if (OLD_DIV[p.t]) p.t = DIV_NAME[OLD_DIV[p.t]]; if (C.mode === 'coach' && !C.cnat) C.cnat = (C.exPl && C.exPl.nat) || 'N_ITALIA'; // v150
   if (!C.done && !C.nt) addFinals(C); return C;
 }
 // v139: la carriera si porta fuori con un file (e si rimette dentro, anche su un altro dispositivo)
@@ -49,7 +51,7 @@ export const repOf = k => { const A = TEAMS.filter(t => t.league !== 'NZ2526F' &
 export function newCareer(mode, me, opt = {}) {
   const C = { v: 1, mode, start: opt.start || 'libera', me, season: 1, year: 2025, rep: opt.start === 'gavetta' ? 8 : Math.max(8, repOf(me)), trust: 60, news: [], palmares: [], jobs: [{ k: me, y: 2025 }], comp: {}, sim: 0 };
   for (const c in COUNTRIES) for (const d of COUNTRIES[c].divs) C.comp[d] = TEAMS.filter(t => t.league === d).map(t => t.key);
-  if (mode === 'player') { C.pl = opt.pl; C.trust = 12; }
+  if (mode === 'player') { C.pl = opt.pl; C.trust = 12; } else C.cnat = opt.cnat || 'N_ITALIA'; // v150: nazionalita' dell'allenatore
   W.enter(C); if (mode === 'coach') { W.newFin(C); C.fin.cash -= C.fin.w0 * 0.45; W.add(C, 'sponsor', C.fin.w0 * 0.45); } C.euro = firstEuro(C); startSeason(C); return C;
 }
 const natOf = C => { for (const c in COUNTRIES) if (COUNTRIES[c].divs.some(d => C.comp[d].includes(C.me))) return c; return 'IT'; };
@@ -97,10 +99,11 @@ function natCall(C, e) { // la tua nazionale gioca: ci sei?
 }
 function friendly(C, k) { const o = shuffle(natKeys().filter(x => x !== k)).sort((x, y) => Math.abs(rating(x) - rating(k)) - Math.abs(rating(y) - rating(k)) + (rnd() - 0.5) * 8)[0], h = rnd() < 0.5; return { h: h ? k : o, a: h ? o : k }; }
 function natCheck(C) { if (C.natJob && C.natTrust <= 0) { news(C, `${nm(C.natJob)} ti ha sollevato dall'incarico.`); C.natJob = null; C.natOrder = null; } }
-export function takeNat(C, yes) { const k = C.natOffer; C.natOffer = null; if (yes) { C.natJob = k; C.natTrust = 60; C.natOrder = null; C.natTac = null; news(C, `Sei il nuovo c.t.: ${nm(k)}.`); } else news(C, `Hai detto no a ${nm(k)}.`); saveC(C); }
+export function takeNat(C, yes) { const k = C.natOffer; C.natOffer = null; C.natNo = yes ? null : k; if (yes) { C.natJob = k; C.natTrust = 60; C.natOrder = null; C.natTac = null; news(C, `Sei il nuovo c.t.: ${nm(k)}.`); } else news(C, `Hai detto no a ${nm(k)}.`); saveC(C); }
 export function leaveNat(C) { news(C, `Lasci la nazionale: ${nm(C.natJob)}.`); C.natJob = null; C.natOrder = null; if (C.call && C.call.coach) { C.call = null; advance(C); } saveC(C); }
 function natOffers(C) { // le federazioni guardano la reputazione
-  if (C.mode !== 'coach' || C.natJob || C.natOffer || C.rep < 30) return; const R = byRat(natKeys()), hi = rating(R[0]), lo = rating(R[R.length - 1]), rp = k => 35 + (rating(k) - lo) / (hi - lo) * 50, ok = shuffle(R.filter(k => rp(k) <= C.rep + 4 && rp(k) >= C.rep - 25)); if (ok.length && rnd() < 0.7) { C.natOffer = ok[0]; news(C, `La federazione ti vuole come c.t.: ${nm(ok[0])}.`); }
+  if (C.mode !== 'coach' || C.natJob || C.natOffer) return; const R = byRat(natKeys()), hi = rating(R[0]), lo = rating(R[R.length - 1]), rp = k => 35 + (rating(k) - lo) / (hi - lo) * 50, own = k => k === C.cnat ? 10 : 0, ok = shuffle(R.filter(k => C.rep >= 30 - own(k) && rp(k) - own(k) <= C.rep + 4 && rp(k) >= C.rep - 25));
+  if (ok.length && rnd() < 0.7) { const k = ok.includes(C.cnat) && C.natNo !== C.cnat ? C.cnat : ok[0]; C.natOffer = k; C.natNo = null; news(C, `La federazione ti vuole come c.t.: ${nm(k)}.`); } // v150: la nazionale del tuo paese chiede 10 punti in meno e viene per prima (se le hai appena detto no, tocca anche alle altre)
 }
 export function natLeague(C) { // un piccolo campionato di servizio: serve alla schermata della formazione e alla partita
   const k = C.natJob, m = C.call.m, o = m.h === k ? m.a : m.h, ps = {}; for (const x of [k, o]) { ps[x] = {}; for (const p of byKey[x].players) { const c = p.pid && x === k ? W.where(p.pid) : null, s = c && C.L.ps[c.key] && C.L.ps[c.key][p.name]; ps[x][p.name] = { ...freshPs(), c: s ? Math.max(0.6, s.c) : 1, inj: s ? s.inj : 0 }; } }
@@ -334,7 +337,7 @@ function agePlayer(C) { // a ogni compleanno: sopra il limite si perde, prima lo
   return `${P.age} anni: il fisico cala (${Object.entries(lost).map(([k, v]) => `${{ spd: 'velocità', ctl: 'controllo', pas: 'passaggio', sho: 'tiro', fin: 'finalizzazione', pow: 'potenza', tac: 'contrasto', hea: 'testa' }[k]} −${v}`).join(', ')}).`;
 }
 export function retire(C) { // si smette: da qui si puo' diventare allenatori, partendo dalla fama che ti sei fatto
-  const P = C.pl; C.hist = (C.hist || []).concat([{ y: C.year, k: C.L.me, div: C.div, pos: C.recap.pos, pl: { ...P.sea } }]); C.exPl = P; C.pl = null; C.mode = 'coach'; clearC('player');
+  const P = C.pl; C.hist = (C.hist || []).concat([{ y: C.year, k: C.L.me, div: C.div, pos: C.recap.pos, pl: { ...P.sea } }]); C.exPl = P; C.cnat = P.nat; C.pl = null; C.mode = 'coach'; clearC('player');
   C.rep = Math.round(clamp(10 + P.naz.ap * 0.35 + C.palmares.length * 3 + P.tot.ap * 0.03 + P.tot.g * 0.04, 8, 72)); C.idle = true; C.from = C.season + 1; C.lastClub = null; C.trust = 55; C.wait = 0; C.recap.retire = false; C.recap.stay = false; C.recap.skip = true; C.offers = offers(C, 3); C.jobs = []; C.plPal = C.palmares; C.palmares = []; news(C, `${P.full} si ritira a ${P.age} anni e diventa allenatore.`); saveC(C); return C;
 }
 export function scoreOf(C) { const T = { C1: 60, C2: 35 }; return Math.round(C.palmares.reduce((s, p) => s + (p.t === CUP_NAME.C1 ? 60 : /MONDIALE/.test(p.t) ? 100 : /EUROPEO/.test(p.t) ? 70 : p.t === CUP_NAME.C2 ? 35 : /1$|SERIE A|LIGA$/.test(p.t) ? 45 : 20), 0) + C.rep * 2 + (C.hist || []).length * 5); }

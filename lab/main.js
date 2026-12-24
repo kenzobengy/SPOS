@@ -8,12 +8,18 @@ import { WORLD, MOVE } from './world2526.js'; // v133: campionati esteri
 import { applyKits, paintTorso, paintSleeve, paintShirt, kitKey } from './kits.js';
 // v138: solo squadre inventate della stagione 25/26 (tolti i classici 96/97 coi nomi veri)
 const TEAMS = applyKits([...TEAMS_SA2526F, ...TEAMS_SB2526F, ...TEAMS_LL2526F, ...TEAMS_EU2526F.map(t => MOVE[t.key] ? { ...t, league: MOVE[t.key] } : t), ...WORLD, ...TEAMS_NZ2526F]); /* v131: maglie vere */
-const COLLS = [
-  { id: '2526', name: 'STAGIONE 25/26', leagues: [{ id: 'SA2526F', name: 'SERIE A' }, { id: 'SB2526F', name: 'SERIE B' }, { id: 'LL2526F', name: 'LIGA' }, { id: 'ES2', name: 'LIGA 2' }, { id: 'EN1', name: 'INGHILTERRA 1' }, { id: 'EN2', name: 'INGHILTERRA 2' }, { id: 'DE1', name: 'GERMANIA 1' }, { id: 'DE2', name: 'GERMANIA 2' }, { id: 'FR1', name: 'FRANCIA 1' }, { id: 'FR2', name: 'FRANCIA 2' }, { id: 'NL1', name: 'OLANDA 1' }, { id: 'NL2', name: 'OLANDA 2' }, { id: 'EU2526F', name: 'ALTRE EUROPEE', noLg: true }, { id: 'NZ2526F', name: 'NAZIONALI', noLg: true }] }, /* v131: Serie B, squadre europee e nazionali (queste due senza campionato: amichevoli e coppa) */
+// v150: albero della scelta squadra: Club > nazione > serie > squadra, Nazionali > continente > squadra (tra parentesi quadre, per le nazionali, le chiavi del gruppo)
+const AB = (name, a, b) => ({ name, leagues: [{ id: a, name: 'SERIE A' }, { id: b, name: 'SERIE B' }] });
+const nat9 = q => q.split(' ').map(k => 'N_' + k);
+const TREE = [
+  { name: 'CLUB', groups: [AB('ITALIA', 'SA2526F', 'SB2526F'), AB('SPAGNA', 'LL2526F', 'ES2'), AB('INGHILTERRA', 'EN1', 'EN2'), AB('GERMANIA', 'DE1', 'DE2'), AB('FRANCIA', 'FR1', 'FR2'), AB('OLANDA', 'NL1', 'NL2'), { name: 'ALTRE EUROPEE', noLg: true, leagues: [{ id: 'EU2526F' }] }] },
+  { name: 'NAZIONALI', groups: [{ name: 'EUROPA', leagues: [{ id: 'NZ2526F' }] }, { name: 'SUDAMERICA', leagues: [{ id: 'NZ2526F', keys: nat9('ARGENTINA BRASILE URUGUAY COLOMBIA') }] }, { name: 'RESTO DEL MONDO', leagues: [{ id: 'NZ2526F', keys: nat9('MESSICO STATI_UNITI GIAPPONE MAROCCO') }] }] },
 ];
 const teamsOf = lg => TEAMS.filter(t => t.league === lg);
-const tsLeagues = c => tsMode === 'league' ? c.leagues.filter(l => !l.noLg) : c.leagues; // v131: Europa e Nazionali: solo amichevoli e coppa
-const compName = lg => { for (const c of COLLS) for (const l of c.leagues) if (l.id === lg) return l.name + ' 25/26'; return 'CAMPIONATO'; };
+{ const G = TREE[1].groups, far = G.slice(1).flatMap(g => g.leagues[0].keys); G[0].leagues[0].keys = teamsOf('NZ2526F').map(t => t.key).filter(k => !far.includes(k)); } // l'Europa e' tutto quello che non sta negli altri gruppi
+const tsGroups = k => tsMode === 'league' ? TREE[0].groups.filter(g => !g.noLg) : TREE[k].groups; // campionato: solo le nazioni con le due serie
+const tsList = S0 => { const l = tsGroups(S0.k)[S0.ci].leagues[S0.li]; return teamsOf(l.id).filter(t => !l.keys || l.keys.includes(t.key)); };
+const compName = lg => (K.DIV_NAME[lg] || 'CAMPIONATO') + (K.DIV_NAME[lg] ? ' 25/26' : '');
 const leagueTeams = lg => teamsOf(lg), hasTeam = k => TEAMS.some(t => t.key === k), lgOk = L => !!L && hasTeam(L.me); // v138: i campionati salvati coi classici non si possono piu' aprire
 // v76: condizioni della partita di coppa (a caso) al posto di quelle scelte nelle opzioni
 let MO = null;
@@ -3005,11 +3011,12 @@ const teamBars = T => { const p11 = T.players.slice(0, 11), av = (rs, f) => { co
   const sc = v => Math.round(Math.max(20, Math.min(99, 30 + v / 7 * 69)));
   return [sc(av(['FW'], k => (k.sho + k.fin + k.spd + k.ctl) / 4)), sc(av(['MF'], k => (k.pas + k.ctl + k.spd + k.tac) / 4)), sc(av(['DF'], k => (k.tac + k.hea + k.spd + k.pow) / 4))]; };
 const teamStars = T => Math.max(1, Math.min(5, Math.round((T.rating - 14) / 3.6)));
-function tsPos(k) { const T = teamByKey(k), ci = Math.max(0, COLLS.findIndex(c => c.leagues.some(l => l.id === T.league))), li = Math.max(0, tsLeagues(COLLS[ci]).findIndex(l => l.id === T.league));
-  return { ci, li, ti: Math.max(0, teamsOf(T.league).findIndex(t => t.key === k)) }; }
+function tsPos(k) { // dove sta la squadra nell'albero
+  for (let kk = 0; kk < TREE.length; kk++) { const G = tsGroups(kk); for (let ci = 0; ci < G.length; ci++) for (let li = 0; li < G[ci].leagues.length; li++) { const S0 = { k: kk, ci, li, ti: 0 }, ti = tsList(S0).findIndex(t => t.key === k); if (ti >= 0) return { ...S0, ti }; } if (tsMode === 'league') break; }
+  return { k: 0, ci: 0, li: 0, ti: 0 }; }
 const frOpts = () => ({ fr: true, away: !!settings.frAway, k0: settings.frK0 || 0, k1: settings.frK1 || 0 }); // v143: amichevole: casa o trasferta, maglie
 const KIT_N = ['Automatica', 'Prima', 'Seconda'];
-const tsTeam = S0 => { const lg = tsLeagues(COLLS[S0.ci])[S0.li].id, L = tsMode === 'friendly' ? teamsOf(lg) : leagueTeams(lg); return L[((S0.ti % L.length) + L.length) % L.length]; };
+const tsTeam = S0 => { const L = tsList(S0); return L[((S0.ti % L.length) + L.length) % L.length]; };
 function openTeamSel(mode) {
   tsMode = mode; MO = null;
   $('tstitle').textContent = mode === 'cup' ? 'COPPA · SCEGLI LA TUA SQUADRA' : mode === 'league' ? 'CAMPIONATO · SCEGLI LA TUA SQUADRA' : 'AMICHEVOLE · SCEGLI LE SQUADRE';
@@ -3024,7 +3031,7 @@ function openTeamSel(mode) {
     const col = document.createElement('div'); col.className = 'tsside s' + sd;
     col.innerHTML = `<div class="tshdr">${sd ? 'TRASFERTA · COMPUTER' : mode === 'friendly' ? 'CASA · TU' : 'LA TUA SQUADRA'}</div>` +
       (mode === 'friendly' && !sd ? `<div class="nav cyc tsrow r-where" data-side="0" data-row="where"><b class="arr" data-d="-1">‹</b><div class="tsv"></div><b class="arr" data-d="1">›</b></div>` : '') +
-      ['coll', 'lg', 'team'].map(r => `<div class="nav cyc tsrow r-${r}" data-side="${sd}" data-row="${r}"><b class="arr" data-d="-1">‹</b><div class="tsv"></div><b class="arr" data-d="1">›</b></div>`).join('') +
+      [...(mode === 'league' ? [] : ['type']), 'coll', 'lg', 'team'].map(r => `<div class="nav cyc tsrow r-${r}" data-side="${sd}" data-row="${r}"><b class="arr" data-d="-1">‹</b><div class="tsv"></div><b class="arr" data-d="1">›</b></div>`).join('') +
       (mode === 'friendly' ? `<div class="nav cyc tsrow r-kit" data-side="${sd}" data-row="kit"><b class="arr" data-d="-1">‹</b><div class="tsv"></div><b class="arr" data-d="1">›</b></div>` : '');
     box.appendChild(col);
     col.querySelector('.r-team .tsv').innerHTML = `<div class="tstop"><canvas class="crest" width="72" height="80"></canvas><div><div class="tsname"></div><div class="tsfull"></div><div class="tsstars"></div></div></div>
@@ -3035,14 +3042,15 @@ function openTeamSel(mode) {
       row.addEventListener('pointerup', e => { if (x0 != null && Math.abs(e.clientX - x0) > 35) tsCycle(sd, row.dataset.row, e.clientX < x0 ? 1 : -1); x0 = null; });
     });
   });
-  tsRender(); showMenu('teamsel'); focusIdx.teamsel = mode === 'friendly' ? 2 : 1; renderFocus();
+  tsRender(); showMenu('teamsel'); focusIdx.teamsel = mode === 'friendly' ? 2 : mode === 'cup' ? 1 : 0; renderFocus();
 }
 function tsCycle(sd, row, d) {
   const S0 = TS.side[sd]; if (!S0) return;
   if (row === 'where') { settings.frAway = !settings.frAway; saveSettings(); tsRender(); return; }
   if (row === 'kit') { const q = sd ? 'frK1' : 'frK0'; settings[q] = ((settings[q] || 0) + d + 3) % 3; saveSettings(); tsRender(); return; }
-  if (row === 'coll') { S0.ci = (S0.ci + d + COLLS.length) % COLLS.length; S0.li = 0; S0.ti = 0; }
-  else if (row === 'lg') { const n = tsLeagues(COLLS[S0.ci]).length; S0.li = (S0.li + d + n) % n; S0.ti = 0; }
+  if (row === 'type') { S0.k = 1 - S0.k; S0.ci = 0; S0.li = 0; S0.ti = 0; } // v150
+  else if (row === 'coll') { const n = tsGroups(S0.k).length; S0.ci = (S0.ci + d + n) % n; S0.li = 0; S0.ti = 0; }
+  else if (row === 'lg') { const n = tsGroups(S0.k)[S0.ci].leagues.length; S0.li = (S0.li + d + n) % n; S0.ti = 0; }
   else S0.ti += d;
   // campionato e coppa: una raccolta sola (amichevoli: si possono mischiare)
   tsRender();
@@ -3050,8 +3058,8 @@ function tsCycle(sd, row, d) {
 function tsRender() {
   const keys = [];
   document.querySelectorAll('#tsduel .tsside').forEach((col, sd) => {
-    const S0 = TS.side[sd], T = tsTeam(S0); keys[sd] = T.key; S0.ti = Math.max(0, (tsMode === 'friendly' ? teamsOf(T.league) : leagueTeams(T.league)).findIndex(t => t.key === T.key));
-    col.querySelector('.r-coll .tsv').textContent = COLLS[S0.ci].name; col.querySelector('.r-lg .tsv').textContent = tsLeagues(COLLS[S0.ci])[S0.li].name;
+    const S0 = TS.side[sd], T = tsTeam(S0); keys[sd] = T.key; S0.ti = Math.max(0, tsList(S0).findIndex(t => t.key === T.key));
+    { const g = tsGroups(S0.k)[S0.ci], ty = col.querySelector('.r-type .tsv'), lg = col.querySelector('.r-lg'); if (ty) ty.textContent = TREE[S0.k].name; col.querySelector('.r-coll .tsv').textContent = g.name; lg.style.display = g.leagues.length > 1 ? '' : 'none'; lg.querySelector('.tsv').textContent = g.leagues[S0.li].name || ''; }
     col.querySelector('.tsname').textContent = T.name; col.querySelector('.tsfull').textContent = T.full || '';
     col.querySelector('.tsstars').textContent = '★'.repeat(teamStars(T)) + '☆'.repeat(5 - teamStars(T));
     col.querySelector('.tscoach').textContent = `Modulo ${T.tactic.replace(/(\d)(?=\d)/g, '$1-')} · all. ${T.coach}`;
@@ -3069,7 +3077,7 @@ function tsRender() {
   tsSel = {}; if (keys[0]) tsSel[keys[0]] = 'me'; if (keys[1] && keys[1] !== keys[0]) tsSel[keys[1]] = 'cpu';
   const ok = tsMode !== 'friendly' ? !!keys[0] : keys.length === 2 && keys[0] !== keys[1];
   $('tsinfo').textContent = tsMode === 'friendly' ? (ok ? near ? 'ATTENZIONE: le due maglie sono molto simili' : 'Su/giù: scegli la riga · sinistra/destra: cambia · fuoco: AVANTI' : 'Scegli due squadre diverse')
-    : tsMode === 'league' ? 'Il campionato si gioca con le squadre del campionato scelto' : 'Semifinali sorteggiate tra le squadre dello stesso campionato';
+    : tsMode === 'league' ? 'Il campionato si gioca con le squadre del campionato scelto' : TS.side[0].k ? 'Semifinali sorteggiate tra tutte le nazionali' : TREE[0].groups[TS.side[0].ci].noLg ? 'Semifinali sorteggiate tra le altre europee' : 'Semifinali sorteggiate tra le squadre dello stesso campionato';
   $('tsgo').classList.toggle('off', !ok);
   tsFigKeys = keys;
 }
