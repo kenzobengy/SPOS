@@ -1,6 +1,11 @@
 // v136: inglese. I testi restano in italiano nel gioco; se la lingua e' l'inglese ogni scritta che compare sulla pagina viene tradotta al volo.
 // Righe «italiano=inglese»; {} = un pezzo qualsiasi (viene tradotto anche lui), {n} = un numero. Le maiuscole seguono l'originale.
 const TXT = `
+vel=Spd
+tir=Sho
+pot=Pow
+cts=Tac
+tes=Hea
 molto chiara=very light
 dorata=golden
 olivastra=olive
@@ -63,7 +68,7 @@ fiducia della federazione=federation's trust
 sale quando la nazionale vince e scende quando perde. le partite dei tornei contano più delle amichevoli.=It rises when the national team wins and falls when it loses. Tournament matches count more than friendlies.
 nella carriera, se arriva a zero perdi l'incarico.=In the career, if it reaches zero you lose the job.
 convocazioni=call-ups
-il quadratino convoca, il nome apre la scheda e il titolo di una colonna mette in ordine. guarda media voto, energia e forma, non solo il valore.=The box calls a player up, the name opens his card and a column title sorts the list. Look at average rating, energy and form, not just value.
+il quadratino convoca, il nome apre la scheda e il titolo di una colonna mette in ordine. guarda media voto, energia e forma, non solo il valore. qualità: vel velocità, ctl controllo, pas passaggio, tir tiro, fin finalizzazione, pot potenza, cts contrasto, tes testa.=The box calls a player up, the name opens his card and a column title sorts the list. Look at average rating, energy and form, not just value. Skills: Spd speed, Ctl control, Pas passing, Sho shooting, Fin finishing, Pow power, Tac tackling, Hea heading.
 infortunati e squalificati sono in rosso e non si possono chiamare. dai 33 anni ci si fa male più spesso.=Injured and suspended players are in red and cannot be called. From age 33 injuries are more frequent.
 si compra e si vende a inizio stagione e a gennaio. offrendo meno del giusto il club può rifiutare.=You buy and sell at the start of the season and in January. If you offer less than the fair price the club may refuse.
 chi metti in vendita riceve offerte dopo le partite.=Players you put up for sale get offers after matches.
