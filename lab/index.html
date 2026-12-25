@@ -160,7 +160,7 @@
   .pslist.under, #psmain.under { opacity: .3; pointer-events: none; }
   #psbox { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94%, 820px); max-height: 92%; overflow: auto; z-index: 3; background: var(--pn); border: 2px solid #ffe94a; border-radius: 8px; padding: 10px 16px; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
   #psbox.on { display: block; }
-  body.menu-pitchsel #fsbtn { display: none; } /* v116: l'icona dello schermo intero copriva la prima riga */
+  body.menu-pitchsel #fsbtn, body:has(#tacedit.show.ed) #fsbtn { display: none; } /* v116: l'icona dello schermo intero copriva la prima riga */
   #pause.overlay.under { display: flex; z-index: 19; pointer-events: none; } #pause.overlay.under .panel { filter: brightness(.4); } /* v116: sottomenu' della pausa sopra la pausa scurita */
   body.underpause .overlay.show { background: rgba(0,0,0,.25); }
   .pslist button .v::after { content: ' ›'; }
@@ -465,6 +465,14 @@
   }
   /* v93: le regolazioni in pausa non si vedono su nessuno schermo (prima la regola valeva solo per gli schermi bassi) */
   #pause .row.slider, #pause .help { display: none !important; }
+  /* v164: tattiche dell'utente */
+  #tacedit .panel { width: min(1000px, 96vw); max-width: none; } .tacgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 10px 0; } .tacgrid.b { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .taccard { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px; min-height: 96px; background: var(--cd); border: 1px solid var(--ln2); border-radius: 12px; color: #eef1ec; font-size: 14px; } .taccard canvas { width: 100%; max-width: 150px; border-radius: 6px; } .taccard small { color: var(--mu); } .taccard.void { border-style: dashed; } .taccard i { font: 300 30px/1 Arial, sans-serif; color: #ffe94a; } .taccard.focus { border-color: #ffe94a; background: var(--cd2); }
+  .taced { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: 14px; align-items: start; text-align: left; } #taccv { width: 100%; aspect-ratio: 1.5; max-height: calc(100vh - 130px); border-radius: 8px; touch-action: none; cursor: grab; }
+  .tacside { display: flex; flex-direction: column; gap: 7px; } .tacside small { color: var(--mu); font-size: 12px; } .tacside p { margin: 2px 0; font-size: 13px; line-height: 1.35; } .tacside button { padding: 9px 8px; border-radius: 10px; border: 1px solid var(--ln2); background: var(--cd); color: #eef1ec; font-size: 14px; } .tacside button.sel { background: rgba(255,233,74,.14); border-color: #ffe94a; color: #ffe94a; font-weight: 600; } .tacside button.go { background: #ffe94a; color: #1a2a10; font-weight: 700; } .tacside button.focus { outline: 2px solid #ffe94a; outline-offset: 1px; box-shadow: none; }
+  .tacseg, .tac2 { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; } #tacname { width: 100%; box-sizing: border-box; font: 600 16px Arial, sans-serif; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--ln2); background: rgba(0,0,0,.3); color: #fff; user-select: text; -webkit-user-select: text; }
+  #taccode { width: 100%; box-sizing: border-box; font: 16px/1.4 monospace; padding: 10px; border-radius: 10px; border: 1px solid var(--ln2); background: rgba(0,0,0,.3); color: #fff; resize: none; word-break: break-all; user-select: text; -webkit-user-select: text; } .tacb.mine { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-height: 640px) { #tacedit .panel { padding: 8px 12px; } #tacedit h2 { margin: 0 0 6px; font-size: 16px; } #tacedit.ed h2 { display: none; } #taccv { max-height: calc(100vh - 34px); } .taced { gap: 10px; } .tacside { gap: 4px; } .tacside button { padding: 6px 6px; font-size: 13px; } .tacside p { font-size: 12px; line-height: 1.25; } .tacside small { font-size: 11px; } #tacname { padding: 5px 8px; } .tacgrid { gap: 6px; margin: 4px 0; } .taccard { min-height: 70px; padding: 5px; font-size: 13px; gap: 2px; } .taccard canvas { max-width: 96px; } }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
@@ -638,6 +646,7 @@
     <div class="minibtns">
       <button id="trainbtn" class="nav "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="14.500" cy="4.500" r="1.700"/><path d="M8 9l4-2 3 3 3 1 M12 7l-1.500 6 3.500 3v5 M10.500 13L9 17l-4 1"/></svg><span>Allenamento</span></button>
       <button id="trialbtn" class="nav labonly"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4L3 7l2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg><span>Prova un ruolo</span></button>
+      <button id="tacmenu" class="nav "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/><circle cx="7.500" cy="9.500" r="1.300"/><circle cx="7.500" cy="14.500" r="1.300"/><circle cx="16.500" cy="12" r="1.300"/></svg><span>Tattiche</span></button>
       <button id="hlmenu" class="nav "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg><span>Highlights</span></button>
       <button id="optmenu" class="nav "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.600 5.600l2.100 2.100 M16.300 16.300l2.100 2.100 M5.600 18.400l2.100-2.100 M16.300 7.700l2.100-2.100"/></svg><span>Opzioni</span></button>
       <button id="quitbtn" class="nav "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5H5v14h9 M10 12h10 M17 8.500l3.500 3.500-3.500 3.500"/></svg><span>Esci</span></button>
@@ -876,6 +885,9 @@
     <div id="sorows" class="sorows"></div>
     <div class="btns"><button id="sogo" class="nav">OK, AI RIGORI</button></div>
   </div>
+</div>
+<div id="tacedit" class="overlay">
+  <div class="panel"><h2 id="tactitle">LE TUE TATTICHE</h2><div id="tacbox"></div></div>
 </div>
 <div id="lghist" class="overlay">
   <div class="panel lgh">

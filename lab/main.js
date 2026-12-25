@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import * as S from './sim.js';
 import * as A from './audio.js';
+import { initTactics, load as tacLoad, mine as tacMine } from './tactics.js'; // v164
 import { TEAMS_SA2526F, TEAMS_LL2526F } from './teams2526f.js';
 import { TEAMS_SB2526F, TEAMS_EU2526F, TEAMS_NZ2526F } from './teams2526eu.js';
 import { WORLD, MOVE } from './world2526.js'; // v133: campionati esteri
@@ -2678,7 +2679,7 @@ function placeMessage() {
 let menuName = 'platform';        // menu aperto; null durante la partita
 let optionsReturn = 'menu';
 const focusIdx = {};
-const OVERLAYS = ['hllib', 'platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'soorder', 'htsubs', 'train', 'career', 'car', 'lghist', 'replay', 'replayask', 'quitask', 'bye', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
+const OVERLAYS = ['hllib', 'platform', 'menu', 'options', 'pause', 'stats', 'pagelle', 'soorder', 'htsubs', 'train', 'career', 'car', 'lghist', 'tacedit', 'replay', 'replayask', 'quitask', 'bye', 'bench', 'pitchsel', 'teamsel', 'cupview', 'lineup', 'leagueview', 'compopts', 'present'];
 const INPUT_LABEL = { win: ['Tastiera', 'frecce + Ctrl'], mac: ['Tastiera', 'frecce + Alt / Option'], touch: ['Touch', 'joystick a schermo'] };
 
 function navItems() {
@@ -2709,7 +2710,7 @@ function renderFocus() {
   if (!(ptrNavM === menuName && performance.now() - ptrNavT < 400)) items[i].scrollIntoView({ block: 'nearest' });
 }
 // v99: ambiente dei menu separato dalla partita (sfondo proprio) e musica solo li'
-const MENU_ENV = ['quitask', 'hllib', 'platform', 'menu', 'train', 'career', 'car', 'teamsel', 'lineup', 'leagueview', 'lghist', 'cupview', 'compopts', 'pitchsel', 'present'];
+const MENU_ENV = ['quitask', 'hllib', 'platform', 'menu', 'train', 'career', 'car', 'teamsel', 'lineup', 'leagueview', 'lghist', 'tacedit', 'cupview', 'compopts', 'pitchsel', 'present'];
 const matchLive = () => !!(started && game && game.mode !== 'fulltime');
 const mkMus = f => { try { const a = new Audio((window.SPOS_AUDIO_BASE || '') + 'sfx/' + f); a.loop = true; a.preload = 'auto'; return a; } catch (e) { return null; } };
 const menuMus0 = mkMus('menu.mp3'); // musica dei menu' principali
@@ -3014,6 +3015,7 @@ function trainEnd(T) {
 $('cupbtn').addEventListener('click', () => { carEnd(); openTeamSel('cup'); });
 $('trainbtn').addEventListener('click', () => { trLeague = false; trFrom = null; openTrain(); });
 $('hlmenu').addEventListener('click', () => openHLLib('menu'));
+$('tacmenu').addEventListener('click', () => tacUI.open()); // v164
 $('lghl').addEventListener('click', () => openHLLib('league'));
 $('cuphl').addEventListener('click', () => openHLLib('cup'));
 $('hlback').addEventListener('click', () => { if (hlBackTo === 'league' && league) showLeague(); else if (hlBackTo === 'cup' && cup) showCup(); else showMenu('menu'); });
@@ -3403,10 +3405,11 @@ function keepScroll(root, fn) { const L = [...root.querySelectorAll('*')].filter
 function luRender() { keepScroll($('lineup'), luRender0); }
 function luRender0() { // v81: tutti i moduli a vista e il campetto con i giocatori al loro posto, come in SWOS
   if (S.C5 && !S.C5_TACTICS[LU.c5tac]) LU.c5tac = Object.keys(S.C5_TACTICS)[0];
+  if (!S.TACTICS[LU.tactic]) LU.tactic = S.TACTICS[teamByKey(LU.me).tactic] ? teamByKey(LU.me).tactic : '442'; // v164: tattica tua eliminata nel frattempo
   const shape = S.C5 ? S.C5_TACTICS[LU.c5tac].map(q => ({ x: (q[0] + 1) / 2, y: q[1] * 0.95 })) : S.tacticShape(LU.tactic); // v118: moduli del calcio a 5
   const slotRole = i => i === 0 ? 'GK' : S.C5 ? null : i < 11 ? zoneOf(shape[i - 1].y) : null;
   $('lutacs').innerHTML = S.C5 ? Object.keys(S.C5_TACTICS).map(k => `<button class="nav tacb${k === LU.c5tac ? ' sel' : ''}" data-k="${k}">${k.toUpperCase()}</button>`).join('')
-    : TAC_KEYS.map(k => `<button class="nav tacb${k === LU.tactic ? ' sel' : ''}" data-k="${k}">${S.TACTICS[k].name}</button>`).join('');
+    : [...TAC_KEYS, ...tacMine()].map(k => `<button class="nav tacb${k === LU.tactic ? ' sel' : ''}${S.TACTICS[k].mine ? ' mine keepcase' : ''}" data-k="${k}">${S.TACTICS[k].name}</button>`).join('');
   { const XI = LU.squad.slice(1, 11), best = XI.slice().sort((a, b) => (b.sk.sho || 0) - (a.sk.sho || 0))[0], lab = (k, L) => { const p = LU[k] && XI.find(q => q.name === LU[k]);
       return `<button class="nav spb${luSP === k ? ' sel' : ''}" data-k="${k}">${L}: ${p ? `${p.name.toUpperCase()} <b>T${p.sk.sho}</b>` : `AUTO${best ? ` (${best.name.toUpperCase()} T${best.sk.sho})` : ''}`}</button>`; };
     $('lusp').innerHTML = lab('pk', 'RIGORISTA') + lab('fk', 'PUNIZIONI'); } // v109: calci piazzati (v110: sotto il campetto)
@@ -3751,7 +3754,7 @@ function showPresentationList(go, info = {}) {
   const col = t => {
     const pl = g.players.filter(p => p.team === t && !p.off).sort((a, b) => (a.role === 'GK' ? -1 : b.role === 'GK' ? 1 : (a.slot ?? 0) - (b.slot ?? 0)));
     const row = (p, bn) => `<div class="prrow${bn ? ' bn' : ''}"><span class="n">${p.num}</span><span class="r">${ROLE_PR[p.role] || ''}</span><span class="nm">${p.name}${cond(t, p.name)}</span></div>`;
-    const tac = g.teams[t].tactic || '';
+    const tac = (S.TACTICS[g.teams[t].tactic] || {}).mine ? S.TACTICS[g.teams[t].tactic].name : g.teams[t].tactic || '';
     return `<div class="prteam"><div class="hd">${kitSw(t)}${nm(t)} <small style="color:#9fd08a">${tac}</small></div>${pl.map(p => row(p)).join('')}<div class="prsep">PANCHINA</div>${(g.bench[t] || []).map(p => row(p, true)).join('')}</div>`;
   };
   const stad = info.stadium || (MO && MO.stadiumName) || stadOf(match.away ? match.t1 : match.t0)[0] || '';
@@ -3986,6 +3989,7 @@ function menuAction(act) {
     else if (menuName === 'car') carUI.back(); else if (menuName === 'career') $('carback').click(); // v132
     else if (menuName === 'pagelle') $('pgback').click();
     else if (menuName === 'lghist') $('lghback').click();
+    else if (menuName === 'tacedit') tacUI.back(); // v164
     else if (menuName === 'pitchsel') { if (psOpenK) psClose(); else $('pitchback').click(); }
     else if (menuName === 'compopts') $('compok').click();
     else if (menuName === 'htsubs') { if (hts && hts.sel) { hts.sel = null; renderHtSubs(); } else $('htsback').click(); }
@@ -4769,7 +4773,7 @@ function renderHtSubs() {
   g.bench[0].forEach((bb, i) => { if (bb.used || H.subs.some(x => x.benchIdx === i)) return; const bt = document.createElement('button'); bt.className = 'nav' + (H.sel && H.sel.k === 'b' && H.sel.i === i ? ' sel' : '');
     bt.innerHTML = `<img class="face" src="${faceIcon(bb, g.teams[0].name)}" alt=""><span class="r">${bb.role === 'GK' ? 'POR' : bb.role === 'DF' ? 'DIF' : bb.role === 'MF' ? 'CEN' : 'ATT'}</span>${bb.num} ${bb.name}${bb.injured ? ' ✚' : ''}<span class="e" style="color:${enC(bb.en ?? 1)}">${Math.round((bb.en ?? 1) * 100)}%</span>`;
     bt.addEventListener('click', () => htTap('b', i)); b.appendChild(bt); });
-  const tb = $('htstac'); tb.innerHTML = ''; if (S.C5) { for (const k of Object.keys(S.C5_TACTICS)) { const bt = document.createElement('button'); bt.textContent = k; bt.className = k === (H.c5tac || g.teams[0].c5tac) ? 'sel' : ''; bt.addEventListener('click', () => { H.c5tac = k; renderHtSubs(); }); tb.appendChild(bt); } } else for (const k of Object.keys(S.TACTICS)) { const bt = document.createElement('button'); bt.textContent = k; bt.className = k === H.tactic ? 'sel' : ''; bt.addEventListener('click', () => { H.tactic = k; renderHtSubs(); }); tb.appendChild(bt); }
+  const tb = $('htstac'); tb.innerHTML = ''; if (S.C5) { for (const k of Object.keys(S.C5_TACTICS)) { const bt = document.createElement('button'); bt.textContent = k; bt.className = k === (H.c5tac || g.teams[0].c5tac) ? 'sel' : ''; bt.addEventListener('click', () => { H.c5tac = k; renderHtSubs(); }); tb.appendChild(bt); } } else for (const k of Object.keys(S.TACTICS)) { const bt = document.createElement('button'); bt.textContent = S.TACTICS[k].mine ? S.TACTICS[k].name : k; bt.className = k === H.tactic ? 'sel' : ''; bt.addEventListener('click', () => { H.tactic = k; renderHtSubs(); }); tb.appendChild(bt); }
 }
 function htTap(k, v) {
   const g = game, H = hts, fi = focusIdx.htsubs;
@@ -4797,6 +4801,7 @@ $('statspause').addEventListener('click', () => openStats(false));
 // v51: panchina: tattica e cambi (come in SWOS)
 const bn = { out: null, in: null };
 const TAC_NAMES = { '442': '4-4-2', '541': '5-4-1', '451': '4-5-1', '532': '5-3-2', '352': '3-5-2', '433': '4-3-3', '424': '4-2-4', '343': '3-4-3', Sweep: 'Libero', '523': '5-2-3', Attack: 'Attacco', Defend: 'Difesa' };
+tacLoad(TAC_NAMES); const tacUI = initTactics({ $, names: TAC_NAMES, showMenu, renderFocus, focusIdx, message, tr: I18N.T }); // v164: tattiche dell'utente
 const ROLE_IT = { GK: 'POR', DF: 'DIF', MF: 'CEN', FW: 'ATT' };
 // v86: ruoli veri di SWOS (portiere, terzini, centrali, ali, centrocampisti, attaccanti)
 const POS_IT = { GK: 'POR', RB: 'TD', LB: 'TS', D: 'DC', RW: 'AD', LW: 'AS', M: 'CEN', A: 'ATT' };
@@ -4898,7 +4903,7 @@ function renderBench0() {
   const tb = $('bntacbtns'); tb.innerHTML = '';
   if (S.C5) for (const k of Object.keys(S.C5_TACTICS)) { const b = document.createElement('button'); b.textContent = k.toUpperCase(); b.classList.toggle('sel', t.c5tac === k); // v118: moduli del calcio a 5 anche dalla panchina
     b.addEventListener('click', () => { t.c5tac = k; message('MODULO ' + k.toUpperCase(), 1.2); renderBench(); }); tb.appendChild(b); }
-  else   for (const k of TAC_KEYS) { const b = document.createElement('button'); b.textContent = TAC_NAMES[k]; b.classList.toggle('sel', t.tactic === k);
+  else   for (const k of [...TAC_KEYS, ...tacMine()]) { const b = document.createElement('button'); b.textContent = TAC_NAMES[k]; b.classList.toggle('sel', t.tactic === k);
     b.addEventListener('click', () => { S.setTactic(g, 0, k); settings.tactic = k; saveSettings(); message(`TATTICA ${TAC_NAMES[k]}`, 1.2); renderBench(); }); tb.appendChild(b); }
   const sk = p => Math.round((p.sk.spd + p.sk.ctl + p.sk.pas + p.sk.sho + p.sk.tac + p.sk.hea) / 6 * 10) / 10;
   { const sp = $('bnsp'); if (sp) { sp.innerHTML = ''; // v109: rigorista e tiratore di punizioni (se non si sceglie: il miglior tiro in campo)

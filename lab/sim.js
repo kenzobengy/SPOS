@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v163';
+export const VERSION = 'v164';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -428,21 +428,22 @@ function ballLanding(g) {
 // ruota il campo di 180 gradi. Qui facciamo lo stesso, e scambiamo destra/sinistra dei ruoli
 // cosi' il terzino sinistro resta sulla sua fascia
 // v51 (dalla v128 non si usa piu' per le posizioni): per ogni tattica, chi e' lo "specchio" di ciascun giocatore (stessa altezza, fascia opposta)
-const SWAPS = {};
-for (const k in TACTICS) {
-  const P = TACTICS[k].p, D = (n, m) => { let d = 0; for (let q = 0; q < 35; q++) { const xq = q % 5, yq = (q / 5) | 0, a = P[n][q], b = P[m][(4 - xq) + 5 * yq];
+export function tacMirror(P) {
+  const D = (n, m) => { let d = 0; for (let q = 0; q < 35; q++) { const xq = q % 5, yq = (q / 5) | 0, a = P[n][q], b = P[m][(4 - xq) + 5 * yq];
     d += Math.abs(SWX[b >> 4] - (672 - SWX[a >> 4])) + Math.abs(SWY[b & 15] - SWY[a & 15]); } return d; };
   const pairs = []; for (let n = 0; n < 10; n++) for (let m = n; m < 10; m++) pairs.push([D(n, m) + D(m, n), n, m]);
   pairs.sort((a, b) => a[0] - b[0]);
   const sw = [];
   for (const [, n, m] of pairs) if (sw[n] == null && sw[m] == null) { sw[n] = m; sw[m] = n; }
-  TACTICS[k].swap = sw;
+  return sw;
 }
+for (const k in TACTICS) TACTICS[k].swap = tacMirror(TACTICS[k].p);
+export const TAC_GRID = { X: SWX, Y: SWY, QX, QY }; // v164: per l'editor delle tattiche
 const tacOf = (g, team) => TACTICS[g.teams[team].tactic] || TACTICS['442'];
 const swSlot = (g, p) => p.slot; // v128: niente piu' scambio destra/sinistra: basta la rotazione di toSw/fromSw, cosi' il terzino destro sta sempre alla destra della SUA squadra (prima lo scambio annullava la rotazione)
 // v51: cambia tattica: ruolo e posto di partenza di ognuno vengono dalla tabella (pallone a centrocampo)
 export function setTactic(g, team, key) {
-  if (!TACTICS[key]) return;
+  if (!TACTICS[key]) key = '442'; // v164: una tattica dell'utente puo' essere stata eliminata
   g.teams[team].tactic = key;
   for (const p of g.players) if (p.team === team && p.slot >= 0) {
     const c = TACTICS[key].p[p.slot][17], X = SWX[c >> 4], Y = SWY[c & 15];
@@ -493,16 +494,20 @@ function tacticalPos(g, p) {
   // v86: come SWOS (§10.8) la squadra si sposta guardando dove sara' la palla al fotogramma dopo, non dove atterra
   const pb = g.tacBall || { x: g.ball.x + (g.ball.vx || 0) / 50, z: g.ball.z + (g.ball.vz || 0) / 50 };
   const q = toSw(g, p.team, pb.x, pb.z);
-  const qx = clamp(q.X, 0, 700), qy = clamp(q.Y, 0, 900);
+  const c = tacXY(tacOf(g, p.team).p[swSlot(g, p)], q.X, q.Y);
+  let { x, z } = fromSw(g, p.team, c.X, c.Y);
+  // v86: niente freno sulla linea del fuorigioco: in SWOS gli attaccanti vanno alla loro posizione e il tempo del passaggio lo decidi tu
+  return { x, z };
+}
+// v164: posto di un giocatore (la sua riga di 35 caselle) con la palla in X, Y: lo usano la partita e l'editor delle tattiche
+export function tacXY(row, bX, bY) {
+  const qx = clamp(bX, 0, 700), qy = clamp(bY, 0, 900);
   let xq = 0; while (xq < 4 && qx >= QX[xq]) xq++;
   let yq = 0; while (yq < 6 && qy >= QY[yq]) yq++;
   const xRef = xq === 0 ? 81 : QX[xq - 1], yRef = yq === 0 ? 129 : QY[yq - 1];
   const xo = Math.trunc((qx - xRef - 51) * 5 / 15), yo = Math.trunc((qy - yRef - 45) * 5 / 15);
-  const cell = tacOf(g, p.team).p[swSlot(g, p)][xq + 5 * yq];
-  const X = clamp(xo + SWX[cell >> 4] - 4, 81, 590), Y = clamp(yo + SWY[cell & 15], 129, 769);
-  let { x, z } = fromSw(g, p.team, X, Y);
-  // v86: niente freno sulla linea del fuorigioco: in SWOS gli attaccanti vanno alla loro posizione e il tempo del passaggio lo decidi tu
-  return { x, z };
+  const cell = row[xq + 5 * yq];
+  return { X: clamp(xo + SWX[cell >> 4] - 4, 81, 590), Y: clamp(yo + SWY[cell & 15], 129, 769) };
 }
 
 // v33: portiere con la palla in mano: come in SWOS la squadra si apre e risale, gli avversari tornano indietro;
