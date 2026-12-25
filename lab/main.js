@@ -611,7 +611,11 @@ const netLineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: t
 const netMeshes = [], goalShadows = [], goalStays = [];
 // v107: ombra vera della porta: pali, traversa, telaio e rete proiettati a terra nella direzione del sole (misure reali della porta)
 const goalShadowFrameMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); // v162: come le righe e la neve: sta sempre sopra l'erba (prima a 7 mm dall'erba, da lontano il telefono le confondeva e l'ombra spariva e tornava)
-const goalShadowNetMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); // v151: ombra della rete piena e leggera (le righe sottili di un pixel tremavano quando la telecamera si muove)
+// v163: di nuovo la trama della rete, morbida: e' un disegno sfumato (una maglia ripetuta) e non righe da un pixel, cosi' da lontano si fonde in un'ombra leggera senza tremare
+const netShadowTex = (() => { const N = 64, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), im = c.createImageData(N, N), f = d => Math.max(0, 1 - Math.pow(Math.min(d, N - d) / 7.5, 2)); // riga sul bordo della maglia, sfumata
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const a = f(x + 0.5), b = f(y + 0.5); im.data[(y * N + x) * 4 + 3] = Math.round(255 * (1 - (1 - a) * (1 - b))); } c.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; })();
+const goalShadowNetMat = new THREE.MeshBasicMaterial({ map: netShadowTex, color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
 function updateGoalShadow(G, kx, kz) { // kx, kz: spostamento a terra per ogni metro d'altezza
   const P = (x, y, z) => [x + kx * y, 0.012, z + kz * y];
   const np = G.netGeo.attributes.position, src = G.netSrc;
@@ -654,8 +658,10 @@ for (const s of [-1, 1]) {
       [[-gw, 0, gz], [-gw, gh, gz], 0.18], [[gw, 0, gz], [gw, gh, gz], 0.18], [[-gw, gh, gz], [gw, gh, gz], 0.18], // pali e traversa
       [[-gw, gh, gz], [-gw, gh, zt], 0.06], [[gw, gh, gz], [gw, gh, zt], 0.06], [[-gw, gh, zt], [gw, gh, zt], 0.06], // telaio in alto
       [[-gw, gh, zt], [-gw, 0, zb], 0.06], [[gw, gh, zt], [gw, 0, zb], 0.06]]; // sostegni posteriori
-    const quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d], A0 = [-gw, gh, gz], B0 = [gw, gh, gz], shp = [...quad(TL, TR, BR, BL), ...quad(A0, B0, TR, TL), ...quad(A0, TL, BL, [-gw, 0, gz]), ...quad(B0, TR, BR, [gw, 0, gz])]; // fondo, tetto e lati
-    const netGeo = new THREE.BufferGeometry(); netGeo.setAttribute('position', new THREE.Float32BufferAttribute(shp.slice(), 3));
+    const quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d], A0 = [-gw, gh, gz], B0 = [gw, gh, gz], shp = [], uv = [], lp = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t), face = (a, b, c, d, nu, nv) => { // v163: stesse maglie della rete vera
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const P = (u, v) => lp(lp(a, b, u / nu), lp(d, c, u / nu), v / nv); shp.push(...quad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1))); uv.push(i, j, i + 1, j, i + 1, j + 1, i, j, i + 1, j + 1, i, j + 1); } };
+    face(TL, TR, BR, BL, 28, 10); face(A0, B0, TR, TL, 28, 4); face(A0, TL, BL, [-gw, 0, gz], 5, 10); face(B0, TR, BR, [gw, 0, gz], 5, 10); // fondo, tetto e lati
+    const netGeo = new THREE.BufferGeometry(); netGeo.setAttribute('position', new THREE.Float32BufferAttribute(shp.slice(), 3)); netGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     const frameGeo = new THREE.BufferGeometry(); frameGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Array(segs.length * 18).fill(0), 3));
     const nl = new THREE.Mesh(netGeo, goalShadowNetMat), fm = new THREE.Mesh(frameGeo, goalShadowFrameMat); nl.frustumCulled = fm.frustumCulled = false; scene.add(nl); scene.add(fm);
     const G = { netGeo, frameGeo, netSrc: shp, segs, m: fm, n: nl }; goalShadows.push(G); updateGoalShadow(G, 0.3, 0.3); }
@@ -1161,7 +1167,7 @@ function applyTod() {
     const ox = -sx / hz * len, oz = -sz / hz * len;
     const kh = len / S.PITCH.goalH; // v107: ombra proiettata: per ogni metro d'altezza si sposta di kh metri nella direzione opposta al sole
     for (const G of goalShadows) updateGoalShadow(G, ox / len * kh, oz / len * kh);
-    goalShadowFrameMat.opacity = tod === 'night' ? 0.16 : tod === 'sunset' ? 0.4 : 0.34; goalShadowNetMat.opacity = tod === 'night' ? 0.035 : tod === 'sunset' ? 0.09 : 0.075;
+    goalShadowFrameMat.opacity = tod === 'night' ? 0.16 : tod === 'sunset' ? 0.4 : 0.34; goalShadowNetMat.opacity = tod === 'night' ? 0.13 : tod === 'sunset' ? 0.32 : 0.27;
   }
   for (const m of crowdMats) m.color.setHex(T.crowd);
   if (panoMat) panoMat.color.setHex(T.pano);
