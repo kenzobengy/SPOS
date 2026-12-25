@@ -610,8 +610,8 @@ const postMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 const netLineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 });
 const netMeshes = [], goalShadows = [], goalStays = [];
 // v107: ombra vera della porta: pali, traversa, telaio e rete proiettati a terra nella direzione del sole (misure reali della porta)
-const goalShadowFrameMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
-const goalShadowNetMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }); // v151: ombra della rete piena e leggera (le righe sottili di un pixel tremavano quando la telecamera si muove)
+const goalShadowFrameMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); // v162: come le righe e la neve: sta sempre sopra l'erba (prima a 7 mm dall'erba, da lontano il telefono le confondeva e l'ombra spariva e tornava)
+const goalShadowNetMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); // v151: ombra della rete piena e leggera (le righe sottili di un pixel tremavano quando la telecamera si muove)
 function updateGoalShadow(G, kx, kz) { // kx, kz: spostamento a terra per ogni metro d'altezza
   const P = (x, y, z) => [x + kx * y, 0.012, z + kz * y];
   const np = G.netGeo.attributes.position, src = G.netSrc;
@@ -1455,7 +1455,10 @@ const sideburns = () => { for (const g of BURN_GEO) mesh(g, hair, headG).scale.s
     return { pos: new THREE.Vector3(d.x, 0.025 + d.y, -0.02 + d.z), q: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), t) }; };
   const onT = (o, col, sx, sy, sz) => { const m = mesh(GEO.lock, col, headG, o.pos.x, o.pos.y, o.pos.z); m.quaternion.copy(o.q); m.scale.set(sx, sy, sz); return m; };
   if (style === 'corti') { cap(GEO.cap, -0.3); fringe(); tufts(4); strands(4); bumps(5); if (hr() < 0.5) part((hr() - 0.5) * 0.12); sideburns(); nape(); }
-  else if (style === 'rasati') { cap(GEO.capThin, -0.3, [1, 0.96, 1.03]).children.forEach(o => o.visible = false); }
+  else if (style === 'rasati') { // v162: rasati sfumati: sopra piu' scuri, piu' chiari su nuca e tempie (prima era una calotta liscia col bordo netto: sembrava una scodella)
+    const mix = k => new THREE.Color(hair).lerp(new THREE.Color(skin), k).getHex(), pc = (g, col) => { const m = mesh(g, col, headG); m.children.forEach(o => o.visible = false); return m; };
+    const put = (col, tilt, sc) => { const m = pc(GEO.capThin, col); m.position.set(0, 0.025, -0.02); m.rotation.x = tilt; m.scale.set(...sc); };
+    put(mix(0.42), -0.8, [0.99, 0.95, 1.02]); put(mix(0.22), -0.55, [1.008, 0.97, 1.04]); put(mix(0.04), -0.3, [1.026, 0.99, 1.06]); for (const g of BURN_GEO) pc(g, mix(0.22)).scale.set(1, 1.02, 1); }
   else if (style === 'riga') { cap(GEO.cap, -0.28); fringe(0.05, -0.35, [1.4, 0.45, 0.6]); part(0.07); tufts(2); strands(3, 1.0); bumps(3); sideburns(); nape(); }
   else if (style === 'medi') { cap(GEO.cap, -0.22, [1.06, 1.02, 1.1]); fringe(0, 0, [1.7, 0.5, 0.66]); tufts(5); tufts(2, false); strands(5, 1.8); bumps(6); sideburns(); for (const sx of [-1, 1]) mesh(GEO.lock, hair, headG, sx * 0.17, -0.02, -0.06).scale.set(1, 0.6, 1); const n = mesh(GEO.fringe, hair, headG, 0, -0.04, -0.15); n.scale.set(1.9, 1.1, 0.8); }
   else if (style === 'lunghi') { cap(GEO.cap, -0.2, [1.06, 1.02, 1.1]); fringe(0, 0, [1.6, 0.45, 0.6]); for (const sx of [-1, 1]) { const l = mesh(GEO.lock, hair, headG, sx * 0.175, -0.1, -0.05); l.scale.set(1, 1.3, 1); } const bk = mesh(GEO.lock, hair, headG, 0, -0.14, -0.15); bk.scale.set(2.6, 1.5, 0.9); }
