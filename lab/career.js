@@ -337,9 +337,10 @@ function breakFor(C) { if (C.idle) return; // allenatore: i piu' forti partono c
   for (const p of go) { const s = L.ps[C.me][p.name]; if (!s) continue; s.c = clamp(s.c - 0.12 - rnd() * 0.16, 0.35, 1); if (rnd() < 0.04 * AGE.risk(p, s)) { s.inj = 1 + Math.floor(rnd() * 3) + AGE.longer(p); hurt.push(p.name); } else if (rnd() < 0.15) s.f = clamp(s.f + 1, -2, 2); }
   news(C, `In nazionale: ${go.map(p => p.name).join(', ')}. Tornano più stanchi${hurt.length ? `; infortunato ${hurt.join(', ')}` : ''}.`);
 }
+const winFor = ([h, a], home) => { let x = Math.max(h, a), y = Math.min(h, a); if (x === y) x++; return home ? [x, y] : [y, x]; }; // v160: nella prova le partite gia' giocate sono vinte
 function finishNat(C, cur, mine, v) {
   natSkip(C); if (C.sched[C.pos].t === 'P' && C.wc && C.wc.pre) C.wc.v.push(v == null ? 6 : v); // v154: il voto in amichevole conta per il taglio
-  const e = C.sched[C.pos], m = cur.m, home = m.h === cur.me, r = simLight(m.h, m.a, true), gf = mine ? mine.gf : home ? r[0] : r[1], ga = mine ? mine.ga : home ? r[1] : r[0], gh = home ? gf : ga, gA = home ? ga : gf, q = cur.u ? null : natTies(C, e), t = q && q.list.find(x => x.h === cur.me || x.a === cur.me); let won = gf > ga, pen = false;
+  const e = C.sched[C.pos], m = cur.m, home = m.h === cur.me, r = C.trial && C.trial.win ? winFor(simLight(m.h, m.a, true), home) : simLight(m.h, m.a, true), gf = mine ? mine.gf : home ? r[0] : r[1], ga = mine ? mine.ga : home ? r[1] : r[0], gh = home ? gf : ga, gA = home ? ga : gf, q = cur.u ? null : natTies(C, e), t = q && q.list.find(x => x.h === cur.me || x.a === cur.me); let won = gf > ga, pen = false;
   if (t) { natSet(q, t, gh, gA, mine && gf === ga ? (mine.win ? cur.me : home ? m.a : m.h) : null); if (q.ko) { won = t.w === cur.me; pen = !!t.pen; } } const draw = !won && gf === ga && !pen;
   C.last = { comp: cur.comp, name: cur.name, h: m.h, a: m.a, gh, ga: gA, pen, won, draw, sim: !mine, nat: true }; if (C.trial) C.trial.log.push({ comp: cur.comp, name: cur.name, h: m.h, a: m.a, gh, ga: gA, pen, w: won ? 1 : draw ? 0 : -1 }); C.week = null; C.weekMsg = ''; C.short = e.t === 'T'; C.call = null;
   if (C.mode === 'coach' && C.natJob) { const o = home ? m.a : m.h, d = (rating(o) - rating(cur.me)) / 5, w = t ? 1 : 0.5; C.natTrust = clamp(C.natTrust + (won ? clamp(6 + d * 2, 3, 12) : draw ? clamp(d * 2, -5, 4) : clamp(-9 + d * 2, -14, -3)) * w, 0, 100); C.rep = clamp(C.rep + (won ? 0.8 : draw ? 0.1 : -0.7), 0, 100); natCheck(C); }
@@ -380,7 +381,7 @@ export function newTrial(k, kind, from) {
   const year = kind === 'wc' ? 2025 : 2027; // v159: "dall'inizio" = ultime due soste prima della fase finale
   let C; mute = true;
   try { C = newCareer('coach', C0(), { year, trial: { k, kind, from, log: [], force: from !== 'all' } }); C.news = []; news(C, `Sei il c.t.: ${nm(k)}.`); trialGo(C);
-    if (from === 'all') { let n = 0; while (!C.done && C.cur && C.sched.filter((e, i) => e.t === 'N' && i >= C.pos).length > 2 && n++ < 9) { finish(C, null); trialGo(C); } C.trial.log = []; } else { let n = 0; while (!C.done && C.cur && !(C.cur.e.t === 'P' && C.cur.e.k === 0) && n++ < 40) { finish(C, null); trialGo(C); } if (from === 'fin') { n = 0; while (!C.done && C.cur && C.cur.e.t === 'P' && n++ < 4) { finish(C, null); trialGo(C); } natSkip(C); } C.trial.log = []; }
+    if (from === 'all') { let n = 0; C.trial.win = true; while (!C.done && C.cur && C.sched.filter((e, i) => e.t === 'N' && i >= C.pos).length > 2 && n++ < 9) { finish(C, null); trialGo(C); } delete C.trial.win; C.trial.log = []; } else { let n = 0; while (!C.done && C.cur && !(C.cur.e.t === 'P' && C.cur.e.k === 0) && n++ < 40) { finish(C, null); trialGo(C); } if (from === 'fin') { n = 0; while (!C.done && C.cur && C.cur.e.t === 'P' && n++ < 4) { finish(C, null); trialGo(C); } natSkip(C); } C.trial.log = []; }
   } finally { mute = false; } saveC(C); return C; }
 const C0 = () => COUNTRIES.IT.divs[0] && TEAMS.find(t => t.league === COUNTRIES.IT.divs[0]).key;
 export function trialGo(C) { // avanti fino alla prossima partita della nazionale
