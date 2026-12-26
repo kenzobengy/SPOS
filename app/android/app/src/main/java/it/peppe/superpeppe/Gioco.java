@@ -36,6 +36,7 @@ public class Gioco extends Activity {
     private static final int SCEGLI = 7;
     private WebView web;
     private ValueCallback<Uri[]> scelta;
+    private Aggiorna agg;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -43,6 +44,13 @@ public class Gioco extends Activity {
         if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
         apri();
+        if (getResources().getBoolean(R.bool.si_aggiorna)) agg = new Aggiorna(this);
+    }
+
+    /** Risponde se nel gioco si vede il menu' principale (gli avvisi non devono mai comparire durante una partita). */
+    void nelMenu(final Runnable si, final Runnable no) {
+        if (web == null) { no.run(); return; }
+        web.evaluateJavascript("!!document.querySelector('#menu.show')", r -> ("true".equals(r) ? si : no).run());
     }
 
     private void apri() {
@@ -87,8 +95,8 @@ public class Gioco extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) schermo(); }
     @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); schermo(); }
-    @Override protected void onDestroy() { if (web != null) web.destroy(); super.onDestroy(); }
+    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); schermo(); if (agg != null) agg.ritorno(); }
+    @Override protected void onDestroy() { if (agg != null) agg.fine(); if (web != null) web.destroy(); super.onDestroy(); }
     @SuppressWarnings("deprecation") @Override public void onBackPressed() { // il tasto Indietro fa come Esc nel gioco
         if (web != null) web.evaluateJavascript("window.__indietro && window.__indietro()", null);
     }

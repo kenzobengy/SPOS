@@ -2,7 +2,7 @@
 # copia pagine e icone nelle tre app Android
 set -e; cd "$(dirname "$0")"
 python3 -c "import PIL" 2>/dev/null || pip install pillow --break-system-packages -q
-for k in peppe lab openlab; do
+for k in ${@:-peppe lab openlab}; do
   D=app/src/$k; rm -rf $D; mkdir -p $D; cp -r ../www/$k $D/assets
   python3 - $k <<'P'
 import sys

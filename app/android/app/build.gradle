@@ -3,17 +3,17 @@ def V = new File(rootDir, '../www/versione.txt').text.trim()
 android {
   namespace 'it.peppe.superpeppe'
   compileSdk 35
-  defaultConfig { minSdk 24; targetSdk 35; versionCode V.toInteger(); versionName V }
+  defaultConfig { minSdk 24; targetSdk 35; versionCode V.toInteger(); versionName V; resValue 'bool', 'si_aggiorna', 'false' }
   flavorDimensions 'gioco'
   productFlavors {
     peppe { dimension 'gioco'; applicationId 'it.peppe.superpeppe'; resValue 'string', 'app_name', 'Super Peppe' }
-    lab { dimension 'gioco'; applicationId 'it.peppe.superpeppe.lab'; resValue 'string', 'app_name', 'Super Peppe LAB' }
+    lab { dimension 'gioco'; applicationId 'it.peppe.superpeppe.lab'; resValue 'string', 'app_name', 'Super Peppe LAB'; resValue 'bool', 'si_aggiorna', 'true' }
     openlab { dimension 'gioco'; applicationId 'it.peppe.superpeppe.openlab'; resValue 'string', 'app_name', 'OpenLab' }
   }
-  sourceSets { ['peppe', 'lab', 'openlab'].each { k -> getByName(k).assets.srcDirs = ["src/$k/assets"] } }
+  sourceSets { ['peppe', 'lab', 'openlab'].each { k -> getByName(k).assets.srcDirs = ["src/$k/assets"] }; lab.manifest.srcFile 'src/aggiorna/AndroidManifest.xml'; lab.res.srcDirs = ['src/lab/res', 'src/aggiorna/res'] } // il LAB avvisa e scarica da solo le versioni nuove
   androidResources { noCompress 'mp3', 'ogg' }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
   lint { checkReleaseBuilds false; abortOnError false }
   buildTypes { release { minifyEnabled false } }
 }
-dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
+dependencies { implementation 'androidx.webkit:webkit:1.12.1'; implementation 'androidx.core:core:1.13.1' }
