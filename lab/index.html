@@ -329,7 +329,7 @@
   #bench.pickmode #bntac, #bench.pickmode .bncols, #bench.pickmode #bngo { display: none; }
   #bnmini { position: fixed; display: none; border-radius: 7px; z-index: 21; pointer-events: none; } body.benchmini #bnmini { display: block; } /* v111: al posto del radar, stesse dimensioni, senza trasparenza */
   /* v113: col telefono, nella panchina joystick e tasto TIRO restano attivi e sopra al resto; il riquadro non ci va sopra */
-  body.touch.benchpick #bench.overlay { pointer-events: none; } body.touch.benchpick #bench .panel { pointer-events: auto; width: min(calc(100vw - 330px), 980px); }
+  body.touch.benchpick #bench.overlay { pointer-events: none; } body.touch.benchpick #bench .panel { pointer-events: auto; width: min(calc(100vw - 30px - 300px * var(--tc, 1)), 980px); }
   body.touch.benchpick #stick, body.touch.benchpick #firebtn { z-index: 22; }
   .bnchip.queued { border-color: #ffe94a !important; color: #ffe94a; } /* v110: cambio prenotato */
   #bench:not(.coachmode) #bnspr { display: none; } #bnsp button.sel, #lineup .spb.sel { background: #ffe94a; color: #000; }
@@ -389,12 +389,12 @@
   body.replaying #radar, body.replaying #pausebtn, body.replaying #stick, body.replaying #firebtn { visibility: hidden; }
   /* comandi touch */
   #stick, #firebtn { display: none; }
-  body.touch #stick { display: block; position: fixed; z-index: 5; left: calc(var(--gx) + 24px); bottom: 20px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); }
-  #knob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.5); }
-  body.touch #firebtn { display: flex; align-items: center; justify-content: center; position: fixed; right: calc(var(--gr) + 30px); bottom: 30px; z-index: 5; width: 96px; height: 96px; border-radius: 50%; background: rgba(216,38,42,.6); border: 3px solid rgba(255,255,255,.6); font-weight: bold; letter-spacing: 1px; }
+  body.touch #stick { display: block; position: fixed; z-index: 5; left: calc(var(--gx) + 24px); bottom: calc(20px + var(--tu, 0px)); width: calc(130px * var(--tc, 1)); height: calc(130px * var(--tc, 1)); box-sizing: content-box; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); }
+  #knob { position: absolute; left: calc(40px * var(--tc, 1)); top: calc(40px * var(--tc, 1)); width: calc(50px * var(--tc, 1)); height: calc(50px * var(--tc, 1)); border-radius: 50%; background: rgba(255,255,255,.5); }
+  body.touch #firebtn { display: flex; align-items: center; justify-content: center; position: fixed; right: calc(var(--gr) + 30px); bottom: calc(30px + var(--tu, 0px)); z-index: 5; width: 96px; height: 96px; border-radius: 50%; background: rgba(216,38,42,.6); border: 3px solid rgba(255,255,255,.6); font-weight: bold; letter-spacing: 1px; }
   #firebtn.on { background: rgba(255,80,80,.9); }
   #firebtn.charge { background: rgba(255,200,40,.95); color: #000; }   /* tenuto: diventa tiro */
-  body.touch #firebtn { width: 120px; height: 120px; font-size: 20px; }
+  body.touch #firebtn { width: calc(120px * var(--tc, 1)); height: calc(120px * var(--tc, 1)); font-size: calc(20px * var(--tc, 1)); }
   /* v21: schermi bassi (telefono in orizzontale, browser con barre): menu compatti e scorrevoli */
   .overlay .panel { max-height: calc(100% - 12px); overflow-y: auto; }
   /* v103: telefoni bassi (in orizzontale): menu ancora piu' compatti, opzioni su due colonne, AVANTI/GIOCA sempre visibili in fondo */
@@ -691,6 +691,8 @@
       <div class="sect">Comandi</div>
     <div class="optrow nav choice"><div class="t" id="intitle">Con cosa giochi</div>
       <div class="optbtns"><button data-in="own">Tastiera</button><button data-in="pad">Gamepad</button></div></div>
+    <div class="optrow nav choice" id="touchrow"><div class="t">Grandezza comandi touch</div>
+      <div class="optbtns"><button data-opt="touchSize" data-val="small">Piccoli</button><button data-opt="touchSize" data-val="normal">Normali</button><button data-opt="touchSize" data-val="large">Grandi</button></div></div>
     </div>
     <div class="sub hidden" data-sub="telecamere">
       <div class="sect">Telecamere</div>

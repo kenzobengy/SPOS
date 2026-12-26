@@ -1,6 +1,10 @@
 // v136: inglese. I testi restano in italiano nel gioco; se la lingua e' l'inglese ogni scritta che compare sulla pagina viene tradotta al volo.
 // Righe «italiano=inglese»; {} = un pezzo qualsiasi (viene tradotto anche lui), {n} = un numero. Le maiuscole seguono l'originale.
 const TXT = `
+grandezza comandi touch=touch control size
+piccoli=small
+normali=normal
+grandi=large
 tattiche=tactics
 le tue tattiche=your tactics
 nuova tattica=new tactic

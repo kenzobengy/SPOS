@@ -69,6 +69,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   fatigue: true, maxSubs: 5, poolPhysics: true, // v90 (v99: di serie stanchezza si' e pozzanghere che rallentano)
   tapDesk: 0.23,               // v26: soglia misurata su SWOS (colpetti fino a ~250 ms, tiri da ~300 ms)
   tapTouch: 0.25,              // v26: col dito un filo di piu'
+  touchSize: 'normal',         // v165: grandezza di leva e tasto TIRO (small, normal, large); sul tablet partono piu' grandi
   debugVideo: false,           // v42: video della scheda insieme al registro
   debugRec: false,             // v22: registro di debug (tasti e azioni)               // v21: durata del colpetto col dito (il tocco sullo schermo e' piu' lungo)
   ballControl: 1.0,            // cursore Controllo palla
@@ -2135,7 +2136,7 @@ function updateCamera(dt, snap, ballIn) {
   const k = snap ? 1 : 1 - Math.exp(-5 * dt);
   // v36: col touch la telecamera puo' uscire oltre la linea laterale quanto i comandi a schermo,
   // cosi' rimesse laterali e azioni sulla fascia non finiscono sotto il pulsante TIRO o la levetta
-  const touchUI = document.body.classList.contains('touch') ? 170 / (h / viewH) : 0;
+  const touchUI = document.body.classList.contains('touch') ? 170 * (touchK || 1) / (h / viewH) : 0;
   const mx = Math.max(0, HW + 2.5 + touchUI - viewW / 2), mz = Math.max(0, HL + 14 - len / 2);
   cam.z += (tz - cam.z) * k; cam.z = THREE.MathUtils.clamp(cam.z, -mz, mz);
   // radar sopra il campo (16:9): se il pallone sta nella fascia alta dello schermo, dove c'e' il radar,
@@ -2325,10 +2326,13 @@ const radarCv = document.getElementById('radar');
 const blurCv = document.getElementById('blurbg');
 const appEl = document.getElementById('app');
 let radarW = 0, radarH = 0, radarTop = 0, gameX = 0, gameW = 0, radarX = 0, radarOverlay = false;
+var touchK; // v165
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   // v20: scritte e indicatori in proporzione allo schermo (uguali su portatile e 4K)
   document.documentElement.style.setProperty('--ui', Math.min(2.4, Math.max(1, h / 820)).toFixed(2));
+  { const tab = Math.min(w, h) >= 600; touchK = ({ small: 0.8, large: 1.25 }[settings.touchSize] || 1) * (tab ? 1.4 : 1); // v165: comandi touch: sul tablet +40% e un po' piu' in alto
+    document.documentElement.style.setProperty('--tc', touchK.toFixed(3)); document.documentElement.style.setProperty('--tu', (tab ? Math.round(h * 0.06) : 0) + 'px'); }
   const landscape = w > h * 1.15;
   const is43 = settings.format === '4:3' && landscape;
   if (is43) {
@@ -2400,6 +2404,7 @@ function renderOptions() {
   document.getElementById('radarrow').classList.toggle('off', settings.format === '4:3');
   document.getElementById('stoprow').classList.toggle('off', !settings.stoppage);
   if (typeof renderInputRow === 'function') renderInputRow();
+  document.getElementById('touchrow').style.display = settings.platform === 'touch' ? '' : 'none'; // v165
   if (typeof renderFocus === 'function') renderFocus();
 }
 document.querySelectorAll('[data-lang]').forEach(b => { const on = (settings.lang || '') === b.dataset.lang; b.classList.toggle('sel', on); b.addEventListener('click', () => { if ((settings.lang || '') === b.dataset.lang) return; if (b.dataset.lang) settings.lang = b.dataset.lang; else delete settings.lang; saveSettings(); location.reload(); }); });
@@ -2522,7 +2527,7 @@ function setupTouch() {
   const end = e => { for (const t of e.changedTouches) if (t.identifier === sid) { sid = null; touch.dx = touch.dz = 0; knob.style.transform = ''; } };
   window.addEventListener('touchend', end); window.addEventListener('touchcancel', end);
   function moveStick(t) {
-    let dx = t.clientX - cx, dy = t.clientY - cy; const l = Math.hypot(dx, dy), max = 45;
+    let dx = t.clientX - cx, dy = t.clientY - cy; const l = Math.hypot(dx, dy), max = 45 * (touchK || 1); // v165: corsa in proporzione alla grandezza
     if (l > max) { dx = dx / l * max; dy = dy / l * max; }
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
     if (l < 14) { touch.dx = touch.dz = 0; return; }
@@ -4836,7 +4841,7 @@ function drawBenchMini(g, list) { // v110: campetto essenziale nella panchina: n
   let cv = $('bnmini'); if (!cv) { cv = document.createElement('canvas'); cv.id = 'bnmini'; document.body.appendChild(cv); }
   const touchUI = document.body.classList.contains('touch'), dpr = Math.min(2, devicePixelRatio || 1);
   const r = radarCv.getBoundingClientRect(), ok = r.width > 20 && r.height > 20, pr = $('bench').querySelector('.panel').getBoundingClientRect(); // v112: dall'angolo del radar, piu' grande (fino a poco sopra il riquadro della panchina)
-  const top = ok ? r.top : 58, right = ok ? r.right : innerWidth - 12, hMax = (pr.height ? pr.top : innerHeight) - top - 10;
+  const top = ok ? r.top : 58, right = ok ? r.right : innerWidth - 12, hMax = Math.min((pr.height ? pr.top : innerHeight) - top - 10, touchUI ? $('firebtn').getBoundingClientRect().top - top - 2 : 9999); // v165: il campetto resta sopra al tasto TIRO
   let w, h;
   if (touchUI) { h = Math.max(110, Math.min(hMax, innerHeight * 0.55)); w = Math.min(h * 1.65, innerWidth * 0.46); if (!isPhone()) { w = Math.min(w, innerWidth * 0.25); h = w / 1.65; } } // v115: sul tablet al massimo un quarto dello schermo // v113: su telefono e tablet campetto orizzontale (piu' spazio tra i giocatori)
   let k0w = 0; // v113: sul computer campetto un 20% piu' grande, cerchi e numeri della misura di prima
