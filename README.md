@@ -472,3 +472,7 @@ Fedeltà a SWOS, dal confronto dei video e dei registri:
 - `main.js` grafica 3D e comandi
 
 Va aperto da un indirizzo web (GitHub Pages), non facendo doppio clic sul file.
+
+## App LAB per Android
+A ogni push in `lab/` parte `app-lab.yml` (APK da firmare); poi `bash app/firma-lab.sh` lo firma in locale e lo mette nella Release `app-lab`, dove l'app guarda `lab.json` per sapere se c'e' una versione nuova.
+Se il repository diventa privato, l'indirizzo in `Aggiorna.java` va spostato su uno pubblico, altrimenti gli avvisi si fermano.
