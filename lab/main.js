@@ -432,17 +432,18 @@ function poolTexture(kind, seed) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function updatePools(dt) {
-  const g = game, list = (g && g.pools) || [], key = list.length ? g.cfg.pitchType + list[0].seed : '';
+  const g = game, list = (g && g.pools) || [], key = list.length ? g.cfg.pitchType + list.map(p => p.seed).join() : ''; // v172: le chiazze di lava nascono e spariscono
   if (key !== POOLS.key) {
-    for (const q of POOLS.list) { scene.remove(q.m); q.m.material.map.dispose(); q.m.material.dispose(); } POOLS.list = []; POOLS.key = key;
+    const keep = []; for (const q of POOLS.list) { if (list.includes(q.p)) { keep.push(q); continue; } scene.remove(q.m); q.m.material.map.dispose(); q.m.material.dispose(); } POOLS.list = keep; POOLS.key = key;
     const kind = g && g.cfg.pitchType === 'LAVA' ? 'lava' : g && g.cfg.pitchType === 'HAPPY' ? 'beer' : g && g.cfg.pitchType === 'FANGOSO' ? 'mud' : 'water';
     for (const p of list) {
+      if (keep.some(q => q.p === p)) continue;
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 2.25), new THREE.MeshBasicMaterial({ map: poolTexture(kind, p.seed), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
       mesh.rotation.x = -Math.PI / 2; mesh.rotation.z = -p.rot; mesh.position.set(p.x, 0.016, p.z); mesh.renderOrder = 1; scene.add(mesh); POOLS.list.push({ m: mesh, p });
     }
   }
   const tm = performance.now() / 1000;
-  for (const q of POOLS.list) { q.m.scale.set(q.p.r, q.p.r * q.p.ax, 1); if (q.p.lava) { const k = 0.85 + Math.sin(tm * 2 + q.p.seed) * 0.15; q.m.material.color.setRGB(k, k, k); }
+  for (const q of POOLS.list) { q.m.scale.set(q.p.r, q.p.r * q.p.ax, 1); if (q.p.lava) { const k = 0.85 + Math.sin(tm * 2 + q.p.seed) * 0.15; const c = q.p.t != null ? Math.min(1, Math.max(0, (40 - q.p.t) / 8)) : 1; q.m.material.color.setRGB(k * (0.35 + 0.65 * c), k * (0.12 + 0.88 * c * c), k * (0.1 + 0.9 * c * c)); q.m.material.opacity = Math.min(1, 0.2 + c * 1.6); }
     else { const w = Math.sin(tm * 1.7 + q.p.seed) * 0.012; q.m.scale.x *= 1 + w; q.m.scale.y *= 1 - w; q.m.material.opacity = 0.9 + Math.sin(tm * 2.3 + q.p.seed * 0.3) * 0.1; } } // v95: l'acqua trema un po'
 }
 // v81: orme: chi esce da una pozzanghera (o pesta la lava o le sue linee) lascia impronte per qualche passo
@@ -705,7 +706,7 @@ function spaceApply() {
 // ---------- stadio: cartelloni e spalti (statici) ----------
 // scritte inventate: i marchi dell'originale sono di altri
 const ADS = [['PIXEL PIZZA', '#d8262a', '#ffffff'], ['RETRO SPORT', '#1c1c8c', '#ffe94a'], ['SUPER GOL', '#ffe94a', '#111111'],
-  ['TURBO RADIO', '#111111', '#3fe03f'], ['GELATI GOL', '#ffffff', '#2a62d8'], ['SPOS', '#2e8b3a', '#ffffff']];
+  ['TURBO RADIO', '#111111', '#3fe03f'], ['GELATI GOL', '#ffffff', '#2a62d8'], ['SUPER PEPPE', '#2e8b3a', '#ffffff']];
 function adTexture(i) {
   const [name, bg, fg] = ADS[i % ADS.length];
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32;
@@ -733,7 +734,7 @@ const boardMeshes = [];
 // cosi' visti da dietro o di taglio nei cambi d'inquadratura non sono piu' una striscia sottile
 const backMats = ['#2b2f36', '#1c2a44', '#1f3a26'].map((bg, i) => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32; const c = cv.getContext('2d');
   c.fillStyle = bg; c.fillRect(0, 0, 256, 32); c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(0, 5, 256, 2); c.fillRect(0, 25, 256, 2);
-  if (i === 1) { c.fillStyle = 'rgba(255,233,74,.55)'; c.font = 'bold 13px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SPOS', 128, 16); }
+  if (i === 1) { c.fillStyle = 'rgba(255,233,74,.55)'; c.font = 'bold 13px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SUPER PEPPE', 128, 16); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t }); });
 const legMat = new THREE.MeshLambertMaterial({ color: 0x6b6f75 }), legGeo = new THREE.BoxGeometry(0.06, 1, 0.06);
 let backK = 0;
@@ -1073,7 +1074,7 @@ function buildBigStadium(nT = 3) { // v95: nT = 3 anelli (grande) o 2 (medio)
     for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? colA : colB; c.fillRect(i * 64, 0, 64, 64); }
     c.fillStyle = '#fff'; c.font = 'bold 40px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 6; c.strokeStyle = '#000'; c.strokeText(txt, 256, 34); c.fillText(txt, 256, 34);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
-  for (const [sz, txt] of [[-1, 'FORZA RAGAZZI'], [1, 'SPOS ULTRAS']]) {
+  for (const [sz, txt] of [[-1, 'FORZA RAGAZZI'], [1, 'PEPPE ULTRAS']]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(22, 2.8), new THREE.MeshBasicMaterial({ map: ban(txt, '#10205a', '#111') })); crowdMats.push(m.material);
     m.position.set(0, 15.3 + 1.7, sz * (HL + 21.6)); m.rotation.y = sz > 0 ? Math.PI : 0; gr.add(m);
   }
@@ -1580,6 +1581,10 @@ function poseTarget(m, o) {
       m.shoulders[1 - up].rotation.set(0.35, 0, up ? -0.35 : 0.35); m.elbows[1 - up].rotation.x = -0.6;
     } else { const w = Math.sin(t * 1.3) * 0.35; m.shoulders[0].rotation.set(-2.75, 0, -0.65 + w * 0.7); m.shoulders[1].rotation.set(-2.75, 0, 0.65 + w * 0.7); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.2 - Math.abs(w) * 0.5; /* v166 */ } /* v125: gomiti quasi dritti */ // v90b: braccia a V che si agitano (v105: sempre in movimento, gomiti piegati)
     if ((o.speed || 0) < 1) { m.body.position.y = Math.abs(Math.sin(t)) * 0.28; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.3 + Math.abs(Math.cos(t)) * 0.3; }
+  } else if (o.mood === 'burn') { // v172: si brucia i piedi: ginocchia alte e braccia che si agitano
+    const t = (game ? game.time || 0 : 0) * 13 + (o.ph || 0), a = Math.sin(t), k = Math.sin(t * 0.5) > 0 ? 0 : 1;
+    m.shoulders[0].rotation.set(-2.2 + a * 0.5, 0, -0.9 + a * 0.4); m.shoulders[1].rotation.set(-2.2 - a * 0.5, 0, 0.9 + a * 0.4); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.7;
+    m.hips[k].rotation.x = -1.35; m.knees[k].rotation.x = 1.7; m.hips[1 - k].rotation.x = -0.1; m.knees[1 - k].rotation.x = 0.2;
   } else if (o.mood === 'sad') {
     if ((o.speed || 0) >= 1) { m.body.rotation.x = 0.22; } // v94: camminando a testa bassa le braccia oscillano normalmente
     else { m.body.rotation.x = 0.14; m.shoulders[0].rotation.set(0.35, 0, -0.45); m.shoulders[1].rotation.set(0.35, 0, 0.45); m.elbows[0].rotation.set(-0.7, 0, 0.9); m.elbows[1].rotation.set(-0.7, 0, -0.9); } // v117: delusi in piedi con le mani sui fianchi e appena chini (prima tutto il corpo inclinato in avanti: la posa 'Michael Jackson')
@@ -1973,13 +1978,12 @@ const crackTex = (() => { // v81: crepe che si aprono intorno all'impatto, piene
   return new THREE.CanvasTexture(cv); })();
 const craterTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 2, 32, 32, 32);
   gr.addColorStop(0, 'rgba(255,200,80,1)'); gr.addColorStop(0.4, 'rgba(255,90,10,.85)'); gr.addColorStop(0.75, 'rgba(60,20,10,.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
-function spawnMeteor(cx, cz) {
-  const tx = cx + (Math.random() - 0.5) * 60, tz = cz + (Math.random() - 0.5) * 70;
+function spawnMeteor(tx, tz, T) { // v172: il punto lo decide la partita, perche' li' si apre la lava
   const dx = (Math.random() - 0.5) * 30, dz = -20 - Math.random() * 15, H = 40;
   const g = new THREE.Group(); const rock = new THREE.Mesh(meteorGeo, meteorMat); g.add(rock);
   const trail = []; for (let i = 0; i < 7; i++) { const sp = new THREE.Sprite(fireMat); sp.scale.setScalar(2.2 - i * 0.25); g.add(sp); trail.push(sp); }
   scene.add(g);
-  LV.meteors.push({ g, rock, trail, x0: tx - dx, z0: tz - dz, y0: H, tx, tz, t: 0, T: 1.6 + Math.random() * 0.6 });
+  LV.meteors.push({ g, rock, trail, x0: tx - dx, z0: tz - dz, y0: H, tx, tz, t: 0, T: T || 1.8 });
 }
 function bigMeteor(x, z, T) { spawnMeteor(x, z); const q = LV.meteors[LV.meteors.length - 1]; q.tx = x; q.tz = z; q.x0 = x + 26; q.z0 = z - 30; q.y0 = 55; q.T = T; q.big = true; q.rock.scale.setScalar(4.2); q.trail.forEach((s, i) => s.scale.setScalar(9 - i)); } // v168: il meteorite del terremoto
 let quakeT = 0;
@@ -1993,7 +1997,7 @@ let camShake = 0;
 const torGroup = new THREE.Group(); scene.add(torGroup); torGroup.visible = false;
 { const mat = new THREE.SpriteMaterial({ map: (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 2, 32, 32, 32);
     gr.addColorStop(0, 'rgba(170,160,150,.9)'); gr.addColorStop(1, 'rgba(120,110,100,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })(), transparent: true, depthWrite: false });
-  for (let i = 0; i < 70; i++) { const sp = new THREE.Sprite(mat.clone()); sp.userData = { h: i / 70, a: Math.random() * 6.28 }; torGroup.add(sp); } }
+  for (let i = 0; i < 110; i++) { const sp = new THREE.Sprite(mat.clone()); sp.userData = { h: i / 110, a: Math.random() * 6.28 }; torGroup.add(sp); } }
 function updateLava(dt, cx, cz) {
   const on = lavaOn && game;
   torGroup.visible = !!(on && game.tornado);
@@ -2003,7 +2007,6 @@ function updateLava(dt, cx, cz) {
   grassMesh.material.emissiveIntensity = 0.7 + Math.sin(tm * 1.3) * 0.08 + Math.sin(tm * 3.7) * 0.04; // la lava respira
   flowLava(dt);
   if (lavaLinesMesh) { const k = 0.8 + Math.sin(tm * 2.4) * 0.2 + Math.sin(tm * 5.1) * 0.05; lavaLinesMesh.material.color.setRGB(k, k * 0.95, k * 0.9); } // linee che pulsano
-  LV.next -= dt; if (LV.next <= 0) { spawnMeteor(cx, cz); A.sWhoosh(); LV.next = 1.2 + Math.random() * 2.8; }
   for (const q of LV.meteors) {
     q.t += dt; const k = Math.min(1, q.t / q.T), x = q.x0 + (q.tx - q.x0) * k, z = q.z0 + (q.tz - q.z0) * k, y = q.y0 * (1 - k);
     q.rock.position.set(x, y + 0.4, z); q.rock.rotation.x += dt * 5; q.rock.rotation.y += dt * 3;
@@ -2016,9 +2019,9 @@ function updateLava(dt, cx, cz) {
   const T = game.tornado;
   if (T) {
     torGroup.position.set(T.x, 0, T.z);
-    for (const sp of torGroup.children) { const u = sp.userData, h = u.h, r = 0.6 + h * h * 6; u.a += dt * (6 - h * 3);
-      sp.position.set(Math.cos(u.a) * r, h * 16, Math.sin(u.a) * r); sp.scale.setScalar(1.5 + h * 3.5); sp.material.opacity = 0.55 * (1 - h * 0.5) * Math.min(1, T.t / 1.5); }
-    if (Math.random() < dt * 8) spawnPuff(T.x + (Math.random() - 0.5) * 3, T.z + (Math.random() - 0.5) * 3, 0x5a4a40);
+    for (const sp of torGroup.children) { const u = sp.userData, h = u.h, r = 2.2 + h * h * 9; u.a += dt * (6 - h * 3);
+      sp.position.set(Math.cos(u.a) * r, h * 20, Math.sin(u.a) * r); sp.scale.setScalar(2.6 + h * 5); sp.material.opacity = 0.55 * (1 - h * 0.5) * Math.min(1, T.t / 1.5); }
+    if (Math.random() < dt * 16) spawnPuff(T.x + (Math.random() - 0.5) * 8, T.z + (Math.random() - 0.5) * 8, 0x5a4a40);
   }
 }
 // ---------- v73: meteo "a terra": gocce che fanno cerchi sul prato, neve che imbianca il campo con le orme ----------
@@ -3010,7 +3013,7 @@ function soloShow() { // fumetto della chiamata e peso nella squadra
 }
 $('play').addEventListener('click', () => { carEnd(); openTeamSel('friendly'); });
 // ---------- v117: allenamento (prove e sfide) e campi speciali da sbloccare ----------
-const UNLOCK = { atk1: 'c5', def1: 'lava', atk2: 'space', def2: 'happy' }, UNL_NAME = { c5: 'Calcio a 5 indoor', lava: 'Vulcano', space: 'Spazio', happy: 'Happy Hour' };
+const UNLOCK = { atk1: 'c5', def1: 'lava', atk2: 'space', def2: 'happy' }, UNL_NAME = { c5: 'Calcio a 5 indoor', lava: 'Apocalisse', space: 'Spazio', happy: 'Happy Hour' };
 const CH_TXT = { atk1: ['Attacco facile', 'Segna 2 gol in 2 minuti'], def1: ['Difesa facile', 'Fai piu\' punti dell\'attacco in 1 minuto e mezzo'], atk2: ['Attacco difficile', 'Segna 4 gol in 2 minuti'], def2: ['Difesa difficile', 'Fai piu\' punti dell\'attacco in 2 minuti e mezzo'] };
 const UNLOCK_ALL = true; // v119: per ora campi speciali aperti anche nella versione normale (per provarli a tutto schermo); false per tornare agli sblocchi
 const unlocked = k => LAB || UNLOCK_ALL || !!(settings.unlocked && settings.unlocked[k]);
@@ -3556,7 +3559,7 @@ $('cupquit').addEventListener('click', () => { cup = null; MO = null; showMenu('
 // v99: presentazione delle formazioni stile SWOS prima di ogni partita; fuoco per entrare in campo
 let presentGo = null;
 const ROLE_PR = { GK: 'P', DF: 'D', MF: 'C', FW: 'A' };
-const PITCH_IT = { GHIACCIATO: 'ghiacciato · neve', FANGOSO: 'fangoso · pioggia forte', BAGNATO: 'bagnato · pioggia', MORBIDO: 'morbido', NORMALE: 'normale', SECCO: 'secco', DURO: 'duro', LAVA: 'vulcano', SPAZIO: 'spazio' };
+const PITCH_IT = { GHIACCIATO: 'ghiacciato · neve', FANGOSO: 'fangoso · pioggia forte', BAGNATO: 'bagnato · pioggia', MORBIDO: 'morbido', NORMALE: 'normale', SECCO: 'secco', DURO: 'duro', LAVA: 'apocalisse', SPAZIO: 'spazio' };
 const REF_IT = { INGLESE: "all'inglese", NORMALE: 'normale', SEVERO: 'severo' };
 const hexc = c => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);
 // v108: ingresso in campo stile TV, dinamico: stadio dall'alto con stemmi e nomi, poi riscaldamento nelle due meta' campo
@@ -4167,8 +4170,13 @@ for (let i = 0; i < 40; i++) {
 }
 let puffI = 0, puffLast = performance.now();
 function spawnPuff(x, z, col) { const q = PUFFS[puffI++ % PUFFS.length]; q.age = 0; q.m.visible = true; q.m.material.color.setHex(col); q.m.position.set(x, 0.08, z); } // v76: polvere di meteoriti e tornado
+// v172: fumo che sale (piedi bruciati e pallone rovente)
+const SMK = []; for (let i = 0; i < 60; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flakeTex, color: 0xd8d2ca, transparent: true, opacity: 0, depthWrite: false })); sp.visible = false; scene.add(sp); SMK.push({ sp, t: 9 }); }
+let smkI = 0; function spawnSmoke(x, y, z, k = 1) { const q = SMK[smkI++ % SMK.length]; q.t = 0; q.k = k; q.sp.visible = true; q.sp.position.set(x + (Math.random() - 0.5) * 0.3, y, z + (Math.random() - 0.5) * 0.3); }
 function updatePuffs(g) {
   const now = performance.now(), dt = Math.min(0.1, (now - puffLast) / 1000); puffLast = now;
+  if (g === game && !menuName && g.cfg.pitchType === 'LAVA') { for (const p of g.players) if (p.burn > 0 && !p.off && Math.random() < dt * 14) spawnSmoke(p.x, 0.2, p.z, 0.8); if (g.fref && g.fref.burn > 0 && Math.random() < dt * 14) spawnSmoke(g.fref.x, 0.2, g.fref.z, 0.8); if (g.bHot > 0 && Math.random() < dt * 26 * Math.min(1, g.bHot)) spawnSmoke(g.ball.x, g.ball.y + 0.25, g.ball.z, 0.7); }
+  for (const q of SMK) { if (q.t > 1.1) { q.sp.visible = false; continue; } q.t += dt; const k = q.t / 1.1; q.sp.position.y += dt * 1.5; q.sp.scale.setScalar((0.5 + k * 1.5) * q.k); q.sp.material.opacity = 0.85 * (1 - k); }
   for (const p of g.players) {
     if (p.state !== 'slide' || Math.hypot(p.vx, p.vz) < 2.5) continue;
     if (!p._puffT || now - p._puffT > 45) {
@@ -4231,7 +4239,7 @@ function drawFrame(g = game) {
     if (g.mode === 'restart' && g.restart.type === 'throw' && !S.C5 && g.restart.taker === p.id && g.restart.placed && !g.restart.walk) { /* v104: le braccia si alzano solo sul punto di rimessa */ throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
     else if (throwVis && throwVis.id === p.id && performance.now() - throwVis.t < 380) throwin = 0.001;
     const writhe = p.state === 'down' && p.hurt > 0 ? (Math.floor((g.time || 0) * 1000 / 280) % 2) : null; // v36: l'infortunato si contorce
-    const extra = { diveSide: diving ? -dsx * att : -Math.sign(p.vx * att || 1), holding: !diving && !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe, mood: p.mood, ph: p.id * 1.3, raised: p.five || false, react: p.react || null };
+    const extra = { diveSide: diving ? -dsx * att : -Math.sign(p.vx * att || 1), holding: !diving && !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe, mood: p.burn > 0 && !p.mood ? 'burn' : p.mood, ph: p.id * 1.3, raised: p.five || false, react: p.react || null };
     if (settings.sprites === 'swos' && sprites[i]) {
       m.root.visible = false;
       if (show) updateSprite(sprites[i], p.x, p.z, p.fx, p.fz, p.state, p.anim, Math.hypot(p.vx, p.vz), { ...extra, diveSide: Math.sign(p.vx) || 1 });
@@ -4358,6 +4366,8 @@ function handleEvents() {
     else if (e.type === 'shootout') { resize(); message(`CALCI DI RIGORE · INIZIA ${game.teams[e.first].name}`, 3); whistleEnd(); openSoOrder(); } // v115: prima scegli l'ordine dei rigoristi
     else if (e.type === 'sokick') { message(`RIGORE ${game.teams[e.team].name} · ${e.name}`, 2.2); }
     else if (e.type === 'soresult') { message(e.scored ? `GOL! ${e.goals[0]} - ${e.goals[1]}` : `SBAGLIATO! ${e.goals[0]} - ${e.goals[1]}`, 2); if (e.scored) { A.sNet(); A.crowdGoal(); } else A.crowdOoh(); }
+    else if (e.type === 'meteorS') { spawnMeteor(e.x, e.z, e.T); A.sWhoosh(); }
+    else if (e.type === 'burn') { for (let i = 0; i < 4; i++) spawnSmoke(e.x, 0.15, e.z); if (e.id === game.controlled) buzz(40); }
     else if (e.type === 'meteor') { bigMeteor(e.x, e.z, e.T); A.sWhoosh(); } // v168
     else if (e.type === 'quake') { message('TERREMOTO!', 1.6); buzz([420, 70, 260, 60, 160]); }
     else if (e.type === 'twister') { if (e.ref) message('L\'ARBITRO È FINITO NEL TORNADO!', 1.8); if (e.ball || e.id === game.controlled) buzz([30, 40, 30, 40, 30, 40, 30]); A.sWhoosh(); }
@@ -4387,6 +4397,11 @@ function handleEvents() {
 // v140: la tua zona sul radar: verde se ci sei (o hai un buon motivo per starne fuori), gialla se devi tornarci
 function radarZone(c, P) { const Z = game.solo && game.solo.zone; if (!Z || !started) return; const o = P(Z.x, Z.z), e = P(Z.x + Z.rx, Z.z + Z.rz), ok = Z.in || Z.ex;
   c.beginPath(); c.ellipse(o[0], o[1], Math.abs(e[0] - o[0]), Math.abs(e[1] - o[1]), 0, 0, Math.PI * 2); c.fillStyle = ok ? 'rgba(80,255,80,.32)' : 'rgba(255,210,58,.42)'; c.fill(); c.lineWidth = 3; c.strokeStyle = ok ? '#6fff6f' : '#ffd23a'; c.stroke(); }
+// v172: il tornado nel radar: una spirale che gira
+function radarTor(c, P, k = 1) {
+  const T = game.tornado; if (!T) return; const [x, y] = P(Math.max(-HW, Math.min(HW, T.x)), Math.max(-HL, Math.min(HL, T.z))), a0 = (game.time || 0) * 7;
+  c.save(); c.lineCap = 'round'; for (const [w, col] of [[5 * k, 'rgba(0,0,0,.7)'], [2.6 * k, '#7fe9ff']]) { c.lineWidth = w; c.strokeStyle = col; for (const s of [0, Math.PI]) { c.beginPath(); for (let i = 0; i <= 14; i++) { const a = a0 + s + i * 0.34, r = (1 + i * 0.85) * k; c[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r); } c.stroke(); } } c.restore();
+}
 function drawRadarOverlay(c, Wc, Hc) {
   if (tvMode()) { drawRadarTv(c, Wc, Hc); return; }
   const pad = 16, rw = Wc - pad * 2, rh = Hc - pad * 2, x0 = pad, y0 = pad;
@@ -4403,7 +4418,7 @@ function drawRadarOverlay(c, Wc, Hc) {
   c.save(); c.beginPath(); c.rect(x0, y0, rw, rh); c.clip();
   c.strokeStyle = 'rgba(255,233,74,.65)';
   c.strokeRect(mx(cam.x - cam.viewW / 2), mz(cam.z - cam.len / 2), cam.viewW / W * rw, cam.len / L * rh);
-  radarZone(c, (x, z) => [mx(x), mz(z)]); c.restore();
+  radarZone(c, (x, z) => [mx(x), mz(z)]); c.restore(); radarTor(c, (x, z) => [mx(x), mz(z)]);
   for (const p of game.players) {
     if (p.off) continue;
     c.fillStyle = radarCol(p.team);
@@ -4427,7 +4442,7 @@ function drawRadarTv(c, Wc, Hc) {
     const a = P(-S.PITCH.boxW / 2, sgn * HL), b = P(S.PITCH.boxW / 2, sgn * (HL - S.PITCH.boxD));
     c.strokeRect(Math.min(a[0], b[0]), a[1], Math.abs(b[0] - a[0]), b[1] - a[1]);
   }
-  c.save(); c.beginPath(); c.rect(x0, y0, rw, rh); c.clip(); radarZone(c, P); c.restore();
+  c.save(); c.beginPath(); c.rect(x0, y0, rw, rh); c.clip(); radarZone(c, P); c.restore(); radarTor(c, P);
   for (const p of game.players) {
     if (p.off) continue;
     const q = P(p.x, p.z);
@@ -4465,7 +4480,7 @@ function drawRadar() {
   c.save(); c.beginPath(); c.rect(x0 - 10, y0 - 10, rw + 20, rh + 20); c.clip();
   c.strokeStyle = 'rgba(255,233,74,.7)';
   c.strokeRect(mx(cam.x - cam.viewW / 2), mz(cam.z - cam.len / 2), cam.viewW / W * rw, cam.len / L * rh);
-  c.restore();
+  c.restore(); radarTor(c, (x, z) => [mx(x), mz(z)]);
   for (const p of game.players) {
     if (p.off) continue;
     c.fillStyle = radarCol(p.team);
@@ -4483,7 +4498,7 @@ function drawRadar() {
       c.fillStyle = gr; c.beginPath(); c.arc(kx, ky, 20, 0, Math.PI * 2); c.fill();
       c.strokeStyle = '#ddd'; c.lineWidth = 3; c.beginPath(); c.moveTo(kx, ky); c.lineTo(kx + 12 * Math.cos(k ? 0.6 : 2.4), ky - 12 * Math.sin(k ? 0.6 : 2.4)); c.stroke();
     }
-    c.fillStyle = '#d9c9a3'; c.font = 'bold 18px Arial'; c.fillText('SPOS VISION', Wc / 2, y0 + rh + 120);
+    c.fillStyle = '#d9c9a3'; c.font = 'bold 18px Arial'; c.fillText('PEPPE VISION', Wc / 2, y0 + rh + 120);
   }
 }
 

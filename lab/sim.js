@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v171';
+export const VERSION = 'v172';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -1414,7 +1414,7 @@ function stepTornado(g, dt) {
   twisterCatch(g, T);
   const b = g.ball;
   if (g.mode === 'play' && !g.gkHold && !g.twB) {
-    const dx = b.x - T.x, dz = b.z - T.z, d = Math.hypot(dx, dz), R = 7;
+    const dx = b.x - T.x, dz = b.z - T.z, d = Math.hypot(dx, dz), R = 10;
     if (d < R && d > 0.05) {
       const k = 1 - d / R, sw = 11 * k, pull = 4 * k;
       b.vx += (-dz / d * sw - dx / d * pull) * dt; b.vz += (dx / d * sw - dz / d * pull) * dt;  // gira intorno e viene risucchiata
@@ -1423,24 +1423,24 @@ function stepTornado(g, dt) {
   }
 }
 // v168: chi finisce dentro il tornado (giocatori, arbitro, palla) viene sollevato, gira e ricade in campo sano e salvo
-const TW = { p: 2.3, b: 2 };
+const TW = { p: 2.6, b: 2.2 }, TWR = 4.5; // v172: tornado piu' grande: prende chi sta entro 4,5 m (prima 1,9)
 function twisterCatch(g, T) {
   if (g.mode !== 'play' || Math.abs(T.x) > HW - 2 || Math.abs(T.z) > HL - 2) return; const now = g.time || 0;
   const grab = o => { const dx = o.x - T.x, dz = o.z - T.z; o.tw = { t: 0, a: Math.atan2(dz, dx), r: Math.hypot(dx, dz) }; };
-  for (const p of active(g)) if (!p.tw && !(p.twC > now) && !(p.hurt > 0) && !(g.gkHold && g.gkHold.id === p.id) && Math.hypot(p.x - T.x, p.z - T.z) < 1.9) { grab(p); p.state = 'down'; p.st = 9; p.hurt = 0; p.afterDive = false; p.vx = p.vz = 0; if (g.dribbler === p.id) g.dribbler = null; if (g.hold && g.controlled === p.id) g.hold.on = false; g.events.push({ type: 'twister', id: p.id }); }
-  const F = g.fref; if (F && !g.ref && !F.tw && !(F.twC > now) && Math.hypot(F.x - T.x, F.z - T.z) < 1.9) { grab(F); g.events.push({ type: 'twister', ref: true }); }
-  const b = g.ball; if (!g.twB && !g.gkHold && !(g.twBC > now) && b.y < 3 && Math.hypot(b.x - T.x, b.z - T.z) < 1.7) { g.twB = { t: 0, a: Math.atan2(b.z - T.z, b.x - T.x), r: Math.hypot(b.x - T.x, b.z - T.z) }; g.dribbler = null; if (g.kick) { g.kick.touched = true; g.kick.dest = null; } g.passTo = null; g.events.push({ type: 'twister', ball: true }); }
+  for (const p of active(g)) if (!p.tw && !(p.twC > now) && !(p.hurt > 0) && !(g.gkHold && g.gkHold.id === p.id) && Math.hypot(p.x - T.x, p.z - T.z) < TWR) { grab(p); p.state = 'down'; p.st = 9; p.hurt = 0; p.afterDive = false; p.vx = p.vz = 0; if (g.dribbler === p.id) g.dribbler = null; if (g.hold && g.controlled === p.id) g.hold.on = false; g.events.push({ type: 'twister', id: p.id }); }
+  const F = g.fref; if (F && !g.ref && !F.tw && !(F.twC > now) && Math.hypot(F.x - T.x, F.z - T.z) < TWR) { grab(F); g.events.push({ type: 'twister', ref: true }); }
+  const b = g.ball; if (!g.twB && !g.gkHold && !(g.twBC > now) && b.y < 3 && Math.hypot(b.x - T.x, b.z - T.z) < TWR - 0.7) { g.twB = { t: 0, a: Math.atan2(b.z - T.z, b.x - T.x), r: Math.hypot(b.x - T.x, b.z - T.z) }; g.dribbler = null; if (g.kick) { g.kick.touched = true; g.kick.dest = null; } g.passTo = null; g.events.push({ type: 'twister', ball: true }); }
 }
 function twisterCarry(g, dt, T) {
   const now = g.time || 0, ok = !!T && g.mode === 'play', in1 = (v, m) => clamp(v, -m, m);
-  const spin = (o, D) => { const w = o.tw; w.t += dt; w.a += dt * 7; const k = Math.min(1, w.t / D), r = 0.7 + Math.sin(k * Math.PI) * 1.5, y = Math.sin(k * Math.PI) * 4.2; o.x = in1(T.x + Math.cos(w.a) * r, HW - 1); o.z = in1(T.z + Math.sin(w.a) * r, HL - 1); o.ty = Math.max(0, y); o.fx = Math.cos(w.a * 1.6); o.fz = Math.sin(w.a * 1.6); return k >= 1; };
+  const spin = (o, D) => { const w = o.tw; w.t += dt; w.a += dt * 7; const k = Math.min(1, w.t / D), u = Math.min(1, w.t / 0.6), r = w.r * (1 - u) + (1.1 + Math.sin(k * Math.PI) * 2.6) * u, y = Math.sin(k * Math.PI) * 5.2; o.x = in1(T.x + Math.cos(w.a) * r, HW - 1); o.z = in1(T.z + Math.sin(w.a) * r, HL - 1); o.ty = Math.max(0, y); o.fx = Math.cos(w.a * 1.6); o.fz = Math.sin(w.a * 1.6); return k >= 1; };
   const drop = o => { o.tw = null; o.ty = 0; o.twC = now + 7; };
   for (const p of g.players) if (p.tw) { if (!ok || spin(p, TW.p)) { drop(p); p.vx = p.vz = 0; p.st = p.state === 'down' ? 0.55 : p.st; } else { p.state = 'down'; p.st = 9; p.vx = p.vz = 0; } }
   const F = g.fref; if (F && F.tw) { F.v = 0; if (!ok || spin(F, TW.p)) { drop(F); F.down = 0.5; } }
   const w = g.twB, b = g.ball; if (w) { w.t += dt; w.a += dt * 9; const k = Math.min(1, w.t / TW.b);
     if (!ok) g.twB = null;
     else if (k >= 1) { g.twB = null; g.twBC = now + 7; const n = norm(-b.x + (rnd() - 0.5) * 30, -b.z * 0.5 + (rnd() - 0.5) * 40), v = 7 + rnd() * 4; b.vx = n.x * v; b.vz = n.z * v; b.vy = 1; b.spin = 0; } // sputata verso il centro del campo
-    else { const r = 0.6 + Math.sin(k * Math.PI) * 2; b.x = in1(T.x + Math.cos(w.a) * r, HW - 1); b.z = in1(T.z + Math.sin(w.a) * r, HL - 1); b.y = 0.2 + Math.min(1, k * 1.5) * 6; b.vx = b.vz = b.vy = 0; b.spin = 0; } }
+    else { const u = Math.min(1, w.t / 0.5), r = w.r * (1 - u) + (0.9 + Math.sin(k * Math.PI) * 3) * u; b.x = in1(T.x + Math.cos(w.a) * r, HW - 1); b.z = in1(T.z + Math.sin(w.a) * r, HL - 1); b.y = 0.2 + Math.min(1, k * 1.5) * 6; b.vx = b.vz = b.vy = 0; b.spin = 0; } }
 }
 // v168: una o due volte per tempo cade il meteorite grosso: la terra trema e cadono tutti, arbitro compreso
 function stepQuake(g, dt) {
@@ -1448,14 +1448,15 @@ function stepQuake(g, dt) {
   if (!g.qk || g.qk.half !== g.half) { const at = [0.15 + rnd() * 0.3]; if (rnd() < 0.5) at.push(0.6 + rnd() * 0.28); g.qk = { half: g.half, at: at.map(v => v * H), in: null }; }
   const Q = g.qk; if (g.fref && g.fref.down > 0) { g.fref.down -= dt; g.fref.v = 0; }
   if (Q.in == null) { if (g.mode === 'play' && Q.at.length && g.clock >= Q.at[0] && !g.gkHold && !g.penLive && !(g.hold && g.hold.on)) { Q.at.shift(); Q.in = 2; const s = g.ball.x > 0 ? -1 : 1; Q.x = clamp(g.ball.x + s * (9 + rnd() * 6), -HW + 6, HW - 6); Q.z = clamp(g.ball.z + (rnd() - 0.5) * 16, -HL + 10, HL - 10); g.events.push({ type: 'meteor', x: Q.x, z: Q.z, T: Q.in }); } return; }
-  Q.in -= dt; if (Q.in > 0) return; Q.in = null; g.events.push({ type: 'quake', x: Q.x, z: Q.z });
-  if (g.mode !== 'play' || g.gkHold) return; // azione gia' ferma: trema soltanto
-  for (const p of active(g)) { if (p.tw || p.hurt > 0) continue; p.state = 'down'; p.st = 0.9 + rnd() * 0.5; p.vx *= 0.4; p.vz *= 0.4; p.afterDive = false; }
-  g.dribbler = null; g.hold.on = false; if (g.fref) g.fref.down = 1.3; g.passTo = null; const b = g.ball; b.vy = Math.max(b.vy, 3.2); b.vx += (rnd() - 0.5) * 4; b.vz += (rnd() - 0.5) * 4;
+  Q.in -= dt; if (Q.in > 0) return; Q.in = null; g.events.push({ type: 'quake', x: Q.x, z: Q.z }); if (g.pools) addLava(g, Q.x, Q.z, 3.6);
+  if (g.mode !== 'play') return; // azione gia' ferma: trema soltanto
+  const kh = g.gkHold ? g.gkHold.id : null; if (kh != null) { const k = g.players[kh], b = g.ball; g.gkHold = null; b.x = k.x + k.fx * 0.5; b.z = k.z + k.fz * 0.5; b.y = 0.9; b.vx = k.fx * 5; b.vz = k.fz * 5; b.vy = 0; b.spin = 0; g.lastTouch = { team: k.team, id: k.id }; g.kick.touched = true; g.kick.dest = null; } // v172: cade anche il portiere e perde il pallone: e' di chi arriva prima
+  for (const p of active(g)) { if (p.tw || p.hurt > 0) continue; p.state = 'down'; p.st = p.id === kh ? 1.7 : 0.9 + rnd() * 0.5; p.vx *= 0.4; p.vz *= 0.4; p.afterDive = false; }
+  if (g.fref) g.fref.down = 1.3; g.dribbler = null; g.hold.on = false; g.passTo = null; const b = g.ball; b.vy = Math.max(b.vy, 3.2); b.vx += (rnd() - 0.5) * 4; b.vz += (rnd() - 0.5) * 4;
 }
 // ---------- v81: pozzanghere (bagnato, fangoso) e chiazze di lava che crescono durante la partita ----------
 function makePools(g) {
-  const t = g.cfg.pitchType, n = t === 'FANGOSO' ? 11 : t === 'BAGNATO' ? 7 : t === 'LAVA' ? 7 : t === 'HAPPY' ? 10 : 0;
+  const t = g.cfg.pitchType, n = t === 'FANGOSO' ? 11 : t === 'BAGNATO' ? 7 : t === 'HAPPY' ? 10 : 0; // v172: sull'Apocalisse si parte puliti: le chiazze le aprono i meteoriti
   g.pools = [];
   for (let i = 0; i < n; i++) {
     const rMax = (t === 'LAVA' ? 2.2 : 1.6) + rnd() * (t === 'LAVA' ? 2.6 : 2.2);
@@ -1465,7 +1466,24 @@ function makePools(g) {
 function growPools(g, dt) {
   if (!g.pools) return;
   const total = 2 * g.cfg.halfSeconds;
-  for (const p of g.pools) { const k = p.lava ? 1.6 : 1; p.r = Math.min(p.rMax, p.r + p.rMax * k * dt / total); } // crescono piano fino alla fine della partita
+  for (const p of g.pools) { if (p.t != null) continue; const k = p.lava ? 1.6 : 1; p.r = Math.min(p.rMax, p.r + p.rMax * k * dt / total); } // crescono piano fino alla fine della partita
+}
+// v172: meteoriti: dove cadono si apre una chiazza di lava che dopo 40 secondi si raffredda e sparisce; chi ci passa si brucia i piedi e saltella
+const LAVA_T = 40;
+function addLava(g, x, z, rMax) { g.pools.push({ x, z, rMax, r: 0.2, ax: 0.7 + rnd() * 0.3, rot: rnd() * Math.PI, lava: true, seed: Math.floor(rnd() * 1e6), t: 0 }); }
+function stepLava(g, dt) {
+  const M = g.mt || (g.mt = { next: 3, list: [] }), run = g.mode === 'play' || g.mode === 'restart';
+  if (run) {
+    if ((M.next -= dt) <= 0) { M.next = 3.5 + rnd() * 3.5; let x = 0, z = 0; for (let i = 0; i < 8; i++) { x = (rnd() - 0.5) * (W - 7); z = (rnd() - 0.5) * (L - 8); if (!(Math.abs(x) < 7 && Math.abs(z) > HL - 8) && !g.pools.some(p => Math.hypot(p.x - x, p.z - z) < 6)) break; } M.list.push({ x, z, in: 1.8 }); g.events.push({ type: 'meteorS', x, z, T: 1.8 }); }
+    for (const m of M.list) if ((m.in -= dt) <= 0) addLava(g, m.x, m.z, 1.4 + rnd() * 1.4);
+    M.list = M.list.filter(m => m.in > 0);
+    for (const p of g.pools) if (p.t != null) { p.t += dt; const a = Math.min(1, p.t / 1.1), c = Math.min(1, Math.max(0, (LAVA_T - p.t) / 6)); p.r = Math.max(0.01, p.rMax * (1 - (1 - a) * (1 - a)) * c); }
+    g.pools = g.pools.filter(p => !(p.t >= LAVA_T));
+  }
+  const now = g.time || 0, burn = (o, on) => { if (o.tw) { o.burn = 0; return; } if (on) { if (!(o.burn > 0)) g.events.push({ type: 'burn', x: o.x, z: o.z, id: o.id }); o.burn = 1.1; } if (o.burn > 0) { o.burn -= dt; o.ty = o.burn > 0 ? Math.abs(Math.sin(now * 13 + (o.id || 0))) * 0.42 * Math.min(1, o.burn / 0.35) : 0; } };
+  for (const p of g.players) { if (p.off) continue; if (p.state !== 'run') { if (p.burn > 0) { p.burn = 0; if (!p.tw) p.ty = 0; } continue; } burn(p, run && !!poolAt(g, p.x, p.z)); }
+  if (g.fref) burn(g.fref, run && !!poolAt(g, g.fref.x, g.fref.z));
+  if (g.bHot > 0) g.bHot -= dt; if (g.ball.y < 0.35 && run && !g.gkHold && poolAt(g, g.ball.x, g.ball.z)) g.bHot = 2.5;
 }
 export function poolAt(g, x, z) {
   if (!g.pools) return null;
@@ -1553,6 +1571,7 @@ export function step(g, input, dtReal) {
   if (g.cfg.pitchType === 'LAVA') { stepTornado(g, dt); stepQuake(g, dt); }
   if (!g.pools) makePools(g);
   if (g.mode === 'play' || g.mode === 'restart') growPools(g, dt);
+  if (g.cfg.pitchType === 'LAVA') stepLava(g, dt);
   if ((g.mode === 'fulltime' || g.mode === 'halftime') && g.gkHold) { g.gkHold = null; } // v95: al fischio il portiere non 'tiene' piu' la palla (correva come se tenesse un bambino)
   if (g.mode === 'fulltime') {
     stepWhistleBall(g, dt);
