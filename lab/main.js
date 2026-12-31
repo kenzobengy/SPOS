@@ -147,7 +147,8 @@ function setKits() {
   // v81: sul campo di lava niente maglie rosse o rosa (si confonderebbero con lava e linee): maglia bianca di riserva
   const warm = c => { const r = (c >> 16) & 255, g2 = (c >> 8) & 255, b = c & 255; return r > 150 && r > g2 * 1.5 && r > b * 1.2; };
   const hot = k => warm(k.shirt) || (k.type === 2 && warm(k.stripes));
-  if (!match.k0 && !match.k1 && game && game.cfg.pitchType === 'LAVA') { if (hot(ka)) ka = ka === A0.home ? A0.away : A0.home; if (hot(kb)) kb = kb === B0.home ? B0.away : B0.home; if (hot(kb)) kb = B0.away; }
+  if (!match.k0 && !match.k1 && game && game.cfg.pitchType === 'LAVA') { if (hot(ka)) ka = ka === A0.home ? A0.away : A0.home; if (hot(kb)) kb = kb === B0.home ? B0.away : B0.home; if (hot(kb)) kb = B0.away;
+    if (kitSep(ka, kb) < 95) kb = [B0.home, B0.away, { ...B0.home, type: 0, pat: null, slv: null, trim: null, shirt: 0x3a8dff, stripes: 0x3a8dff, shorts: 0xf4f4f4, socks: 0x3a8dff }].find(q => !hot(q) && kitSep(ka, q) >= 95 && lumC(kitAvg(q)) > 45) || kb; } // v169: mai due squadre in bianco
   TEAM_COLORS[0] = K(ka); TEAM_COLORS[1] = K(kb);
   if (match.train) { /* v122: allenamento: gli avversari con la casacca arancione fluo sopra la maglia (giallo fluo se la tua maglia e' arancione) */
     const bib = [0xff7a00, 0xd4ff1a].find(c => kitSep(ka, { type: 0, shirt: c }) >= 120) ?? 0xd4ff1a;

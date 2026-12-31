@@ -21,12 +21,22 @@
   #note textarea { width: 100%; box-sizing: border-box; height: 90px; font: 15px system-ui; border-radius: 6px; padding: 8px; }
   #end { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.8); z-index: 12; align-items: center; justify-content: center; }
   #end .box { max-width: 520px; }
+  /* v1.5: comandi touch per telefoni e tablet */
+  #tc { display: none; } #tc .ic { position: fixed; top: calc(8px + env(safe-area-inset-top)); height: 40px; min-width: 40px; padding: 0 12px; margin: 0; border-radius: 10px; border: 1px solid #ffffff66; background: rgba(0,0,0,.55); color: #fff; font: bold 13px system-ui; z-index: 7; touch-action: manipulation; }
+  body.mob.play #tc { display: block; } body.mob #hud { display: none; } #game { touch-action: none; user-select: none; -webkit-user-select: none; } body.play { overflow: hidden; }
+  #tcPau { right: 10px; } #tcCmd { right: 62px; } #tcNote { right: 166px; background: #ffe94acc !important; color: #000 !important; }
+  #stz { position: fixed; left: 0; bottom: 0; width: 50%; height: 78%; z-index: 6; touch-action: none; } #stb, #stk { position: fixed; border-radius: 50%; pointer-events: none; z-index: 6; }
+  #stb { width: 130px; height: 130px; left: calc(26px + env(safe-area-inset-left)); bottom: 26px; border: 3px solid #ffffff70; background: rgba(255,255,255,.10); } #stk { width: 56px; height: 56px; background: rgba(255,255,255,.45); left: calc(66px + env(safe-area-inset-left)); bottom: 66px; }
+  #fir { position: fixed; right: calc(26px + env(safe-area-inset-right)); bottom: 34px; width: 112px; height: 112px; border-radius: 50%; border: 3px solid #ffd0d0a0; background: rgba(220,40,40,.55); color: #fff; font: bold 18px system-ui; display: flex; align-items: center; justify-content: center; z-index: 6; touch-action: none; margin: 0; padding: 0; } #fir.on { background: rgba(255,90,90,.9); }
+  #firz { position: fixed; right: 0; bottom: 0; width: 42%; height: 70%; z-index: 5; touch-action: none; }
+  body.pad #stz, body.pad #stb, body.pad #stk, body.pad #fir, body.pad #firz { display: none; }
+  #cmd { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 11; align-items: center; justify-content: center; } #cmd .box { max-width: 420px; text-align: center; } #cmd button { min-width: 150px; } #cmd .sel { background: #ffe94a; color: #000; border-color: #ffe94a; }
   #status { white-space: pre-wrap; font: 12px monospace; opacity: .85; }
 </style>
 </head>
 <body>
 <div id="ui">
-  <h1>OPENLAB <small style="font-size:14px;color:#9c9">v1.4</small></h1>
+  <h1>OPENLAB <small style="font-size:14px;color:#9c9">v1.5</small></h1>
   <div class="sub">Il vero SWOS 96/97 (OpenSWOS) nel browser, per confrontarlo con SPOS · tasto <b>N</b> per le note · registro automatico</div>
 
   <div class="box" id="dataBox">
@@ -42,7 +52,7 @@
     <button class="opp main" data-id="141E">Palermo (scarso)</button>
     <button class="opp main" data-id="1400">Milan (forte)</button>
     <button class="opp" data-id="1416">Juventus</button>
-    <p><small>Si parte dalla schermata della partita di SWOS (tattica e formazione). Comandi: quelli di OpenSWOS (frecce + tasto di tiro; anche joystick/gamepad). Durante la partita: <b>N</b> = nota (il gioco va in pausa), <b>P</b> = pausa.</small></p>
+    <p><small>Si parte dalla schermata della partita di SWOS (tattica e formazione). Comandi: frecce + tasto di tiro, oppure joystick/gamepad. Durante la partita: <b>N</b> = nota (il gioco va in pausa), <b>P</b> = pausa. <b>Su telefono e tablet</b>: levetta a sinistra, tasto TIRO a destra, e in alto le icone NOTA, COMANDI (touch o gamepad) e pausa. Tieni il telefono in orizzontale.</small></p>
   </div>
 
   <div class="box">
@@ -54,6 +64,9 @@
 </div>
 
 <div id="game"><canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas><div id="hud">● REG + COMANDI · N = nota</div></div>
+<div id="tc"><div id="firz"></div><div id="stz"></div><div id="stb"></div><div id="stk"></div><div id="fir">TIRO</div>
+  <button class="ic" id="tcNote">NOTA</button><button class="ic" id="tcCmd">COMANDI</button><button class="ic" id="tcPau" aria-label="Pausa">II</button></div>
+<div id="cmd"><div class="box"><h2>Con cosa giochi?</h2><button id="cTouch">Touch</button><button id="cPad">Gamepad</button><p id="cInfo"><small></small></p><button id="cOk">Torna alla partita</button></div></div>
 <div id="note"><b style="color:#ffe94a">NOTA PER IL COLLAUDO</b><textarea id="noteTxt" placeholder="Cosa hai notato? Cosa fa SWOS che SPOS non fa?"></textarea>
   <div style="text-align:right"><button id="noteCancel">ANNULLA</button><button id="noteSave" class="main">SALVA</button></div></div>
 <div id="saved" style="display:none;position:fixed;left:50%;top:12%;transform:translateX(-50%);background:#ffe94a;color:#000;font:bold 18px system-ui;padding:8px 18px;border-radius:8px;z-index:11">NOTA SALVATA</div>
@@ -96,7 +109,7 @@ if (q.get('env') && zipBuf) {
     legenda: { f: '[secondi, stato]: stato del gioco 10 volte al secondo (ball: x,y,z,velocita,destX,destY; top/bot: has = ha la palla, ctl = giocatore controllato, pl = [x,y,stato,velocita] per i 11)', note: 'le tue note con lo stato del gioco in quel momento',
       cmd: 'nel 3o elemento di ogni f: k = tasti premuti in quel momento, g = joystick [asse x, asse y, pulsanti premuti]',
       ev: '[secondi, tipo, cosa]: ogni comando nel momento esatto. tipo: kd/ku = tasto giu/su; pd/pu = pulsante joystick giu/su; pa = leva joystick (x,y: -1 sinistra/su, 1 destra/giu)' },
-    versione: 'OpenLab v1.4', infortuni: 'spenti', f: [], note: [], ev: [] };
+    versione: 'OpenLab v1.5', infortuni: 'spenti', f: [], note: [], ev: [] };
   const t0 = performance.now();
   let ready = false;
   const state = () => { if (!ready) return null; try { return JSON.parse(Module.ccall('spos_state', 'string', [], [])); } catch (e) { return null; } };
@@ -145,7 +158,7 @@ if (q.get('env') && zipBuf) {
   };
   setInterval(() => { if (ended || !ready) return; const s = state(); if (s) rec.f.push([+((performance.now() - t0) / 1000).toFixed(2), s, cmdNow()]); try { Module.ccall('spos_noinj', null, [], []); } catch (e) { /* build vecchia */ } }, 100);
   // ---------- tasto N: nota (con il gioco in pausa) ----------
-  const key = (type, k, code, kc) => { const ev = new KeyboardEvent(type, { key: k, code, bubbles: true, cancelable: true }); Object.defineProperty(ev, 'keyCode', { get: () => kc }); Object.defineProperty(ev, 'which', { get: () => kc }); window.dispatchEvent(ev); document.dispatchEvent(ev); };
+  const key = (type, k, code, kc) => { const ev = new KeyboardEvent(type, { key: k, code, location: code === 'ControlRight' ? 2 : 0, ctrlKey: code === 'ControlRight' && type === 'keydown', bubbles: true, cancelable: true }); Object.defineProperty(ev, 'keyCode', { get: () => kc }); Object.defineProperty(ev, 'which', { get: () => kc }); window.dispatchEvent(ev); document.dispatchEvent(ev); };
   const pauseToggle = () => { key('keydown', 'p', 'KeyP', 80); setTimeout(() => key('keyup', 'p', 'KeyP', 80), 60); };
   // v1.3: la pausa si legge dal gioco, cosi' non si inverte mai: si preme P solo se serve, e si riprova se non ha preso
   const isPaused = () => { try { return Module.ccall('spos_paused', 'number', [], []) === 1; } catch (e) { return null; } };
@@ -164,12 +177,31 @@ if (q.get('env') && zipBuf) {
     if (type === 'keydown' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); closeNote(true); }
     else if (type === 'keydown' && e.key === 'Escape') { e.preventDefault(); closeNote(false); }
   }, true);
-  window.addEventListener('keydown', e => {
-    if (noteOpen || e.code !== 'KeyN' || !e.isTrusted) return;
-    e.preventDefault(); e.stopImmediatePropagation(); noteOpen = true;
+  const openNote = () => { if (noteOpen || ended) return; noteOpen = true; relAll();
     rec.note.push({ t: +((performance.now() - t0) / 1000).toFixed(2), ora: now(), stato: state(), testo: '' });
     setPause(true); $('note').style.display = 'block'; $('noteTxt').value = ''; setTimeout(() => $('noteTxt').focus(), 50);
-  }, true);
+  };
+  window.addEventListener('keydown', e => { if (noteOpen || e.code !== 'KeyN' || !e.isTrusted) return; e.preventDefault(); e.stopImmediatePropagation(); openNote(); }, true);
+  // ---------- v1.5: comandi touch ----------
+  document.body.classList.add('play');
+  const mob = matchMedia('(pointer: coarse)').matches; if (mob) document.body.classList.add('mob');
+  const TK = { ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39], ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ControlRight: ['Control', 17] };
+  const tk = (c, d) => { if (d === down.has(c)) return; if (d) down.add(c); else down.delete(c); rec.ev.push([T(), d ? 'kd' : 'ku', c]); key(d ? 'keydown' : 'keyup', TK[c][0], c, TK[c][1]); };
+  function relAll() { for (const c in TK) if (down.has(c)) tk(c, false); }
+  const padMode = on => { relAll(); document.body.classList.toggle('pad', on); try { localStorage.setItem('openlab-comandi', on ? 'pad' : 'touch'); } catch (e) { /* niente */ } $('cTouch').classList.toggle('sel', !on); $('cPad').classList.toggle('sel', on); const g = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean); $('cInfo').firstChild.textContent = on ? (g ? 'Gamepad collegato: ' + g.id : 'Collega il gamepad (Bluetooth o cavo) e premi un suo tasto.') : 'Levetta a sinistra, tasto TIRO a destra.'; };
+  padMode(localStorage.getItem('openlab-comandi') === 'pad');
+  { let id = null, ox = 0, oy = 0; const Z = $('stz'), B = $('stb'), K = $('stk');
+    const put = (el, x, y) => { const r = el.offsetWidth / 2; el.style.left = (x - r) + 'px'; el.style.top = (y - r) + 'px'; el.style.bottom = 'auto'; };
+    const mv = e => { let dx = e.clientX - ox, dy = e.clientY - oy; const d = Math.hypot(dx, dy); if (d > 60) { ox += dx * (1 - 60 / d); oy += dy * (1 - 60 / d); dx = e.clientX - ox; dy = e.clientY - oy; put(B, ox, oy); } put(K, e.clientX, e.clientY);
+      const a = d > 16 ? Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) : null, X = a == null ? 0 : [1, 1, 0, -1, -1, -1, 0, 1][(a + 8) % 8], Y = a == null ? 0 : [0, 1, 1, 1, 0, -1, -1, -1][(a + 8) % 8];
+      tk('ArrowLeft', X < 0); tk('ArrowRight', X > 0); tk('ArrowUp', Y < 0); tk('ArrowDown', Y > 0); };
+    const up = e => { if (e.pointerId !== id) return; id = null; for (const c of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) tk(c, false); for (const el of [B, K]) el.style.left = el.style.top = el.style.bottom = ''; };
+    Z.addEventListener('pointerdown', e => { if (id != null) return; e.preventDefault(); id = e.pointerId; try { Z.setPointerCapture(id); } catch (x) { /* niente */ } ox = e.clientX; oy = e.clientY; put(B, ox, oy); mv(e); }); Z.addEventListener('pointermove', e => { if (e.pointerId === id) mv(e); }); Z.addEventListener('pointerup', up); Z.addEventListener('pointercancel', up); }
+  for (const F of [$('fir'), $('firz')]) { let id = null; const off = e => { if (e.pointerId !== id) return; id = null; tk('ControlRight', false); $('fir').classList.remove('on'); };
+    F.addEventListener('pointerdown', e => { if (id != null) return; e.preventDefault(); id = e.pointerId; try { F.setPointerCapture(id); } catch (x) { /* niente */ } tk('ControlRight', true); $('fir').classList.add('on'); }); F.addEventListener('pointerup', off); F.addEventListener('pointercancel', off); }
+  $('tcNote').onclick = () => openNote(); $('tcPau').onclick = () => { relAll(); pauseToggle(); };
+  $('tcCmd').onclick = () => { padMode(document.body.classList.contains('pad')); $('cmd').style.display = 'flex'; setPause(true); }; $('cTouch').onclick = () => padMode(false); $('cPad').onclick = () => padMode(true); $('cOk').onclick = () => { $('cmd').style.display = 'none'; setPause(false); $('canvas').focus(); };
+  if (mob) { const fs = () => { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); }; $('game').addEventListener('pointerup', fs, { once: true }); $('tc').addEventListener('pointerup', fs, { once: true }); }
   $('noteSave').onclick = () => closeNote(true); $('noteCancel').onclick = () => closeNote(false);
   window.addEventListener('beforeunload', () => save());
   const s = document.createElement('script'); s.src = 'game/SWOS.js'; s.onerror = () => { alert('Il gioco non e\' ancora stato compilato: riprova tra qualche minuto.'); location.href = location.pathname; }; document.body.appendChild(s);

@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v168';
+export const VERSION = 'v169';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -2197,6 +2197,7 @@ function chaserOf(g, team) {
 }
 
 function goTo(g, p, x, z, speedFrac = 1) {
+  if (!C5 && g.mode === 'play' && p.role !== 'GK') { const oz = ownGoalZ(g, p.team), at = g.teams[p.team].attack; if ((z - oz) * at < 0.35 && Math.abs(x) < PITCH.goalW / 2 + 1.5) z = oz + at * 0.35; } // v169: chi rincorre la palla si ferma sulla linea, non entra nella propria porta
   if (C5 && !(g.mode === 'restart' && g.restart && g.restart.taker === p.id) && Math.hypot(x - g.ball.x, z - g.ball.z) > 1.5) { /* v122: calcio a 5: chi non va sul pallone resta dentro il campo (finivano fermi dietro la porta) */
     x = clamp(x, -HW + 0.8, HW - 0.8); z = clamp(z, -HL + 0.8, HL - 0.8); }
   const dx = x - p.x, dz = z - p.z, d = len(dx, dz);
@@ -2289,7 +2290,11 @@ function aiPlayer(g, p, dt) {
   if (g.solo && g.solo.back > 0 && p.team === 0 && g.solo.backIds && g.solo.backIds.includes(p.id)) t.z = clamp(t.z - g.teams[0].attack * 7, -HL + 6, HL - 6); // v131: il portiere ha richiamato i difensori
   // v40: niente statue: piccoli aggiustamenti continui attorno alla posizione, come in SWOS
   const ph = (g.time || 0) * 0.55 + p.id * 1.7;
-  goTo(g, p, t.x + Math.sin(ph) * 1.6, t.z + Math.cos(ph * 0.8) * 1.4, 0.85);
+  let tx = t.x + Math.sin(ph) * 1.6, tz = t.z + Math.cos(ph * 0.8) * 1.4;
+  if (!C5) { // v169: i difensori non si piazzano dietro al proprio portiere, dentro la porta (misurato su OpenLab: in SWOS succede quasi mai)
+    const oz = ownGoalZ(g, p.team), at = g.teams[p.team].attack, dep = (tz - oz) * at;
+    if (dep < 7) { const k = g.players.find(q => q.team === p.team && q.role === 'GK' && !q.off), kd = k ? (k.z - oz) * at : 0, lim = Math.abs(tx) < PITCH.goalW / 2 + 1.5 ? Math.max(1.1, Math.min(5, kd + 0.8)) : 1.1; if (dep < lim) tz = oz + at * lim; } }
+  goTo(g, p, tx, tz, 0.85);
 }
 
 function aiTryHeader(g, p) {
