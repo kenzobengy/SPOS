@@ -18,7 +18,7 @@ const TREE = [
 const teamsOf = lg => TEAMS.filter(t => t.league === lg);
 const tsGroups = k => tsMode === 'league' ? TREE[0].groups.filter(g => !g.noLg) : TREE[k].groups; // campionato: solo le nazioni con le due serie
 const tsList = S0 => { const l = tsGroups(S0.k)[S0.ci].leagues[S0.li]; return teamsOf(l.id).filter(t => !l.keys || l.keys.includes(t.key)); };
-const compName = lg => (K.DIV_NAME[lg] || 'CAMPIONATO') + (K.DIV_NAME[lg] ? ' 25/26' : '');
+const compName = lg => K.DIV_NAME[lg] || 'CAMPIONATO';
 const leagueTeams = lg => teamsOf(lg), hasTeam = k => TEAMS.some(t => t.key === k), lgOk = L => !!L && hasTeam(L.me); // v138: i campionati salvati coi classici non si possono piu' aprire
 // v76: condizioni della partita di coppa (a caso) al posto di quelle scelte nelle opzioni
 let MO = null;
@@ -69,6 +69,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   fatigue: true, maxSubs: 5, poolPhysics: true, // v90 (v99: di serie stanchezza si' e pozzanghere che rallentano)
   tapDesk: 0.23,               // v26: soglia misurata su SWOS (colpetti fino a ~250 ms, tiri da ~300 ms)
   tapTouch: 0.25,              // v26: col dito un filo di piu'
+  vibra: true,                 // v166: vibrazione su telefono e tablet
   touchSize: 'normal',         // v165: grandezza di leva e tasto TIRO (small, normal, large); sul tablet partono piu' grandi
   debugVideo: false,           // v42: video della scheda insieme al registro
   debugRec: false,             // v22: registro di debug (tasti e azioni)               // v21: durata del colpetto col dito (il tocco sullo schermo e' piu' lungo)
@@ -701,7 +702,7 @@ function spaceApply() {
 // ---------- stadio: cartelloni e spalti (statici) ----------
 // scritte inventate: i marchi dell'originale sono di altri
 const ADS = [['PIXEL PIZZA', '#d8262a', '#ffffff'], ['RETRO SPORT', '#1c1c8c', '#ffe94a'], ['SUPER GOL', '#ffe94a', '#111111'],
-  ['TURBO RADIO', '#111111', '#3fe03f'], ['GELATI GOL', '#ffffff', '#2a62d8'], ['SPOS 96', '#2e8b3a', '#ffffff']];
+  ['TURBO RADIO', '#111111', '#3fe03f'], ['GELATI GOL', '#ffffff', '#2a62d8'], ['SPOS', '#2e8b3a', '#ffffff']];
 function adTexture(i) {
   const [name, bg, fg] = ADS[i % ADS.length];
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32;
@@ -963,11 +964,11 @@ let cutKey = '';
 function drawCutscene() {
   const sq = game && !replay && game.subSeq, L = sq ? sq.list : [];
   const on = !!L.length && (sq.T || 0) > 0.6 && settings.sprites !== 'swos' && !menuName; // v104: con la panchina aperta il riquadro si chiude; v110: compare dopo un attimo e mostra tutti i cambi insieme
-  cutBox.classList.toggle('show', on);
+  cutBox.classList.toggle('show', on); document.body.classList.toggle('cutting', on);
   if (!on) return;
   const key = L.map(o => o.outNum + '-' + o.inNum).join('/');
   if (key !== cutKey) { cutKey = key; cutBox.querySelector('.out').innerHTML = L.map(o => `⬅ ${o.outNum} ${o.outName}`).join('<br>'); cutBox.querySelector('.in').innerHTML = L.map(o => `${o.inNum} ${o.inName} ➡`).join('<br>'); }
-  const lx = S.SUB_LINE.x, sc = playerScale * (settings.playerScale || 1), n = L.length, span = (n - 1) * 2.4;
+  const lx = S.SUB_LINE.x, sc = playerScale * (settings.playerScale || 1), n = L.length, span = (n - 1) * S.SUB_GAP;
   cutCam.position.set(lx + (5.2 + span * 0.9) * sc, (1.55 + span * 0.12) * sc, 0.4); cutCam.lookAt(lx - 0.5, 1.15 * sc, 0);
   renderer.setRenderTarget(cutRT); renderer.render(scene, cutCam); renderer.setRenderTarget(null);
   renderer.readRenderTargetPixels(cutRT, 0, 0, CW, CH, cutBuf);
@@ -1572,13 +1573,13 @@ function poseTarget(m, o) {
     if ((o.speed || 0) >= 1) { // v94: correndo esultano alzando le braccia una alla volta, a tempo con la corsa
       const ph = (o.anim || 0) * 2.2, up = Math.sin(ph) > 0 ? 0 : 1;
       const pump = Math.abs(Math.sin(ph)); // v105: pugni chiusi che vanno su e giu', gomiti sempre piegati (niente braccio dritto)
-      m.shoulders[up].rotation.set(-2.0 - pump * 0.6, 0, up ? -1.0 : 1.0); m.elbows[up].rotation.x = -0.4 + pump * 0.2; /* v125: braccio alzato a V quasi dritto e sempre in movimento: avambraccio e mano spuntano sopra la manica (dall'alto la manica nascondeva tutto) */ // v109: braccio aperto di lato e gomito meno piegato: le braccia si vedono (prima finivano davanti al petto e al viso)
-      m.shoulders[1 - up].rotation.set(0.35, 0, up ? 0.4 : -0.4); m.elbows[1 - up].rotation.x = -0.6;
-    } else { const w = Math.sin(t * 1.3) * 0.35; m.shoulders[0].rotation.set(-2.5, 0, 0.95 + w); m.shoulders[1].rotation.set(-2.5, 0, -0.95 + w); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.25 - Math.abs(w) * 0.5; } /* v125: gomiti quasi dritti */ // v90b: braccia a V che si agitano (v105: sempre in movimento, gomiti piegati)
+      m.shoulders[up].rotation.set(-2.6 - pump * 0.3, 0, (up ? 1 : -1) * (0.75 - pump * 0.2)); m.elbows[up].rotation.x = -0.25 + pump * 0.15; /* v166: il braccio si apre verso l'esterno (prima il segno era rovesciato e finiva dentro la testa) */ /* v125: braccio alzato a V quasi dritto e sempre in movimento: avambraccio e mano spuntano sopra la manica (dall'alto la manica nascondeva tutto) */ // v109: braccio aperto di lato e gomito meno piegato: le braccia si vedono (prima finivano davanti al petto e al viso)
+      m.shoulders[1 - up].rotation.set(0.35, 0, up ? -0.35 : 0.35); m.elbows[1 - up].rotation.x = -0.6;
+    } else { const w = Math.sin(t * 1.3) * 0.35; m.shoulders[0].rotation.set(-2.75, 0, -0.65 + w * 0.7); m.shoulders[1].rotation.set(-2.75, 0, 0.65 + w * 0.7); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.2 - Math.abs(w) * 0.5; /* v166 */ } /* v125: gomiti quasi dritti */ // v90b: braccia a V che si agitano (v105: sempre in movimento, gomiti piegati)
     if ((o.speed || 0) < 1) { m.body.position.y = Math.abs(Math.sin(t)) * 0.28; m.knees[0].rotation.x = m.knees[1].rotation.x = 0.3 + Math.abs(Math.cos(t)) * 0.3; }
   } else if (o.mood === 'sad') {
     if ((o.speed || 0) >= 1) { m.body.rotation.x = 0.22; } // v94: camminando a testa bassa le braccia oscillano normalmente
-    else { m.body.rotation.x = 0.14; m.shoulders[0].rotation.set(0.15, 0, 0.6); m.shoulders[1].rotation.set(0.15, 0, -0.6); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -1.5; } // v117: delusi in piedi con le mani sui fianchi e appena chini (prima tutto il corpo inclinato in avanti: la posa 'Michael Jackson')
+    else { m.body.rotation.x = 0.14; m.shoulders[0].rotation.set(0.35, 0, -0.45); m.shoulders[1].rotation.set(0.35, 0, 0.45); m.elbows[0].rotation.set(-0.7, 0, 0.9); m.elbows[1].rotation.set(-0.7, 0, -0.9); } // v117: delusi in piedi con le mani sui fianchi e appena chini (prima tutto il corpo inclinato in avanti: la posa 'Michael Jackson')
   } else if (o.mood === 'kneel') {
     m.body.position.y = -0.4; m.body.rotation.x = 0.3;
     m.hips[0].rotation.x = m.hips[1].rotation.x = -0.15; m.knees[0].rotation.x = m.knees[1].rotation.x = 1.55;
@@ -2404,7 +2405,7 @@ function renderOptions() {
   document.getElementById('radarrow').classList.toggle('off', settings.format === '4:3');
   document.getElementById('stoprow').classList.toggle('off', !settings.stoppage);
   if (typeof renderInputRow === 'function') renderInputRow();
-  document.getElementById('touchrow').style.display = settings.platform === 'touch' ? '' : 'none'; // v165
+  for (const q of ['touchrow', 'vibrow']) document.getElementById(q).style.display = settings.platform === 'touch' && (q === 'touchrow' || navigator.vibrate) ? '' : 'none'; // v165, v166
   if (typeof renderFocus === 'function') renderFocus();
 }
 document.querySelectorAll('[data-lang]').forEach(b => { const on = (settings.lang || '') === b.dataset.lang; b.classList.toggle('sel', on); b.addEventListener('click', () => { if ((settings.lang || '') === b.dataset.lang) return; if (b.dataset.lang) settings.lang = b.dataset.lang; else delete settings.lang; saveSettings(); location.reload(); }); });
@@ -2498,6 +2499,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyM' && !e.repeat) { settings.audioOn = settings.audioOn === false; saveSettings(); audioApply(); if (musWant) menuMusic(true); message(settings.audioOn ? 'AUDIO ACCESO' : 'AUDIO SPENTO', 1); return; }
   if (e.code === 'KeyR' && !e.repeat) startReplay(lastClip(), 'manual');
   if (e.code === 'KeyC' && !e.repeat) cycleCamera(); // v51: cambio inquadratura
+  if (e.code === 'Space' && !e.repeat && fastCan()) { fastToggle(); return; } // v166: carriera da portiere
   if (e.code === 'Space' && !e.repeat) { if (saveHighlight(lastClip())) message('AZIONE SALVATA NEGLI HIGHLIGHTS', 1.4); }
   if (e.code === 'KeyS' && !e.repeat) { if (ballOutOfPlay()) openStats(false); else message('STATISTICHE: A PALLA FERMA (O DAL MENÙ PAUSA)', 1.4); }
 });
@@ -2542,6 +2544,27 @@ function setupTouch() {
   btn.addEventListener('touchend', up, { passive: false }); btn.addEventListener('touchcancel', up, { passive: false });
 }
 
+// ---------- v166: vibrazione (telefono e tablet): ogni cosa ha la sua ----------
+const BUZZ = { post: 70, bar: [40, 45, 70], slide: 22, injury: [220, 90, 320], tackled: 45 };
+function buzz(p) { if (settings.vibra === false || settings.platform !== 'touch' || !navigator.vibrate) return; try { navigator.vibrate(p); } catch (e) {} }
+function buzzFor(e) {
+  if (e.type === 'post' || e.type === 'bar' || e.type === 'injury') buzz(BUZZ[e.type]);
+  else if (e.type === 'slide') { if (game.players[game.controlled] && game.players[game.controlled].state === 'slide') buzz(BUZZ.slide); }
+}
+// ---------- v166: carriera da portiere: tempo veloce finche' la palla e' lontana ----------
+let fastOn = false, fastK = 1;
+const fastCan = () => !!(game && game.solo && started && !replay && !intro && game.players[game.solo.id] && game.players[game.solo.id].role === 'GK' && !game.players[game.solo.id].off);
+function fastWant() { // veloce solo con la palla lontana dalla tua porta e che non ci sta arrivando
+  if (!fastOn || !fastCan() || menuName) return 1; const g = game, k = g.players[g.solo.id], a = g.teams[0].attack, d = (g.ball.z + a * S.PITCH.L / 2) * a, vz = g.ball.vz * a;
+  if (['goal', 'foul', 'card', 'halftime', 'fulltime', 'kickoff'].includes(g.mode) || g.subSeq || g.stretcher || drone) return 1;
+  if (g.mode === 'restart' && g.restart && (g.restart.taker === k.id || g.restart.type === 'penalty')) return 1;
+  if ((g.gkHold && g.gkHold.id === k.id) || (k.z + a * S.PITCH.L / 2) * a > 22) return 1; // palla in mano tua, o sei uscito dall'area
+  return d + Math.min(0, vz) * 1.3 > 48 ? 3 : 1;
+}
+function fastToggle() { if (!fastCan()) return; fastOn = !fastOn; message(fastOn ? 'TEMPO VELOCE: RALLENTA DA SOLO QUANDO LA PALLA SI AVVICINA' : 'TEMPO NORMALE', 1.6); }
+{ const b = document.getElementById('fastbtn'); b.addEventListener('touchstart', e => { e.preventDefault(); fastToggle(); }, { passive: false }); b.addEventListener('click', fastToggle); }
+function fastTick(dt) { const c = fastCan() && !menuName, w = fastWant(); fastK = w < fastK ? w : fastK + (w - fastK) * Math.min(1, dt * 6); const b = document.getElementById('fastbtn'); b.style.display = c ? 'flex' : 'none'; b.classList.toggle('on', fastOn); b.classList.toggle('run', fastK > 1.5); }
+let padFastPrev = false;
 let padPausePrev = false;
 let padSeen = false;
 // v61: due colpetti rapidi a destra o a sinistra a palla ferma aprono la panchina, come in SWOS
@@ -2603,6 +2626,7 @@ function readInput() {
       const b = i => gp.buttons[i] && gp.buttons[i].pressed;
       if (b(14)) dx -= 1; if (b(15)) dx += 1; if (b(12)) dz -= 1; if (b(13)) dz += 1;
       if (b(0) || b(1) || b(2) || b(3)) fire = true;
+      { const fz = b(5); if (fz && !padFastPrev && !menuName) fastToggle(); padFastPrev = fz; } // v166: dorsale destro = tempo veloce (portiere)
       const pz = b(9);
       if (pz && !padPausePrev && !menuName) openPause();
       padPausePrev = pz;
@@ -2978,7 +3002,7 @@ function trainSides(kind, me) {
   let A, D; const chal = /^(atk|def)/.test(kind);
   if (chal) { const st = out.slice(0, 10); A = st.slice().sort((a, b) => ro[a.role] - ro[b.role] || sc(b) - sc(a)).slice(0, 3); D = out.filter(p => !A.includes(p)).sort((a, b) => ro[b.role] - ro[a.role] || de(b) - de(a)).slice(0, 3); }
   else { A = out.slice(0, 10); D = out.slice(10); while (D.length < 5 && A.length > 6) { const k = A.map(p => p.role).lastIndexOf('DF'); D.push(A.splice(k < 0 ? A.length - 1 : k, 1)[0]); } } // rigori e punizioni: chi tira con i titolari, dall'altra parte le riserve
-  const mineAtk = kind === 'pk' || kind === 'fk' || kind.startsWith('atk'), coin = Math.random() < 0.5, gkD = mineAtk ? (coin ? g1 : g2) : g1, gkA = gkD === g1 ? g2 : g1; // in porta contro di te il titolare o la riserva, a caso; quando pari tu il titolare
+  const mineAtk = kind === 'pk' || kind === 'fk' || kind.startsWith('ck') || kind.startsWith('atk'), coin = Math.random() < 0.5, gkD = mineAtk ? (coin ? g1 : g2) : g1, gkA = gkD === g1 ? g2 : g1; // in porta contro di te il titolare o la riserva, a caso; quando pari tu il titolare
   const pack = (gk, L) => { const S0 = Array(11).fill(null), slots = { DF: [1, 2, 3, 4], MF: [5, 6, 7, 8], FW: [9, 10] }; S0[0] = gk; for (const p of L) { let k = (slots[p.role] || slots.MF).find(i => !S0[i]); if (k == null) k = S0.indexOf(null); if (k > 0) S0[k] = p; }
     const offIdx = []; for (let i = 0; i < 11; i++) if (!S0[i]) { offIdx.push(i); S0[i] = L[0] || gk; } return { ...T, tactic: '442', players: S0.map(p => ({ ...p, sk: { ...p.sk } })), offIdx }; };
   const a = pack(gkA, A), d = pack(gkD, D); if (kind === 'pk' || kind === 'fk') { const o = spOf(T.name); a.pk = o.pk || null; a.fk = o.fk || null; }
@@ -2996,7 +3020,7 @@ function startTraining(kind) {
   const [me] = trainTeams(), sides = trainSides(kind, me); if (!trSave) trSave = { MO, cup, match }; /* v125: la coppa (e le opzioni) restano da parte per il ritorno */ match = { t0: me, t1: me, td0: sides[0], td1: sides[1], cup: false, train: kind }; cup = null; trNote = '';
   MO = { pitch: 'NORMALE', stadium: 'small', tod: 'day', referee: settings.referee };
   freshMatch(); S.setupTraining(game, kind); trCdN = null; trCd = 0; document.body.classList.add('training'); started = false; startGame();
-  message({ fk: 'PUNIZIONI: TIRA QUANTE VUOI', pk: 'RIGORI: TIRA QUANTI VUOI', pkd: 'PARA I RIGORI', atk1: CH_TXT.atk1[1].toUpperCase(), atk2: CH_TXT.atk2[1].toUpperCase(), def1: CH_TXT.def1[1].toUpperCase(), def2: CH_TXT.def2[1].toUpperCase() }[kind], 2.6);
+  message({ fk: 'PUNIZIONI: TIRA QUANTE VUOI', pk: 'RIGORI: TIRA QUANTI VUOI', ckl: "CALCI D'ANGOLO DA SINISTRA", ckr: "CALCI D'ANGOLO DA DESTRA", pkd: 'PARA I RIGORI', atk1: CH_TXT.atk1[1].toUpperCase(), atk2: CH_TXT.atk2[1].toUpperCase(), def1: CH_TXT.def1[1].toUpperCase(), def2: CH_TXT.def2[1].toUpperCase() }[kind], 2.6);
 }
 function trainHud() {
   const T = game && game.train; if (!T) { document.body.classList.remove('training'); return; }
@@ -3005,6 +3029,7 @@ function trainHud() {
 function trainLines(T) { // v127: conteggi dell'allenamento in alto a sinistra al posto di squadre e risultato
   const g = game, wait = g.mode === 'restart' && g.restart && g.restart.train, n = Math.max(0, T.n - (wait ? 1 : 0)), tm = `${Math.floor(T.left / 60)}:${String(Math.floor(T.left % 60)).padStart(2, '0')}`;
   if (T.kind === 'pk') return [`SEGNATI ${T.goals} su ${n}`, 'RIGORI']; if (T.kind === 'pkd') return [`PARATI ${T.saved} su ${n}`, 'RIGORI']; if (T.kind === 'fk') return [`SEGNATE ${T.goals} su ${n}`, 'PUNIZIONI'];
+  if (T.kind.startsWith('ck')) return [`SEGNATI ${T.goals} su ${n}`, T.kind === 'ckr' ? 'ANGOLI DA DESTRA' : 'ANGOLI DA SINISTRA'];
   return T.kind.startsWith('atk') ? [`ATTACCO ${T.goals} - DIFESA ${T.clear}`, `TEMPO ${tm} · OBIETTIVO ${S.TRAIN[T.kind].goals} GOL`] : [`DIFESA ${T.clear} - ATTACCO ${T.conc}`, `TEMPO ${tm}`];
 }
 function trainEnd(T) {
@@ -3722,7 +3747,7 @@ function introPost() {
       else { put(th.x, th.y, th.z); if (mg) holdArms(mg); } }
     row.forEach(p => { const q = I.gp[p.id], m = meshes[p.id]; if (!q || !m) return;
       if (q.talk) talkArm(m, p.id % 2, t, p.id * 1.9); // parlano: un braccio piegato che accompagna le parole
-      if (q.nod) { m.body.rotation.x = 0.03; m.body.rotation.z = 0.03 * Math.sin(t * 1.7); m.shoulders[0].rotation.set(0.15, 0, 0.6); m.shoulders[1].rotation.set(0.15, 0, -0.6); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -1.5; } // v117: ascolta l'allenatore dritto, mani sui fianchi (prima il busto in avanti sembrava un inchino)
+      if (q.nod) { m.body.rotation.x = 0.03; m.body.rotation.z = 0.03 * Math.sin(t * 1.7); m.shoulders[0].rotation.set(0.35, 0, -0.45); m.shoulders[1].rotation.set(0.35, 0, 0.45); m.elbows[0].rotation.set(-0.7, 0, 0.9); m.elbows[1].rotation.set(-0.7, 0, -0.9); } // v117: ascolta l'allenatore dritto, mani sui fianchi (prima il busto in avanti sembrava un inchino)
       if (q.shake) shakeArm(m, t);
       if (q.look) m.body.rotation.x = 0.18; // guarda la moneta a terra
       if (q.point) { m.shoulders[1].rotation.set(-0.7, 0, -0.1); m.elbows[1].rotation.x = -0.3; } // indica la moneta, braccio verso il basso
@@ -3861,9 +3886,9 @@ function camDiag(rc) {
   } catch (e) {}
 }
 function droneRender(dt) { // restituisce la telecamera da usare per disegnare
-  if (drone && !drone.fade && settings.camTrans === 'fade') drone.fade = true;
-  if (drone && drone.fade) { drone.t += dt; const k = Math.min(1, drone.t / 0.9); transFade = Math.sin(k * Math.PI); if (k >= 1) { drone = null; transFade = 0; }
-    if (drone && drone.t < 0.45 && drone.from) { droneCam.aspect = (renderer.domElement.clientWidth || 1) / (renderer.domElement.clientHeight || 1); droneCam.position.copy(drone.from.p); droneCam.quaternion.copy(drone.from.q); droneCam.fov = drone.from.fov; droneCam.near = 0.5; droneCam.far = 2500; droneCam.updateProjectionMatrix(); return droneCam; }
+  if (drone && !drone.fade && settings.camTrans === 'fade') { drone.fade = true; drone.fd = 0.32; } // v166: dissolvenza rapidissima
+  if (drone && drone.fade) { drone.t += dt; const k = Math.min(1, drone.t / (drone.fd || 0.9)); transFade = Math.sin(k * Math.PI); if (k >= 1) { drone = null; transFade = 0; }
+    if (drone && drone.t < (drone.fd || 0.9) / 2 && drone.from) { droneCam.aspect = (renderer.domElement.clientWidth || 1) / (renderer.domElement.clientHeight || 1); droneCam.position.copy(drone.from.p); droneCam.quaternion.copy(drone.from.q); droneCam.fov = drone.from.fov; droneCam.near = 0.5; droneCam.far = 2500; droneCam.updateProjectionMatrix(); return droneCam; }
     return camera; }
   if (!drone) return camera;
   // v95: volo da gru TV: si interpolano in modo uniforme il punto guardato, la rotazione e il LOGARITMO della distanza
@@ -3896,7 +3921,7 @@ function droneRender(dt) { // restituisce la telecamera da usare per disegnare
 }
 function cycleCamera() {
   // v90: ordine tradizionale -> da dietro -> laterale stretta -> laterale larga, con volo tipo drone
-  const L3 = ['swos', 'behind', 'tvnear', 'tvfar'], N3 = { swos: "INQUADRATURA SWOS DALL'ALTO", behind: 'INQUADRATURA DA DIETRO', tvnear: 'INQUADRATURA LATERALE STRETTA', tvfar: 'INQUADRATURA LATERALE LARGA' };
+  const L3 = ['swos', 'behind', 'tvnear', 'tvfar'], N3 = { swos: "INQUADRATURA DALL'ALTO", behind: 'INQUADRATURA DA DIETRO', tvnear: 'INQUADRATURA LATERALE STRETTA', tvfar: 'INQUADRATURA LATERALE LARGA' };
   const from = camPose(), oP = camera.isOrthographicCamera ? camera.projectionMatrix.clone() : null;
   settings.camera = L3[(L3.indexOf(settings.camera) + 1) % L3.length]; saveSettings(); renderOptions(); resize(); tvc.bp = null; tvc.lk = null; updateCamera(0, true); message(N3[settings.camera], 1.4);
   drone = { t: 0, from, freeze: settings.camFreeze !== false, oProj: oP };
@@ -4260,7 +4285,7 @@ function drawFrame(g = game) {
 let lastShotT = -9, prevBallVy = 0, audPrevMode = null;
 function handleEvents() {
   for (const e of game.events) {
-    leagueEvent(e);
+    leagueEvent(e); buzzFor(e);
     if (e.type === 'injury' && cup && cup.playing && game.players[e.player] && game.players[e.player].team === 0) cup.injNow.add(game.players[e.player].name);
     // v62: suoni
     if (e.type === 'soloAuto' && autoHint !== game) { autoHint = game; message('PARATA AUTOMATICA: LEVA E FUOCO PER TUFFARTI BENE', 2.5); } // v140: una volta a partita
@@ -4713,7 +4738,7 @@ function openStats(final) {
   $('sttitle').textContent = final ? 'FINALE' : `STATISTICHE · ${S.matchMinute(game)}'`;
   $('stscore').innerHTML = `<span class="r">${t[0].name}</span> ${game.score[0]} - ${game.score[1]} <span class="b">${t[1].name}</span>`;
   $('sttable').innerHTML = rows.map(r => `<tr><td class="v">${r[1]}</td><td class="l">${r[0]}</td><td class="v">${r[2]}</td></tr>`).join('') + (V => V ? `<tr><td colspan="3" class="l" style="color:#ffe94a;font-weight:bold;padding-top:8px">${V.v}</td></tr><tr><td colspan="3" class="l">${'In posizione: ' + V.pct + '%'}</td></tr>` : '')(final ? S.soloVerdict(game) : null);
-  $('sthelp').textContent = final ? '* aggiunte rispetto a SWOS · H = highlights' : '* aggiunte rispetto a SWOS · S, Esc o fire per chiudere';
+  $('sthelp').textContent = final ? 'H = highlights' : 'S, Esc o fire per chiudere';
   $('sthl').style.display = final ? '' : 'none';
   $('recdl2').style.display = rec ? '' : 'none';
   $('sthl').textContent = `Highlights (${highlights.length})`;
@@ -5110,7 +5135,7 @@ let slowK = 1; function frameBody(now) {
   else if (intro) { acc = 0; introStep(dt, input); }
   else if (noteOpen) { acc = 0; }
   else if (!document.body.classList.contains('portrait')) {
-    { const w = game && game.solo && game.solo.slow && settings.soloSlow !== false ? 0.6 : 1; slowK += (w - slowK) * Math.min(1, dt * 12); acc += dt * slowK; } /* v140 */
+    { const w = game && game.solo && game.solo.slow && settings.soloSlow !== false ? 0.6 : 1; slowK += (w - slowK) * Math.min(1, dt * 12); fastTick(dt); acc += dt * slowK * fastK; } /* v140; v166 tempo veloce del portiere */
     if (resumeT > 0) { resumeT -= dt; acc = 0; }
     if (game && game.train && !game.train.done && /^(atk|def)/.test(game.train.kind) && game.train.n !== trCdN) { trCdN = game.train.n; trCd = 3; trCdShown = 0; trCdTxt = game.train.n === 1 ? $('msg').textContent : trNote; trNote = ''; } /* v126: sfide in allenamento: conto alla rovescia 3-2-1 e fischio prima di ogni azione */
     if (trCd > 0) { if (!replay) { trCd -= dt; acc = 0; const k = Math.ceil(trCd); if (trCd > 0 && k !== trCdShown) { trCdShown = k; message((trCdTxt ? trCdTxt + ' · ' : '') + k, 0.9); } if (trCd <= 0) { trCd = 0; whistle('short'); } } }
@@ -5216,7 +5241,8 @@ function ipRestore() {
 }
 requestAnimationFrame(frame);
 initNames(TEAMS); softMenus(OVERLAYS.filter(o => !['bench', 'replay', 'bye'].includes(o)).map(o => $(o))); // v152: menu' in minuscolo
-$('ver').textContent = 'SPOS ' + S.VERSION; { const pv = $('pfver'); if (pv) pv.textContent = 'versione ' + S.VERSION.replace(/^v/, '') + ' · © 2026 Giuseppe Madonia'; } // v115
+$('ver').textContent = 'SPOS ' + S.VERSION; $('menuver').textContent = S.VERSION; // v166: versione anche nel menu' principale
+ { const pv = $('pfver'); if (pv) pv.textContent = 'versione ' + S.VERSION.replace(/^v/, '') + ' · © 2026 Giuseppe Madonia'; } // v115
 // accesso per i collaudi automatici (non usato dal gioco)
 window.__spos = { get rec() { return rec; }, recDownload, get game() { return game; }, get highlights() { return highlights; }, get replay() { return replay; } };
 

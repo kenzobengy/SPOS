@@ -473,6 +473,11 @@
   .tacseg, .tac2 { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; } #tacname { width: 100%; box-sizing: border-box; font: 600 16px Arial, sans-serif; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--ln2); background: rgba(0,0,0,.3); color: #fff; user-select: text; -webkit-user-select: text; }
   #taccode { width: 100%; box-sizing: border-box; font: 16px/1.4 monospace; padding: 10px; border-radius: 10px; border: 1px solid var(--ln2); background: rgba(0,0,0,.3); color: #fff; resize: none; word-break: break-all; user-select: text; -webkit-user-select: text; } .tacb.mine { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (max-height: 640px) { #tacedit .panel { padding: 8px 12px; } #tacedit h2 { margin: 0 0 6px; font-size: 16px; } #tacedit.ed h2 { display: none; } #taccv { max-height: calc(100vh - 34px); } .taced { gap: 10px; } .tacside { gap: 4px; } .tacside button { padding: 6px 6px; font-size: 13px; } .tacside p { font-size: 12px; line-height: 1.25; } .tacside small { font-size: 11px; } #tacname { padding: 5px 8px; } .tacgrid { gap: 6px; margin: 4px 0; } .taccard { min-height: 70px; padding: 5px; font-size: 13px; gap: 2px; } .taccard canvas { max-width: 96px; } }
+  /* v166 */ .trrow + .trrow { margin-top: 6px; }
+  #menu .panel { position: relative; } #menuver { position: absolute; right: 12px; bottom: 8px; font-size: 12px; opacity: .6; }
+  #fastbtn { position: fixed; z-index: 6; right: calc(var(--gr, 0px) + 18px); top: 50%; width: 52px; height: 52px; margin-top: -26px; border-radius: 50%; align-items: center; justify-content: center; font: bold 30px/1 Arial, sans-serif; padding: 0 0 5px; color: #fff; background: rgba(0,0,0,.5); border: 2px solid rgba(255,255,255,.5); } #fastbtn.on { color: #ffe94a; border-color: #ffe94a; } #fastbtn.run { background: #ffe94a; color: #1a2a10; }
+  body.touch #fastbtn { top: auto; margin: 0; right: calc(var(--gr, 0px) + 44px + 120px * var(--tc, 1)); bottom: calc(24px + var(--tu, 0px)); } body.replaying #fastbtn, body.intro #fastbtn { display: none !important; }
+  #cutbox { top: 54px; } #cutbox canvas { width: min(528px, 70vw, calc((100vh - 130px) * 1.6)); } body.cutting #msg { top: 28px !important; z-index: 7; }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
@@ -602,6 +607,7 @@
 <div id="msg"></div>
 <div id="padwarn">Collega il gamepad e premi un tasto</div>
 <div id="ver"></div>
+<button id="fastbtn" aria-label="Tempo veloce" style="display:none">»</button>
 <button id="pausebtn" title="Pausa (P)">II</button>
 <button id="cambtn" title="Cambia inquadratura (C)" aria-label="Cambia inquadratura"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-2h6l2 2h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
 <div id="stick"><div id="knob"></div></div>
@@ -659,6 +665,7 @@
       C = inquadratura (dall'alto / da dietro / laterale stretta / laterale larga) · B = panchina (cambi e tattica)
     </div>
     <p id="menukey" class="startkey"></p>
+    <span id="menuver"></span>
   </div>
 </div>
 
@@ -673,17 +680,17 @@
       <button class="nav optsub" data-open="realismo">REALISMO<span>rovesciata, fuorigioco, retropassaggio, portiere, pozzanghere, infortuni, stanchezza, cambi, recupero</span></button>
       <button class="nav optsub" data-open="audio">AUDIO<span>effetti, pubblico (M in partita per spegnerlo)</span></button>
       <button class="nav optsub" data-open="lingua">LINGUA<span>automatica, italiano, inglese</span></button>
-      <button class="nav optsub labonly" data-open="collaudo">COLLAUDO<span>omini stile SWOS, registro di debug, prove</span></button>
+      <button class="nav optsub labonly" data-open="collaudo">COLLAUDO<span>sprite d'epoca, registro di debug, prove</span></button>
     </div>
     <div class="sub hidden" data-sub="partita">
       <div class="sect">Partita (vale dalla prossima partita)</div>
     
-    <div class="optrow nav choice"><div class="t">Campo (i 7 di SWOS: cambiano scorrimento e rimbalzi della palla)</div>
+    <div class="optrow nav choice"><div class="t">Campo (cambiano scorrimento e rimbalzi della palla)</div>
       <div class="optbtns wrapbtns"><button data-opt="pitch" data-val="GHIACCIATO">Ghiacciato</button><button data-opt="pitch" data-val="FANGOSO">Fangoso</button><button data-opt="pitch" data-val="BAGNATO">Bagnato</button><button data-opt="pitch" data-val="MORBIDO">Morbido</button><button data-opt="pitch" data-val="NORMALE">Normale</button><button data-opt="pitch" data-val="SECCO">Secco</button><button data-opt="pitch" data-val="DURO">Duro</button><button data-opt="pitch" data-val="CASUALE">A caso</button></div></div>
     <div class="optrow nav choice"><div class="t">Tattica della tua squadra (si cambia anche in partita, dalla panchina)</div>
       <div class="optbtns wrapbtns"><button data-opt="tactic" data-val="442">4-4-2</button><button data-opt="tactic" data-val="541">5-4-1</button><button data-opt="tactic" data-val="451">4-5-1</button><button data-opt="tactic" data-val="532">5-3-2</button><button data-opt="tactic" data-val="352">3-5-2</button><button data-opt="tactic" data-val="433">4-3-3</button><button data-opt="tactic" data-val="424">4-2-4</button><button data-opt="tactic" data-val="343">3-4-3</button><button data-opt="tactic" data-val="Sweep">Libero</button><button data-opt="tactic" data-val="523">5-2-3</button><button data-opt="tactic" data-val="Attack">Attacco</button><button data-opt="tactic" data-val="Defend">Difesa</button></div></div>
-    <div class="optrow nav choice"><div class="t">Rigori contro: scegli tu il lato del tuffo (leva a destra o a sinistra quando tira). In SWOS decideva il portiere da solo</div>
-      <div class="optbtns"><button data-opt="pkGuide" data-val="true">Sì</button><button data-opt="pkGuide" data-val="false">No, come SWOS</button></div></div>
+    <div class="optrow nav choice"><div class="t">Rigori contro: scegli tu il lato del tuffo (leva a destra o a sinistra quando tira)</div>
+      <div class="optbtns"><button data-opt="pkGuide" data-val="true">Sì</button><button data-opt="pkGuide" data-val="false">No, decide il portiere</button></div></div>
     <div class="optrow nav choice labonly"><div class="t">Carriera da portiere: rallentatore leggero sui tiri</div>
       <div class="optbtns"><button data-opt="soloSlow" data-val="true">Sì</button><button data-opt="soloSlow" data-val="false">No</button></div></div>
     </div>
@@ -693,17 +700,19 @@
       <div class="optbtns"><button data-in="own">Tastiera</button><button data-in="pad">Gamepad</button></div></div>
     <div class="optrow nav choice" id="touchrow"><div class="t">Grandezza comandi touch</div>
       <div class="optbtns"><button data-opt="touchSize" data-val="small">Piccoli</button><button data-opt="touchSize" data-val="normal">Normali</button><button data-opt="touchSize" data-val="large">Grandi</button></div></div>
+    <div class="optrow nav choice" id="vibrow"><div class="t">Vibrazione (pali, scivolate, infortuni)</div>
+      <div class="optbtns"><button data-opt="vibra" data-val="true">Sì</button><button data-opt="vibra" data-val="false">No</button></div></div>
     </div>
     <div class="sub hidden" data-sub="telecamere">
       <div class="sect">Telecamere</div>
     <div class="optrow nav choice"><div class="t">Inquadratura (C in partita per cambiarla)</div>
-      <div class="optbtns wrapbtns"><button data-opt="camera" data-val="swos">SWOS dall'alto</button><button data-opt="camera" data-val="behind">Da dietro</button><button data-opt="camera" data-val="tvnear">Laterale stretta</button><button data-opt="camera" data-val="tvfar">Laterale larga</button></div></div>
+      <div class="optbtns wrapbtns"><button data-opt="camera" data-val="swos">Dall'alto</button><button data-opt="camera" data-val="behind">Da dietro</button><button data-opt="camera" data-val="tvnear">Laterale stretta</button><button data-opt="camera" data-val="tvfar">Laterale larga</button></div></div>
     <div class="optrow nav choice"><div class="t">Passaggio da un'inquadratura all'altra</div>
       <div class="optbtns"><button data-opt="camTrans" data-val="drone">Volo tipo drone</button><button data-opt="camTrans" data-val="fade">Dissolvenza</button></div></div>
     <div class="optrow nav choice"><div class="t">Fermo immagine durante il cambio di inquadratura</div>
       <div class="optbtns"><button data-opt="camFreeze" data-val="true">Sì</button><button data-opt="camFreeze" data-val="false">No, il gioco continua</button></div></div>
     <div class="optrow nav choice"><div class="t">Punizioni vicino all'area, rimesse dal fondo e rigori con la vista da dietro anche nella visuale dall'alto</div>
-      <div class="optbtns"><button data-opt="spBehindTop" data-val="false">No, come SWOS</button><button data-opt="spBehindTop" data-val="true">Sì</button></div></div>
+      <div class="optbtns"><button data-opt="spBehindTop" data-val="false">No, sempre dall'alto</button><button data-opt="spBehindTop" data-val="true">Sì</button></div></div>
     <div class="optrow nav choice"><div class="t">Calci piazzati nella visuale dall'alto, attacco verso il basso (la telecamera si gira): fermo immagine</div>
       <div class="optbtns"><button data-opt="freezeTopDown" data-val="false">No</button><button data-opt="freezeTopDown" data-val="true">Sì</button></div></div>
     <div class="optrow nav choice"><div class="t">Calci piazzati nella visuale da dietro: fermo immagine durante il volo</div>
@@ -729,7 +738,7 @@
       <div class="sect">Realismo</div>
     <div class="optrow nav choice"><div class="t">Rovesciata (palla alta: leva indietro + fire)</div>
       <div class="optbtns"><button data-opt="bicycle" data-val="false">No</button><button data-opt="bicycle" data-val="true">Sì</button></div></div>
-    <div class="optrow nav choice"><div class="t">Fuorigioco (in SWOS non c'era)</div>
+    <div class="optrow nav choice"><div class="t">Fuorigioco</div>
       <div class="optbtns"><button data-opt="offside" data-val="false">No</button><button data-opt="offside" data-val="true">Sì</button></div></div>
     <div class="optrow nav choice"><div class="t">Retropassaggio: il portiere non può prendere con le mani un passaggio di piede del compagno</div>
       <div class="optbtns"><button data-opt="backpass" data-val="false">No</button><button data-opt="backpass" data-val="true">Sì</button></div></div>
@@ -744,7 +753,7 @@
     <div class="optrow nav choice"><div class="t">Stanchezza: chi corre tanto rallenta un po'; il rombo diventa verde, giallo, rosso e rosso lampeggiante (rischio infortunio)</div>
       <div class="optbtns"><button data-opt="fatigue" data-val="false">No</button><button data-opt="fatigue" data-val="true">Sì</button></div></div>
     <div class="optrow nav choice"><div class="t">Sostituzioni</div>
-      <div class="optbtns"><button data-opt="maxSubs" data-val="3">3, come SWOS</button><button data-opt="maxSubs" data-val="5">5, regole moderne</button></div></div>
+      <div class="optbtns"><button data-opt="maxSubs" data-val="3">3, regole di una volta</button><button data-opt="maxSubs" data-val="5">5, regole moderne</button></div></div>
     <div class="optrow nav choice"><div class="t">Recupero a fine tempo, calcolato sul tempo perso (gol, falli, cartellini)</div>
       <div class="optbtns"><button data-opt="stoppage" data-val="false">No</button><button data-opt="stoppage" data-val="true">Sì</button></div></div>
     <div class="optrow nav choice" id="stoprow"><div class="t">Minuti di recupero</div>
@@ -764,8 +773,8 @@
     </div>
     <div class="sub hidden" data-sub="collaudo">
       <div class="sect">Collaudo</div>
-    <div class="optrow nav choice"><div class="t">Omini: 3D SPOS oppure sprite in stile SWOS (per confrontare il gioco)</div>
-      <div class="optbtns"><button data-opt="sprites" data-val="3d">3D</button><button data-opt="sprites" data-val="swos">Stile SWOS</button></div></div>
+    <div class="optrow nav choice"><div class="t">Omini: 3D oppure sprite d'epoca (per confrontare il gioco)</div>
+      <div class="optbtns"><button data-opt="sprites" data-val="3d">3D</button><button data-opt="sprites" data-val="swos">Sprite d'epoca</button></div></div>
     <div class="optrow nav choice labonly"><div class="t">Registro di debug (tasti e azioni, da scaricare e mandare)</div>
       <div class="optbtns"><button data-opt="debugRec" data-val="false">No</button><button data-opt="debugRec" data-val="true">Sì</button></div></div>
     <div class="optrow nav choice labonly"><div class="t">Video della scheda insieme al registro (solo col debug; Chrome chiede quale scheda registrare)</div>
@@ -853,6 +862,7 @@
     <p class="sohint" id="trteam"></p>
     <div class="htt">PROVE LIBERE</div>
     <div class="trrow"><button class="nav trb" data-k="fk">Tira punizioni</button><button class="nav trb" data-k="pk">Tira rigori</button><button class="nav trb" data-k="pkd">Para rigori</button></div>
+    <div class="trrow"><button class="nav trb" data-k="ckl">Angoli da sinistra</button><button class="nav trb" data-k="ckr">Angoli da destra</button></div>
     <div class="htt">SFIDE 3 CONTRO 3 PIU' IL PORTIERE</div>
     <div id="trch" class="trch"></div>
     <p class="sohint" id="trbonus"></p>

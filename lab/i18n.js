@@ -1,6 +1,24 @@
 // v136: inglese. I testi restano in italiano nel gioco; se la lingua e' l'inglese ogni scritta che compare sulla pagina viene tradotta al volo.
 // Righe «italiano=inglese»; {} = un pezzo qualsiasi (viene tradotto anche lui), {n} = un numero. Le maiuscole seguono l'originale.
 const TXT = `
+sprite d'epoca, registro di debug, prove=retro sprites, debug log, tests
+campo (cambiano scorrimento e rimbalzi della palla)=pitch (changes ball roll and bounce)
+rigori contro: scegli tu il lato del tuffo (leva a destra o a sinistra quando tira)=penalties against you: you choose the side of the dive (stick left or right when they shoot)
+no, decide il portiere=no, the keeper decides
+no, sempre dall'alto=no, always from above
+3, regole di una volta=3, old rules
+omini: 3d oppure sprite d'epoca (per confrontare il gioco)=players: 3D or retro sprites (to compare the game)
+sprite d'epoca=retro sprites
+vibrazione (pali, scivolate, infortuni)=vibration (woodwork, slides, injuries)
+angoli da sinistra=corners from the left
+angoli da destra=corners from the right
+calci d'angolo da sinistra=corner kicks from the left
+calci d'angolo da destra=corner kicks from the right
+tempo veloce: rallenta da solo quando la palla si avvicina=fast time: slows down by itself when the ball gets close
+tempo normale=normal time
+rigore procurato!=penalty won!
+inquadratura dall'alto=camera: from above
+h = highlights=H = highlights
 grandezza comandi touch=touch control size
 piccoli=small
 normali=normal

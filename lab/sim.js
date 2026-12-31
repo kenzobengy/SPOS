@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v165';
+export const VERSION = 'v166';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -175,7 +175,7 @@ export function statsView(g) {
 }
 // v110: statistiche per giocatore (per le pagelle): per squadra e nome, cosi' chi entra ha le sue
 export function pst(g, p) { if (!p) return null; const k = p.team + '|' + p.name, P = g.pst || (g.pst = {});
-  return P[k] || (P[k] = { team: p.team, name: p.name, num: p.num, role: p.role, t: 0, g: 0, a: 0, sh: 0, sot: 0, pa: 0, pok: 0, tk: 0, fo: 0, sv: 0, ga: 0, og: 0, pc: 0, psv: 0, yc: 0, rc: 0, lo: 0 }); }
+  return P[k] || (P[k] = { team: p.team, name: p.name, num: p.num, role: p.role, t: 0, g: 0, a: 0, sh: 0, sot: 0, pa: 0, pok: 0, tk: 0, fo: 0, sv: 0, ga: 0, og: 0, pc: 0, pw: 0, psv: 0, yc: 0, rc: 0, lo: 0 }); }
 function passDone(g, team) {
   if (!g.pendingPass) return;
   if (g.pendingPass.team === team) { g.stats[team].passesOk++; const q = g.pendingPass.id != null && g.players[g.pendingPass.id]; if (q && q.name === g.pendingPass.name) { pst(g, q).pok++; g.lastAssist = { team, name: q.name, t: g.time || 0 }; } }
@@ -797,7 +797,7 @@ function foul(g, off, vic, behind) {
   b.vx *= 0.2; b.vz *= 0.2; b.spin = 0;
   g.hold.on = false;
   g.pending = { type: inBox ? 'penalty' : 'freekick', team: vTeam, x: vic.x, z: vic.z, card, offender: off.id };
-  g.events.push({ type: 'foul', offender: off.id, victim: vic.id, penalty: inBox }); if (inBox) pst(g, off).pc++;
+  g.events.push({ type: 'foul', offender: off.id, victim: vic.id, penalty: inBox }); if (inBox) { pst(g, off).pc++; pst(g, vic).pw++; } // v166: anche il rigore procurato conta
   // v34: infortunio semplice: piu' probabile sui falli da dietro e su quelli da cartellino; resta fino a fine partita
   if (g.cfg.injuries && !g.train && !vic.injured && vic.role !== 'GK' && !g.players.some(q => q.injured && q.team === vic.team) && rnd() < ((behind ? 0.1 : 0.04) + (card ? 0.03 : 0) + (g.cfg.fatigue && (vic.en ?? 1) < 0.12 ? 0.08 : 0)) * (vic.risk || 1)) { // v155: nella carriera conta anche l'eta'
     // v86: piu' rari, come SWOS (~8% per contatto)
@@ -846,6 +846,7 @@ function startReferee(g) {
 function updateReferee(g, dt) {
   const r = g.ref, off = g.players[r.target];
   r.t += dt;
+  if ((r.state === 'show' || (r.state === 'enter' && Math.hypot(r.x - off.x, r.z - off.z) < 9)) && off.state === 'run') { const n = norm(r.x - off.x, r.z - off.z); off.fx = n.x; off.fz = n.z; off.vx = off.vz = off.dvx = off.dvz = 0; } // v166: chi e' ammonito o espulso guarda sempre l'arbitro
   if (r.state === 'enter') {
     const tx = off.x + (r.x > off.x ? 1.4 : -1.4), tz = off.z;
     const d = Math.hypot(tx - r.x, tz - r.z);
@@ -1172,7 +1173,8 @@ const subNow = g => g.mode === 'restart' || g.mode === 'halftime';
 export function flushSubs(g) { if (subNow(g) && g.subQueue && g.subQueue.length) applySubs(g); }
 export function cancelSub(g, outId) { const k = g.subQueue.findIndex(q => q.outId === outId); if (k >= 0) { g.subQueue.splice(k, 1); return true; } return false; }
 // v70: sequenza del cambio: chi esce raggiunge la linea a meta' campo, cinque con chi entra, poi uno va in panchina e l'altro entra
-export const SUB_LINE = { x: -(HW + 0.25), zIn: 0.3, zOut: -0.3 }; // v91: vicini per l'abbraccio
+export const SUB_GAP = 3; // v166: coppie piu' larghe
+export const SUB_LINE = { x: -(HW + 0.25), zIn: 0.46, zOut: -0.46 }; // v91: vicini per l'abbraccio
 // v93: barella: due infermieri entrano, caricano l'infortunato e lo portano fuori; poi entra un sostituto (se ci sono cambi)
 function stepStretcher(g, dt) {
   const S = g.stretcher, v = g.players[S.id]; S.t += dt;
@@ -1203,7 +1205,7 @@ function updateSubSeq(g, dt, input) { // v110: tutti i cambi della stessa palla 
     return true; };
   if (!n) return done();
   const skip = input.fire && !g.prevFire; S.t += dt; S.T = (S.T || 0) + dt;
-  const off = j => (j - (n - 1) / 2) * 2.4; // posto di ogni coppia lungo la linea laterale
+  const off = j => (j - (n - 1) / 2) * SUB_GAP; // posto di ogni coppia lungo la linea laterale
   g.subBoard = { t: 0, team: list[0].team, pairs: list.map(o => [o.outNum, o.inNum]) };
   if (S.phase === 'start') {
     for (const q of g.players) { q.vx = q.vz = 0; q.dvx = q.dvz = 0; if (q.state !== 'down') q.state = 'run'; }
@@ -1437,6 +1439,7 @@ export function setupTraining(g, kind) {
 function trainNext(g) {
   const T = g.train; T.pT = 0; g.gkHold = null; g.kick.touched = true; for (const q of g.players) q.mood = null; g.hero = null;
   if (T.kind === 'fk') { const og = oppGoalZ(g, 0), a = g.teams[0].attack; setFreeKick(g, 0, (rnd() - 0.5) * 34, og - a * (19 + rnd() * 12)); }
+  else if (T.kind === 'ckl' || T.kind === 'ckr') { const end = Math.sign(oppGoalZ(g, 0)); setRestart(g, 'corner', 0, (T.kind === 'ckr' ? 1 : -1) * (HW - 0.3), end * (HL - 0.3)); } // v166: calci d'angolo da destra e da sinistra (si attacca verso l'alto)
   else if (T.kind === 'pk') setPenalty(g, 0);
   else if (T.kind === 'pkd') { g.cfg.pkGuide = true; setPenalty(g, 1); } /* v125: para i rigori: il portiere lo muovi solo tu, anche con l'opzione 'come SWOS' */
   else { const at = T.kind.startsWith('atk') ? 0 : 1, a = g.teams[at].attack, og = oppGoalZ(g, at), att = active(g).filter(p => p.team === at && p.role !== 'GK'), def = active(g).filter(p => p.team !== at && p.role !== 'GK');
@@ -1452,7 +1455,7 @@ function trainNext(g) {
 }
 function trainTick(g, dt) {
   const T = g.train; if (T.done) return;
-  const sp = T.kind === 'fk' || T.kind === 'pk' || T.kind === 'pkd', chal = !sp;
+  const ck = T.kind === 'ckl' || T.kind === 'ckr', sp = ck || T.kind === 'fk' || T.kind === 'pk' || T.kind === 'pkd', chal = !sp;
   if (chal && g.mode === 'play') { T.left -= dt; if (T.left <= 0) { T.left = 0; T.done = { win: T.kind.startsWith('def') ? T.clear > T.conc : T.goals >= (TRAIN[T.kind].goals || 0), tie: T.kind.startsWith('def') && T.clear === T.conc }; /* v127: la sfida in difesa la vince chi ha piu' punti */ g.events.push({ type: 'trainEnd', win: T.done.win }); return; } }
   if (g.mode === 'play') T.pT += dt;
   if (chal && g.mode === 'restart' && g.restart && g.restart.type === 'penalty' && !g.restart.train && !T.penDone) { /* v124: rigore concesso nella sfida: vale come gol di chi attacca */
@@ -1462,13 +1465,13 @@ function trainTick(g, dt) {
   if (chal && g.mode === 'play' && !T.stopAt) { const at = T.kind.startsWith('atk') ? 0 : 1; if (g.ball.z * g.teams[at].attack < 0) { T.stopAt = T.pT + 0.3; if (g.lastTouch && g.lastTouch.team !== at) { T.clear++; T.pt = true; g.events.push({ type: 'trainClear', mine: at === 1 }); } } }
   if (chal && g.mode === 'play' && !T.pt && g.gkHold && g.players[g.gkHold.id].team !== (T.kind.startsWith('atk') ? 0 : 1)) { T.pt = true; T.clear++; g.events.push({ type: 'trainClear', mine: T.kind.startsWith('def'), gk: true }); } // v127: presa del portiere: punto alla difesa
   /* v126: in difesa, palla portata o rilanciata oltre la meta' campo dai tuoi: punto tuo */ /* v124: palla oltre la meta' campo: azione finita */
-  if (sp && T.kind !== 'fk' && g.mode === 'play' && !T.stopAt && T.pT > 0.15 && g.lastTouch && g.players[g.lastTouch.id] && g.players[g.lastTouch.id].role === 'GK') { T.stopAt = T.pT + 1.4; T.touch = true; } /* v124: rigore parato o respinto: azione finita // v126: si lascia vedere la parata fino in fondo prima della dissolvenza */
+  if (sp && !ck && T.kind !== 'fk' && g.mode === 'play' && !T.stopAt && T.pT > 0.15 && g.lastTouch && g.players[g.lastTouch.id] && g.players[g.lastTouch.id].role === 'GK') { T.stopAt = T.pT + 1.4; T.touch = true; } /* v124: rigore parato o respinto: azione finita // v126: si lascia vedere la parata fino in fondo prima della dissolvenza */
   if (g.mode === 'goal' && !T.counted) { T.counted = true; const sc = g.lastGoalTeam ?? (g.score[0] + g.score[1] > (T.lastSum || 0) ? null : null);
     const s0 = g.score[0] - (T.s0 || 0), s1 = g.score[1] - (T.s1 || 0); T.s0 = g.score[0]; T.s1 = g.score[1];
     if (s0 > 0) T.goals++; if (s1 > 0) T.conc++;
     if (T.kind.startsWith('atk') && T.goals >= TRAIN[T.kind].goals) { T.done = { win: true }; g.events.push({ type: 'trainEnd', win: true }); return; }
   }
-  const end = (g.mode === 'goal' && g.modeT > 2.2) || (g.mode === 'restart' && g.restart && g.modeT > 0.2 && !g.restart.train) || (g.mode === 'play' && (g.gkHold && !(sp && T.kind !== 'fk') && g.modeT > 0.8 || (sp && T.pT > 6) || (T.stopAt && T.pT >= T.stopAt)));
+  const end = (g.mode === 'goal' && g.modeT > 2.2) || (g.mode === 'restart' && g.restart && g.modeT > 0.2 && !g.restart.train) || (g.mode === 'play' && (g.gkHold && !(sp && !ck && T.kind !== 'fk') && g.modeT > 0.8 || (sp && T.pT > 6) || (T.stopAt && T.pT >= T.stopAt)));
   if (end) { if (T.touch && !T.counted) T.saved++; T.counted = false; T.penDone = false; T.stopAt = 0; T.touch = T.pt = false; trainNext(g); }
 }
 export function step(g, input, dtReal) {
@@ -1484,9 +1487,9 @@ export function step(g, input, dtReal) {
   if (g.subBoard) { g.subBoard.t += dt; if (g.subBoard.t > 4) g.subBoard = null; }
   if (g.leavers && g.leavers.length) for (const L of g.leavers) {   // v61: chi esce cammina verso la panchina
     if (L.stage) continue;   // v70: aspetta il suo turno per il cinque
-    const via = L.x > -HW + 1.2 && Math.abs(L.z) > 1.6 ? { x: -HW + 2.5, z: 0 } : { x: L.tx, z: L.tz }; // v106: prima al centro davanti al tunnel
-    const dx = via.x - L.x, dz = via.z - L.z, d = Math.hypot(dx, dz) + (via.x !== L.tx ? 1 : 0);
-    if (d < 0.2) { L.done = true; continue; }
+    const via = L.x > -HW + 1.2 && Math.abs(L.z) > 1.6 ? { x: -HW + 2.5, z: 0 } : L.x > -HW - 2.6 && L.x < -HW + 1.2 ? { x: -HW - 3, z: (L.z > 0 ? 1 : -1) * Math.max(1.7, Math.abs(L.z)) } : { x: L.tx, z: L.tz }; // v166: si gira attorno al quarto uomo (prima lo si attraversava)  // v106: prima al centro davanti al tunnel
+    const dx = via.x - L.x, dz = via.z - L.z, d = Math.hypot(dx, dz) || 0.001;
+    if (d < 0.2 && via.x === L.tx) { L.done = true; continue; }
     const v = Math.min(d / dt, L.style === 'angry' ? 5.2 : 4.2); L.x += dx / d * v * dt; L.z += dz / d * v * dt; L.fx = dx / d; L.fz = dz / d; L.anim += dt * 4.2 * 1.6;
   }
   if (g.leavers) g.leavers = g.leavers.filter(L => !L.done);
@@ -1696,8 +1699,8 @@ function humanControl(g, inp, dt) {
       if (inRestart) {
         const t = g.restart.type, a = g.teams[p.team].attack;
         // direzioni assurde bloccate, come in SWOS
-        if ((t === 'throw' || t === 'corner') && inp.dx * Math.sign(b.x) > 0) ok = false;          // fuori dal campo
-        if (t === 'corner' && inp.dz * Math.sign(b.z) > 0) ok = false;
+        if ((t === 'throw' || t === 'corner') && inp.dx * Math.sign(b.x) > 0.1) ok = false;          // fuori dal campo v166: 0,1 e non 0: con la leva dritta restava un'inezia di errore e da destra la direzione veniva ignorata
+        if (t === 'corner' && inp.dz * Math.sign(b.z) > 0.1) ok = false;
         if (t === 'goalkick' && inp.dz * a < 0) ok = false;                                       // verso la propria porta
         if (t === 'throw' && !inp.dx && !inp.dz) ok = false;
       }
@@ -1871,12 +1874,14 @@ function placeRestart(g) {
 const sinceReady = g => g.restart ? g.modeT - g.restart.readyT : 0;
 
 
-// v87: angolo come in SWOS: anche con la leva dritta verso la porta la palla entra di ~12 gradi verso il campo
+// v87: angolo come in SWOS: anche con la leva dritta verso la porta la palla entra verso il campo
 // e cade a 5-9 m dalla linea davanti alla porta (prima viaggiava radente la linea e finiva in mano al portiere)
 function cornerBend(g, kdir) {
-  const into = -Math.sign(g.ball.z) || 1, ang = 0.21;
-  const r1 = rotate(kdir, ang), r2 = rotate(kdir, -ang);
-  return (r1.z * into > r2.z * into) ? r1 : r2;
+  // v166: come in SWOS (tabelle del calcio d'angolo): leva lungo la porta = 8,5 gradi verso il campo, leva in diagonale = 17-19 gradi (prima 57), leva lungo la linea laterale = 14 gradi verso il centro
+  const sx = -Math.sign(g.ball.x) || 1, sz = -Math.sign(g.ball.z) || 1, ax = Math.abs(kdir.x), az = Math.abs(kdir.z);
+  if (az > ax * 2.4) return norm(sx * 250, sz * 1000);
+  if (ax > az * 2.4) return norm(sx * 1000, sz * 150);
+  return norm(sx * 1000, sz * (sx > 0 && sz > 0 ? 300 : 350));
 }
 function afterRestartKick(g, type) {
   g.mode = 'play'; g.restart = null;
@@ -1925,8 +1930,8 @@ function soloInput(g, inp, dt) {
   if (lt.team === 0 && (g.passTo && g.passTo.id !== p.id || !g.passTo) && bs > 4) { callBall(); return mute(); }
   // 4. palla agli avversari o vagante: scivolata solo se ci arrivi davvero
   if (b.y < 1.8 && d > 0.8 && p.slideCool <= 0) {
-    for (let t = 0.04; t <= 0.4; t += 0.04) { const x = b.x + b.vx * t, z = b.z + b.vz * c.vScale * t, q = Math.hypot(x - p.x, z - p.z), run = c.slideSpeed * t - c.slideDecel * t * t / 2;
-      if (q <= run + 0.7) { const n = norm(x - p.x, z - p.z); if (hasDir && (n.x * inp.dx + n.z * inp.dz) / (Math.hypot(inp.dx, inp.dz) || 1) < 0.35) break; startSlide(g, p, n); p.slideHold = 0; return inp; } }
+    for (let t = 0.04; t <= 0.52; t += 0.04) { const x = b.x + b.vx * t, z = b.z + b.vz * c.vScale * t, q = Math.hypot(x - p.x, z - p.z), run = c.slideSpeed * t - c.slideDecel * t * t / 2;
+      if (q <= run + 1) { const n = norm(x - p.x, z - p.z); if (hasDir && (n.x * inp.dx + n.z * inp.dz) / (Math.hypot(inp.dx, inp.dz) || 1) < 0) break; /* v166: scivolata un po' piu' facile: da poco piu' lontano, basta non tenere la leva dalla parte opposta */ startSlide(g, p, n); p.slideHold = 0; return inp; } }
   }
   // 5. troppo lontano: niente gesto a vuoto; con la palla agli avversari chiedi il pressing a un compagno
   if (lt.team === 1) { const m = active(g).filter(q => q.team === 0 && q.role !== 'GK' && q.id !== p.id).sort((x, y) => dist2(x, b) - dist2(y, b))[1]; if (m) { s.press = 3; s.pressId = m.id; soloSay(g, 'PRESSA!', 'press'); } }
@@ -2106,7 +2111,7 @@ function soloFeed(g, p) { // decisione di un compagno col pallone (ogni ~0,3 s)
   return true;
 }
 // v132: il peso cambia parecchio durante la partita, e si vede: ogni cosa che fai lo alza o lo abbassa
-const SOLO_EV = { g: [0.2, 'GOL!'], a: [0.15, 'ASSIST!'], sot: [0.05, 'TIRO IN PORTA'], tk: [0.04, 'CONTRASTO VINTO'], pok: [0.02, 'PASSAGGIO RIUSCITO'], sv: [0.06, 'PARATA'], psv: [0.12, 'RIGORE PARATO!'], lo: [-0.025, 'PALLA PERSA'], fo: [-0.02, 'FALLO'], yc: [-0.05, 'AMMONITO'], rc: [-0.25, 'ESPULSO'], og: [-0.15, 'AUTOGOL'], pc: [-0.1, 'RIGORE CAUSATO'] };
+const SOLO_EV = { g: [0.2, 'GOL!'], a: [0.15, 'ASSIST!'], sot: [0.05, 'TIRO IN PORTA'], tk: [0.04, 'CONTRASTO VINTO'], pok: [0.02, 'PASSAGGIO RIUSCITO'], sv: [0.06, 'PARATA'], psv: [0.12, 'RIGORE PARATO!'], pw: [0.1, 'RIGORE PROCURATO!'], lo: [-0.025, 'PALLA PERSA'], fo: [-0.02, 'FALLO'], yc: [-0.05, 'AMMONITO'], rc: [-0.25, 'ESPULSO'], og: [-0.15, 'AUTOGOL'], pc: [-0.1, 'RIGORE CAUSATO'] };
 export function soloAdd(g, d, txt) { const s = g.solo; if (!s) return; s.w = clamp(s.w + d, 0.05, 1); s.fx = { d, txt, t0: g.time || 0, n: ((s.fx && s.fx.n) || 0) + 1 }; }
 function soloTrack(g) { // confronta i tuoi numeri con quelli di un attimo prima
   const s = g.solo, p = g.players[s.id], P = pst(g, p), q = s.was || (s.was = { ...P });
@@ -2148,7 +2153,7 @@ function goTo(g, p, x, z, speedFrac = 1) {
   if (C5 && !(g.mode === 'restart' && g.restart && g.restart.taker === p.id) && Math.hypot(x - g.ball.x, z - g.ball.z) > 1.5) { /* v122: calcio a 5: chi non va sul pallone resta dentro il campo (finivano fermi dietro la porta) */
     x = clamp(x, -HW + 0.8, HW - 0.8); z = clamp(z, -HL + 0.8, HL - 0.8); }
   const dx = x - p.x, dz = z - p.z, d = len(dx, dz);
-  if (d < 0.6) { p.dvx = p.dvz = 0; return; }
+  if (d < 0.6) { p.dvx = p.dvz = 0; if (p.role === 'GK' && !(g.gkHold && g.gkHold.id === p.id) && !(g.restart && g.restart.taker === p.id)) { const n = norm(g.ball.x - p.x, g.ball.z - p.z); if (n.x || n.z) { p.fx = n.x; p.fz = n.z; } } return; }
   const sp = Math.min(speedOf(g, p) * speedFrac * (p.team === 1 && p.id !== g.controlled ? AI_RUN[DL + 2] : 1), d * 3);
   p.dvx = dx / d * sp; p.dvz = dz / d * sp;
   p.fx = dx / d; p.fz = dz / d;
@@ -2595,9 +2600,9 @@ function gkCross(g, k, f) {
   while ((z - z0) * a > f && t < 3) { x += b.vx / 50; z += b.vz * c.vScale / 50; vy -= c.gravity / 50; y += vy / 50; t += 0.02; }
   return { x, y: Math.max(0, y), z, t };
 }
-function gkGo(k, x, z, sp) {
+function gkGo(k, x, z, sp, look) {
   const dx = x - k.x, dz = z - k.z, d = Math.hypot(dx, dz);
-  if (d < 0.15) { k.dvx = k.dvz = 0; return; }
+  if (d < 0.15) { k.dvx = k.dvz = 0; if (look) { const n = norm(look.x - k.x, look.z - k.z); k.fx = n.x; k.fz = n.z; } return; } // v166: arrivato al posto si gira verso la palla (restava di spalle)
   const v = Math.min(sp, d * 8);
   k.dvx = dx / d * v; k.dvz = dz / d * v; k.fx = dx / d; k.fz = dz / d;
 }
@@ -2611,7 +2616,7 @@ function gkSwos(g, k, dt) {
   const KSP = 1024 * SW_V;                                    // 13,3 m/s
   const halfway = () => ({ x: b.x / 2, z: z0 + a * fB / 2 });  // a meta' tra palla e porta, sulla linea palla-centro porta
   // fuori area, o palla giocata per ultimo da lui: piazzamento normale
-  if (!inBox || g.lastTouch.id === k.id) { gkGo(k, clamp(b.x * 0.16, -2.6, 2.6), z0 + a * 1.4, KSP * 0.9); return; }
+  if (!inBox || g.lastTouch.id === k.id) { gkGo(k, clamp(b.x * 0.16, -2.6, 2.6), z0 + a * 1.4, KSP * 0.9, b); return; }
   const def = gkCross(g, k, fK), notHigh = gkCross(g, k, 6 * SW_UY), strike = gkCross(g, k, 0);
   let dest = null, sp = KSP, save = false;
   // A. palla alta che ricade in area: esce se e' a meta' strada rispetto alla palla
