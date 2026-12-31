@@ -1,6 +1,57 @@
 // v136: inglese. I testi restano in italiano nel gioco; se la lingua e' l'inglese ogni scritta che compare sulla pagina viene tradotta al volo.
 // Righe «italiano=inglese»; {} = un pezzo qualsiasi (viene tradotto anche lui), {n} = un numero. Le maiuscole seguono l'originale.
 const TXT = `
+guarda la formazione avversaria=see the opposing line-up
+torna alla tua formazione=back to your line-up
+il numero a destra è il valore del giocatore.=the number on the right is the player's value.
+con cosa giochi?=what do you play with?
+si può cambiare quando vuoi in opzioni › comandi=you can change it any time in Options › Controls
+guarda i comandi disegnati=see the controls
+joystick o gamepad=joystick or gamepad
+levetta: muovi=stick: move
+tasto: passaggio, tenuto premuto = tiro=button: pass, hold = shoot
+start: pausa=start: pause
+leva a sinistra: muovi=stick on the left: move
+tiro: passaggio, tenuto premuto = tiro=SHOOT: pass, hold = shoot
+icone in alto: inquadratura e pausa=icons at the top: camera and pause
+frecce: muovi=arrows: move
+alt: passaggio, tenuto premuto = tiro=Alt: pass, hold = shoot
+ctrl: passaggio, tenuto premuto = tiro=Ctrl: pass, hold = shoot
+p pausa · c inquadratura · b panchina=P pause · C camera · B bench
+opzioni delle partite=match options
+inquadratura da dietro, vicina=camera: from behind, close
+quanti=how many
+riepilogo=summary
+quanti ne porti per ruolo?=how many do you take per position?
+{} di {}={} of {}
+almeno {}=at least {}
+avanti: portieri=next: goalkeepers
+avanti: difensori=next: defenders
+avanti: centrocampisti=next: midfielders
+avanti: attaccanti=next: forwards
+avanti: riepilogo=next: summary
+lista completa=full list
+centrali=central
+terzini=full-backs
+ali=wingers
+prendi i consigliati=take the suggested ones
+cambia qualcosa=change something
+nella pre-lista non ce ne sono altri=there are no more in the preliminary list
+sono {}: togline {}=they are {}: remove {}
+sono {}: ne mancano {}=they are {}: {} missing
+ne mancano {}={} missing
+togline {}=remove {}
+hai già scelto {} {}: togline uno=you already picked {} {}: remove one
+ruoli=positions
+terzino destro=right back
+difensore centrale=centre back
+terzino sinistro=left back
+ala destra=right winger
+ala sinistra=left winger
+gioca qui=play here
+impara, {}%=learn, {}%
+lo stai imparando, {}%=learning, {}%
+in allenamento puoi imparare un ruolo nuovo: sale un po' ogni settimana, di più se ti alleni forte e se è vicino al tuo. dai 30 anni in su l'esperienza ti porta ad arretrare.=in training you can learn a new position: it grows a little every week, more if you train hard and if it is close to yours. From 30 on, experience moves you further back.
 sprite d'epoca, registro di debug, prove=retro sprites, debug log, tests
 campo (cambiano scorrimento e rimbalzi della palla)=pitch (changes ball roll and bounce)
 rigori contro: scegli tu il lato del tuffo (leva a destra o a sinistra quando tira)=penalties against you: you choose the side of the dive (stick left or right when they shoot)
