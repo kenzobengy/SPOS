@@ -557,8 +557,8 @@ function applyPitchLook() {
     if (grassMesh.material.emissiveMap) { grassMesh.material.emissiveMap.dispose(); grassMesh.material.emissiveMap = null; }
     if (grassMesh.material.map) grassMesh.material.map.dispose();
     // v90b: niente griglia: solo un velo bianco quasi trasparente, sotto si vedono stelle e galassie
-    grassMesh.material.map = null; grassMesh.material.emissive.setHex(0xffffff); grassMesh.material.emissiveIntensity = 0.25;
-    grassMesh.material.color.setHex(0xffffff); grassMesh.material.transparent = true; grassMesh.material.opacity = 0.07; grassMesh.material.depthWrite = false; grassMesh.material.needsUpdate = true;
+    grassMesh.material.map = null; grassMesh.material.emissive.setHex(0x141a4a); grassMesh.material.emissiveIntensity = 0.7;
+    grassMesh.material.color.setHex(0x1a2050); grassMesh.material.transparent = true; grassMesh.material.opacity = 0.54; /* v168: velo blu scuro piu' coprente: galassie appena visibili sotto, giocatori e linee si leggono meglio */ grassMesh.material.depthWrite = false; grassMesh.material.needsUpdate = true;
     if (outerGrass) outerGrass.visible = false; return;
   }
   if (grassMesh.material.emissiveMap) { grassMesh.material.emissiveMap.dispose(); grassMesh.material.emissiveMap = null; grassMesh.material.emissive.setHex(0x000000); }
@@ -1511,7 +1511,7 @@ function pose(m, o) {
   const J = POSE_J(m);
   const prev = m.pp ? m.pp : null;
   poseTarget(m, o);
-  const special = o.state !== 'run' || (m.lastState && m.lastState !== 'run') || o.holding || o.throwin || o.raised || o.mood || o.sit || o.coach || o.board;
+  const special = o.state !== 'run' || (m.lastState && m.lastState !== 'run') || o.holding || o.throwin || o.raised || o.mood || o.react || o.sit || o.coach || o.board;
   if (prev && special) {
     const rate = o.state === 'dive' || o.state === 'slide' ? 22 : 13, k = 1 - Math.exp(-rate * poseDt);
     J.forEach((r, i) => { r.x = prev[i][0] + (r.x - prev[i][0]) * k; r.y = prev[i][1] + (r.y - prev[i][1]) * k; r.z = prev[i][2] + (r.z - prev[i][2]) * k; });
@@ -1586,6 +1586,15 @@ function poseTarget(m, o) {
     m.body.position.y = -0.4; m.body.rotation.x = 0.3;
     m.hips[0].rotation.x = m.hips[1].rotation.x = -0.15; m.knees[0].rotation.x = m.knees[1].rotation.x = 1.55;
     m.shoulders[0].rotation.set(-1.5, 0, 0.35); m.shoulders[1].rotation.set(-1.5, 0, -0.35); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -1.9; // mani sul viso
+  }
+  // v168: reazioni al cartellino (braccia sempre piegate e in movimento)
+  if (m.hr && !o.react) { m.hr = false; m.head.rotation.set(0, 0, 0); }
+  if (o.react) { const t = o.react.t, k = o.react.k, w = (o.speed || 0) >= 1, sn = Math.sin; m.hr = true; m.head.rotation.set(0, 0, 0);
+    if (k === 'calm') { m.head.rotation.x = 0.16 + Math.max(0, sn(t * 5)) * 0.22; } // annuisce e accetta
+    else if (k === 'sad') { m.head.rotation.x = 0.42; if (!w) { m.body.rotation.x = 0.1; m.shoulders[0].rotation.set(-2.45, 0, 0.5); m.shoulders[1].rotation.set(-2.45, 0, -0.5); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -1.75 + sn(t * 3) * 0.08; } } // mani nei capelli
+    else if (k === 'plead') { const q = sn(t * 6) * 0.16; m.head.rotation.z = sn(t * 3.2) * 0.16; m.shoulders[0].rotation.set(-0.45 + q, 0, -0.5); m.shoulders[1].rotation.set(-0.45 + q, 0, 0.5); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -1.15 - q; } // 'ma cosa ho fatto?'
+    else if (k === 'angry') { const q = sn(t * 8); m.head.rotation.y = sn(t * 4) * 0.4; m.body.rotation.x = Math.max(m.body.rotation.x, 0.12); m.shoulders[1].rotation.set(-0.95 + q * 0.4, 0, 0.35); m.elbows[1].rotation.x = -1.35 + q * 0.5; m.shoulders[0].rotation.set(0.35, 0, -0.45); m.elbows[0].rotation.set(-0.7, 0, 0.9); } // una mano sul fianco, l'altra che protesta
+    else { const q = sn(t * 9), z = sn(t * 4.5); m.head.rotation.y = sn(t * 7) * 0.5; m.head.rotation.x = -0.12; m.shoulders[0].rotation.set(-1.7 + q * 0.75, 0, -0.55); m.shoulders[1].rotation.set(-1.7 - q * 0.75, 0, 0.55); m.elbows[0].rotation.x = -1.1 - q * 0.4; m.elbows[1].rotation.x = -1.1 + q * 0.4; if (!w) { m.body.position.y += Math.abs(z) * 0.09; const l = z > 0 ? 0 : 1; m.hips[l].rotation.x = -0.75 * Math.abs(z); m.knees[l].rotation.x = 1.1 * Math.abs(z); } } // furioso: batte i piedi e agita le braccia
   }
   if (o.lean && Math.abs(o.lean) > 0.01) { m.body.rotation.z += o.lean * 0.12; m.body.position.y -= Math.abs(o.lean) * 0.05; const lk = o.lean > 0 ? 1 : 0; m.knees[lk].rotation.x += Math.abs(o.lean) * 0.5; m.hips[lk].rotation.x -= Math.abs(o.lean) * 0.25; }
   if (o.holding) { m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -1.2; m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.6; }
@@ -1971,11 +1980,13 @@ function spawnMeteor(cx, cz) {
   scene.add(g);
   LV.meteors.push({ g, rock, trail, x0: tx - dx, z0: tz - dz, y0: H, tx, tz, t: 0, T: 1.6 + Math.random() * 0.6 });
 }
-function impact(x, z) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 }));
+function bigMeteor(x, z, T) { spawnMeteor(x, z); const q = LV.meteors[LV.meteors.length - 1]; q.tx = x; q.tz = z; q.x0 = x + 26; q.z0 = z - 30; q.y0 = 55; q.T = T; q.big = true; q.rock.scale.setScalar(4.2); q.trail.forEach((s, i) => s.scale.setScalar(9 - i)); } // v168: il meteorite del terremoto
+let quakeT = 0;
+function impact(x, z, big) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(big ? 13 : 5, big ? 13 : 5), new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 }));
   m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * 6.28; m.position.set(x, 0.022, z); scene.add(m); LV.craters.push({ m, t: 0 });
-  for (let i = 0; i < 10; i++) spawnPuff(x + (Math.random() - 0.5) * 2, z + (Math.random() - 0.5) * 2, 0x4a3a34);
-  A.sBoom(); camShake = Math.max(camShake, 0.35);
+  for (let i = 0; i < (big ? 30 : 10); i++) spawnPuff(x + (Math.random() - 0.5) * (big ? 8 : 2), z + (Math.random() - 0.5) * (big ? 8 : 2), 0x4a3a34);
+  A.sBoom(); if (big) { quakeT = 1.5; setTimeout(() => A.sBoom(), 260); } else { camShake = Math.max(camShake, 0.35); buzz(14); } // v168: i piccoli restano di sfondo, con una vibrazione leggera
 }
 let camShake = 0;
 const torGroup = new THREE.Group(); scene.add(torGroup); torGroup.visible = false;
@@ -1996,7 +2007,7 @@ function updateLava(dt, cx, cz) {
     q.t += dt; const k = Math.min(1, q.t / q.T), x = q.x0 + (q.tx - q.x0) * k, z = q.z0 + (q.tz - q.z0) * k, y = q.y0 * (1 - k);
     q.rock.position.set(x, y + 0.4, z); q.rock.rotation.x += dt * 5; q.rock.rotation.y += dt * 3;
     q.trail.forEach((sp, i) => { const kk = Math.max(0, k - i * 0.025); sp.position.set(q.x0 + (q.tx - q.x0) * kk, q.y0 * (1 - kk) + 0.4, q.z0 + (q.tz - q.z0) * kk); sp.material.opacity = 1 - i / 8; });
-    if (k >= 1) { q.done = true; scene.remove(q.g); impact(q.tx, q.tz); }
+    if (k >= 1) { q.done = true; scene.remove(q.g); impact(q.tx, q.tz, q.big); }
   }
   LV.meteors = LV.meteors.filter(q => !q.done);
   for (const c of LV.craters) { c.t += dt; const k = Math.max(0, 1 - c.t / 16); c.m.material.color.setRGB(0.35 + 0.65 * k, 0.15 + 0.85 * k * k, 0.1 + 0.9 * k * k * k); c.m.material.opacity = Math.min(1, k * 3); if (c.t > 16) { scene.remove(c.m); c.m.material.dispose(); c.done = true; } } // la lava si asciuga: da gialla a rossa a crosta scura
@@ -4102,6 +4113,7 @@ function hud() {
     const key = g.teams[0].name + g.score + g.teams[1].name; if ($('clock').dataset.k !== key) { $('clock').dataset.k = key;
       const nc = [nameColors(TEAM_COLORS[0]), nameColors(TEAM_COLORS[1])]; void col; void col2; void ol;
       $('clock').innerHTML = `<span style="color:${nc[0].fg};${nameOutline(nc[0].ol, 0.8)}">${g.teams[0].name} ${g.score[0]}</span> <span style="color:#fff">-</span> <span style="color:${nc[1].fg};${nameOutline(nc[1].ol, 0.8)}">${g.score[1]} ${g.teams[1].name}</span>`; } void per; }
+  if (S.C5 && !g.train) { let f = document.getElementById('cfhud'); if (!f) { f = document.createElement('div'); f.id = 'cfhud'; document.querySelector('.hud').appendChild(f); } const n = g.cf && (g.half === 1 || g.cf.half !== 1) ? g.cf.n : [0, 0], t = `FALLI ${n[0]} - ${n[1]}`; if (f.textContent !== t) { f.textContent = t; f.classList.toggle('w', n[0] > 4 || n[1] > 4); } } // v168
   if (g.so) { const dots = t => g.so.kicks[t].map(k => k ? '●' : '○').join(''); $('score').textContent = `RIGORI ${g.so.goals[0]}-${g.so.goals[1]}  ${dots(0)} | ${dots(1)}`; } // v76: serie dei rigori
 }
 
@@ -4209,7 +4221,7 @@ function drawFrame(g = game) {
     const diving = p.role === 'GK' && (p.state === 'dive' || (p.state === 'down' && p.afterDive));
     const dsx = diving ? (p.diveDir || Math.sign(p.fx) || 1) : 0;
     m.dOff = (m.dOff || 0) + ((diving ? -dsx * 1.5 : 0) - (m.dOff || 0)) * Math.min(1, poseDt * 18);
-    m.root.position.set(p.x + m.dOff, 0, p.z);
+    m.root.position.set(p.x + m.dOff, p.ty || 0, p.z); // v168: sollevato dal tornado
     m.blob.position.set(p.x + 0.38, 0.015, p.z + 0.3); // ombra spostata in diagonale
     m.root.rotation.set(0, Math.atan2(p.fx, p.fz), 0);
     if (diving) m.root.rotation.y = Math.atan2(0, att);
@@ -4218,7 +4230,7 @@ function drawFrame(g = game) {
     if (g.mode === 'restart' && g.restart.type === 'throw' && !S.C5 && g.restart.taker === p.id && g.restart.placed && !g.restart.walk) { /* v104: le braccia si alzano solo sul punto di rimessa */ throwin = 1; throwVis = { id: p.id, t: performance.now() }; }
     else if (throwVis && throwVis.id === p.id && performance.now() - throwVis.t < 380) throwin = 0.001;
     const writhe = p.state === 'down' && p.hurt > 0 ? (Math.floor((g.time || 0) * 1000 / 280) % 2) : null; // v36: l'infortunato si contorce
-    const extra = { diveSide: diving ? -dsx * att : -Math.sign(p.vx * att || 1), holding: !diving && !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe, mood: p.mood, ph: p.id * 1.3, raised: p.five || false };
+    const extra = { diveSide: diving ? -dsx * att : -Math.sign(p.vx * att || 1), holding: !diving && !!(g.gkHold && g.gkHold.id === p.id), throwin, hurt: writhe, mood: p.mood, ph: p.id * 1.3, raised: p.five || false, react: p.react || null };
     if (settings.sprites === 'swos' && sprites[i]) {
       m.root.visible = false;
       if (show) updateSprite(sprites[i], p.x, p.z, p.fx, p.fz, p.state, p.anim, Math.hypot(p.vx, p.vz), { ...extra, diveSide: Math.sign(p.vx) || 1 });
@@ -4242,12 +4254,12 @@ function drawFrame(g = game) {
   const F = g.fref, r = g.ref || (g.bref ? { ...g.bref, state: g.bref.state === 'wait' || g.bref.state === 'pick' ? 'stand' : 'walk' } : F && !g.so && (g.mode !== 'halftime' || g.htBack) && g.mode !== 'fulltime' && F.x > -(HW + 6.2) ? { ...F, state: F.v > 0.4 ? 'walk' : 'stand', field: true } : null); // v106: al rientro esce dal tunnel
   refMesh.root.visible = !!r; refMesh.blob.visible = false;
   if (r) {
-    refMesh.root.position.set(r.x, 0, r.z); refMesh.blob.position.set(r.x + 0.15, 0.015, r.z + 0.1);
+    refMesh.root.position.set(r.x, r.ty || 0, r.z); refMesh.blob.position.set(r.x + 0.15, 0.015, r.z + 0.1);
     const walking = r.state !== 'show' && r.state !== 'stand' && !r.still;
     // v51: quando mostra il cartellino l'arbitro si gira verso di noi e lo alza bene in vista (prima era di profilo: una riga)
     const ry = r.state !== "show" ? Math.atan2(r.fx, r.fz) : Math.atan2(camera.position.x - r.x, camera.position.z - r.z);
     refMesh.root.rotation.set(0, ry, 0); tipsy(refMesh, 31);
-    pose(refMesh, { state: 'run', anim: intro && r.anim != null ? r.anim : (g.time || 0) * 6.25, /* v108: nell'ingresso in campo le gambe vanno col tempo del filmato */ speed: walking ? (r.field && r.v != null ? Math.max(2, r.v) : 6) : 0, raised: r.state === 'show' ? 'card' : false }); // v51: tempo di gioco: in pausa si ferma
+    pose(refMesh, { state: r.tw || r.down > 0 ? 'down' : 'run', anim: intro && r.anim != null ? r.anim : (g.time || 0) * 6.25, /* v108: nell'ingresso in campo le gambe vanno col tempo del filmato */ speed: walking ? (r.field && r.v != null ? Math.max(2, r.v) : 6) : 0, raised: r.state === 'show' ? 'card' : false }); // v51: tempo di gioco: in pausa si ferma
     tipsyRun(refMesh, 31, walking && r.state !== 'show' ? 5 : 0, (g.time || 0) * 6.25, false);
     { const wt = performance.now() / 1000 - whistleGT; // v105: fischio: mano alla bocca col gomito piegato e il braccio vicino al corpo, poi giu'
       if (wt > -0.05 && wt < 0.9 && r.state !== 'show') { const k = Math.min(1, Math.sin(Math.min(1, wt / 0.9) * Math.PI) * 1.6);
@@ -4345,6 +4357,10 @@ function handleEvents() {
     else if (e.type === 'shootout') { resize(); message(`CALCI DI RIGORE · INIZIA ${game.teams[e.first].name}`, 3); whistleEnd(); openSoOrder(); } // v115: prima scegli l'ordine dei rigoristi
     else if (e.type === 'sokick') { message(`RIGORE ${game.teams[e.team].name} · ${e.name}`, 2.2); }
     else if (e.type === 'soresult') { message(e.scored ? `GOL! ${e.goals[0]} - ${e.goals[1]}` : `SBAGLIATO! ${e.goals[0]} - ${e.goals[1]}`, 2); if (e.scored) { A.sNet(); A.crowdGoal(); } else A.crowdOoh(); }
+    else if (e.type === 'meteor') { bigMeteor(e.x, e.z, e.T); A.sWhoosh(); } // v168
+    else if (e.type === 'quake') { message('TERREMOTO!', 1.6); buzz([420, 70, 260, 60, 160]); }
+    else if (e.type === 'twister') { if (e.ref) message('L\'ARBITRO È FINITO NEL TORNADO!', 1.8); if (e.ball || e.id === game.controlled) buzz([30, 40, 30, 40, 30, 40, 30]); A.sWhoosh(); }
+    else if (e.type === 'cfoul') { if (e.libero) message('TIRO LIBERO!', 2.2); else if (e.n === 5) message(`QUINTO FALLO ${game.teams[e.team].name}: DAL PROSSIMO È TIRO LIBERO`, 2.8); }
     else if (e.type === 'tornado') { message('ATTENZIONE: TORNADO!', 2); A.sWind(); }
     else if (e.type === 'halftime') { message(`FINE ${e.half}° TEMPO`, 3); whistle('short'); whistle('long', 0.5); }
     else if (e.type === 'allIn' && !e.final) { if (rec) { recDownload(true); recStart(); } } // v94: registro del tempo salvato quando sono tutti nel tunnel (v38: uno per tempo)
@@ -4488,7 +4504,7 @@ function recordFrame() {
   recBuf.push({
     m: g.mode === 'restart' && g.restart ? g.restart.type : g.mode, // v127: per far partire i replay dal calcio piazzato
     ball: (bb => ({ x: bb.x, y: bb.y, z: bb.z, vx: bb.vx, vz: bb.vz }))(S.shownBall(g)),
-    ps: g.players.map(p => ({ x: p.x, z: p.z, fx: p.fx, fz: p.fz, vx: p.vx, vz: p.vz, state: p.state, anim: p.anim, off: p.off, hurt: p.hurt })),
+    ps: g.players.map(p => ({ x: p.x, z: p.z, fx: p.fx, fz: p.fz, vx: p.vx, vz: p.vz, state: p.state, anim: p.anim, off: p.off, hurt: p.hurt, ty: p.ty || 0, react: p.react ? { ...p.react } : null })),
     ref: g.ref ? { ...g.ref } : null, gkHold: g.gkHold ? { id: g.gkHold.id } : null,
     attack: g.teams.map(t => t.attack), controlled: g.controlled, minute: S.matchMinute(g),
   });
@@ -4724,7 +4740,7 @@ function replayView(R = replay) {
     ball: { x: L(A.ball.x, B.ball.x), y: L(A.ball.y, B.ball.y), z: L(A.ball.z, B.ball.z), vx: A.ball.vx, vz: A.ball.vz },
     players: game.players.map((p, k) => {
       const a = A.ps[k], b = B.ps[k];
-      return { id: p.id, team: p.team, role: p.role, num: p.num, name: p.name, x: L(a.x, b.x), z: L(a.z, b.z), fx: a.fx, fz: a.fz, vx: a.vx, vz: a.vz, state: a.state, anim: L(a.anim, b.anim), off: a.off };
+      return { id: p.id, team: p.team, role: p.role, num: p.num, name: p.name, x: L(a.x, b.x), z: L(a.z, b.z), fx: a.fx, fz: a.fz, vx: a.vx, vz: a.vz, state: a.state, anim: L(a.anim, b.anim), off: a.off, ty: L(a.ty || 0, b.ty || 0), react: a.react };
     }),
     ref: A.ref, gkHold: A.gkHold, teams: A.attack.map(att => ({ attack: att })), controlled: A.controlled, mode: 'replay',
   };
@@ -5219,7 +5235,7 @@ let slowK = 1; function frameBody(now) {
       const k = Math.min(1, game.modeT / 3); tgt = { x: -HW * 0.45 * k, y: 0, z: game.ball.z * (1 - k), vx: 0, vz: 0 };
     }
     updateCamera(dt, fadeLevel() > 0.95 || htSnap, tgt); htSnap = false;
-    const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); // v76: il meteorite fa tremare un po' l'immagine
+    const sh = camShake > 0.01 ? { x: (Math.random() - 0.5) * camShake, y: (Math.random() - 0.5) * camShake } : null; camShake *= Math.exp(-6 * dt); if (quakeT > 0 && !menuName) { quakeT -= dt; camShake = Math.max(camShake, 0.9 * Math.min(1, quakeT)); } /* v168 terremoto */ // v76: il meteorite fa tremare un po' l'immagine
     if (sh) { camera.position.x += sh.x; camera.position.y += sh.y; } const rcam = droneRender(dt); lastRcam = rcam; stadiumCull(rcam, rcam !== camera); if (LAB) { if (drone) { camDiagTail = 3; camDiag(rcam); } else if (camDiagTail > 0) { camDiagTail--; camDiag(rcam); } } /* v101: durante il volo tetto e tribune vicine sempre nascosti (lo sfarfallio era il doppio controllo, gia' tolto) */ /* v97: una sola volta per fotogramma (prima due: tribune e tetto accesi e spenti di continuo durante la gru) */ /* v96: in volo il tetto si nasconde solo quando la telecamera ci passa sopra */ renderer.render(scene, rcam); /* v91: in volo nasconde le tribune vicine (prima ci passava attraverso: il riquadro bianco e rosso) */ if (sh) { camera.position.x -= sh.x; camera.position.y -= sh.y; }
     if (xfadeSnap) { xfadeSnap = false; xfadeStart(); } // v106: fine del volo: l'ultima immagine del volo sfuma su quella nuova (niente scatto)
   } // a schermo nero la telecamera salta sul pallone

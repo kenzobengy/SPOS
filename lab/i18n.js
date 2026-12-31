@@ -1,6 +1,11 @@
 // v136: inglese. I testi restano in italiano nel gioco; se la lingua e' l'inglese ogni scritta che compare sulla pagina viene tradotta al volo.
 // Righe «italiano=inglese»; {} = un pezzo qualsiasi (viene tradotto anche lui), {n} = un numero. Le maiuscole seguono l'originale.
 const TXT = `
+terremoto!=earthquake!
+l'arbitro è finito nel tornado!=the referee is in the tornado!
+tiro libero!=direct free kick, no wall!
+quinto fallo {}: dal prossimo è tiro libero=fifth foul {}: next one is a free kick without a wall
+falli {} - {}=fouls {} - {}
 guarda la formazione avversaria=see the opposing line-up
 torna alla tua formazione=back to your line-up
 il numero a destra è il valore del giocatore.=the number on the right is the player's value.
