@@ -1,0 +1,1 @@
+t2 l/20250727/buildt 1 176 {"pitch":1,"introK":2,"camera":"tvnear","replay":false,"cutK":1}
