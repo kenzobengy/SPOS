@@ -3084,7 +3084,7 @@ function trainExit() { /* v125: uscendo dall'allenamento (Indietro o dalla pausa
   if (from === 'league' && league) showLeague(); else if (from === 'cup' && cup) showCup(); else showMenu('menu');
 }
 $('trback').addEventListener('click', trainExit);
-$('trexit').addEventListener('click', () => { if (rec && !rec.saved && rec.in && rec.in.length > 10) recDownload(true); trainExit(); });
+$('trexit').addEventListener('click', () => { if (rec && !rec.saved && rec.in && (rec.in.length > 10 || rec.note.length)) recDownload(true); trainExit(); });
 // ---------- v76: selezione squadre stile SWOS ----------
 const friendlySquad = {};   // v77: l'ultima formazione scelta per ogni squadra (amichevoli)
 let tsMode = 'friendly', tsSel = {};   // key -> 'cpu' (rossa) | 'me' (blu)
@@ -3970,12 +3970,12 @@ function cycleCamera() {
 $('cambtn').addEventListener('click', e => { e.stopPropagation(); $('cambtn').blur(); if (started && !menuName) cycleCamera(); });
 $('cambtn').addEventListener('pointerdown', e => e.stopPropagation());
 $('resume').addEventListener('click', resumeGame);
-$('restart').addEventListener('click', () => { if (rec && !rec.saved && rec.in.length > 10) recDownload(true); // v37: partita interrotta: salva prima di ricominciare
+$('restart').addEventListener('click', () => { if (rec && !rec.saved && (rec.in.length > 10 || rec.note.length)) recDownload(true); // v37: partita interrotta: salva prima di ricominciare
   const go = () => { freshMatch(); resumeGame(); message(`${game.teams[0].name} - ${game.teams[1].name} · CAMPO ${game.cfg.pitchType}`, 2.6); whistle('short', 0.3); };
   if (S.C5) { if (LU && LU.c5) { started = false; replay = null; document.body.classList.remove('replaying'); openLineup(); return; } go(); return; } /* v125: calcio a 5: si riparte dalla formazione (per cambiare qualche giocatore) */ /* v124: il campo si cambia dal menu' principale */
   openPitchSel(go, !!(match && match.cup)); });
 // v90: menu' principale separato dalla partita: si torna ad amichevole, coppa e opzioni
-$('tomenu').addEventListener('click', () => { if (rec && !rec.saved && rec.in && rec.in.length > 10) recDownload(true); started = false; replay = null; document.body.classList.remove('replaying'); showMenu('menu'); });
+$('tomenu').addEventListener('click', () => { if (rec && !rec.saved && rec.in && (rec.in.length > 10 || rec.note.length)) recDownload(true); started = false; replay = null; document.body.classList.remove('replaying'); showMenu('menu'); });
 $('optpause').addEventListener('click', () => { optionsReturn = 'pause'; showMenu('options'); });
 
 function startGame() {
@@ -5140,7 +5140,7 @@ function recDownload(auto) {
   const d = new Date(rec.startMs || Date.now()), pad = n => String(n).padStart(2, '0');
   const name = `SPOS_registro_T${rec.half || game.half}_${settings.platform}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
   rec.fine = fmtClock(Date.now());
-  const blob = new Blob([JSON.stringify(Object.assign({}, rec, { score: game.score, minute: S.matchMinute(game) }))], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(Object.assign({}, rec, { score: game.score, minute: S.matchMinute(game), allenamento: game.train ? game.train.kind : null }))], { type: 'application/json' });
   const file = new File([blob], name, { type: 'application/json' });
   // sul telefono, se possibile, apre la condivisione (WhatsApp, Drive, Claude...); altrimenti scarica il file
   if (!auto && settings.platform === 'touch' && navigator.canShare && navigator.canShare({ files: [file] })) {
