@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v169';
+export const VERSION = 'v170';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -936,7 +936,10 @@ function doKick(g, p, kind, power, dirIn, human, target) {
         }
         if (g.passTo.ctl == null) g.passTo.ctl = p.id;
       }
-    } else speed = 1792 * SW_V; // SWOS: passaggio senza compagno in quella direzione
+    } else {
+      speed = 1792 * SW_V; // SWOS: passaggio senza compagno in quella direzione
+      if (human && g.mode === 'restart' && g.restart && g.restart.type === 'corner') dir = cornerBend(g, dir); // v170: anche il colpetto dall'angolo segue la tabella dell'angolo
+    }
     // precisione del passaggio (solo il computer sbaglia, come in SWOS)
     if (!human) { const ps = sk(p, 'pas'); dir = rotate(dir, gauss() * aiErr(p, (1 - ps) * 0.12)); }
     // rimessa laterale: colpetto = passaggio con le mani; tenuto = lancio lungo come un calcio (SWOS)
@@ -1484,7 +1487,7 @@ export function setupTraining(g, kind) {
 function trainNext(g) {
   const T = g.train; T.pT = 0; g.gkHold = null; g.kick.touched = true; for (const q of g.players) q.mood = null; g.hero = null;
   if (T.kind === 'fk') { const og = oppGoalZ(g, 0), a = g.teams[0].attack; setFreeKick(g, 0, (rnd() - 0.5) * 34, og - a * (19 + rnd() * 12)); }
-  else if (T.kind === 'ckl' || T.kind === 'ckr') { const end = Math.sign(oppGoalZ(g, 0)); setRestart(g, 'corner', 0, (T.kind === 'ckr' ? 1 : -1) * (HW - 0.3), end * (HL - 0.3)); } // v166: calci d'angolo da destra e da sinistra (si attacca verso l'alto)
+  else if (T.kind === 'ckl' || T.kind === 'ckr') { const end = Math.sign(oppGoalZ(g, 0)); setRestart(g, 'corner', 0, (T.kind === 'ckr' ? 1 : -1) * (HW - CKX()), end * (HL - CKZ())); } // v166: calci d'angolo da destra e da sinistra (si attacca verso l'alto)
   else if (T.kind === 'pk') setPenalty(g, 0);
   else if (T.kind === 'pkd') { g.cfg.pkGuide = true; setPenalty(g, 1); } /* v125: para i rigori: il portiere lo muovi solo tu, anche con l'opzione 'come SWOS' */
   else { const at = T.kind.startsWith('atk') ? 0 : 1, a = g.teams[at].attack, og = oppGoalZ(g, at), att = active(g).filter(p => p.team === at && p.role !== 'GK'), def = active(g).filter(p => p.team !== at && p.role !== 'GK');
@@ -1923,12 +1926,43 @@ const sinceReady = g => g.restart ? g.modeT - g.restart.readyT : 0;
 // v87: angolo come in SWOS: anche con la leva dritta verso la porta la palla entra verso il campo
 // e cade a 5-9 m dalla linea davanti alla porta (prima viaggiava radente la linea e finiva in mano al portiere)
 function liberoDir(g, p, dir) { const og = oppGoalZ(g, p.team), side = Math.abs(dir.x) > 0.3 ? Math.sign(dir.x) : 0; return norm(side * (PITCH.goalW / 2 - 0.35) - g.ball.x, (og - g.ball.z) / g.cfg.vScale); } // v168: tiro libero: come sul rigore la leva sceglie l'angolo
+const CKX = () => C5 ? 0.3 : 0.65, CKZ = () => C5 ? 0.3 : 0.8; // v170: pallone nella lunetta come in SWOS (prima 30 cm dalle righe: gli effetti bassi uscivano subito)
 function cornerBend(g, kdir) {
   // v166: come in SWOS (tabelle del calcio d'angolo): leva lungo la porta = 8,5 gradi verso il campo, leva in diagonale = 17-19 gradi (prima 57), leva lungo la linea laterale = 14 gradi verso il centro
   const sx = -Math.sign(g.ball.x) || 1, sz = -Math.sign(g.ball.z) || 1, ax = Math.abs(kdir.x), az = Math.abs(kdir.z);
-  if (az > ax * 2.4) return norm(sx * 250, sz * 1000);
-  if (ax > az * 2.4) return norm(sx * 1000, sz * 150);
-  return norm(sx * 1000, sz * (sx > 0 && sz > 0 ? 300 : 350));
+  if (C5) return az > ax * 2.4 ? norm(sx * 250, sz * 1000) : ax > az * 2.4 ? norm(sx * 1000, sz * 150) : norm(sx * 1000, sz * (sx > 0 && sz > 0 ? 300 : 350));
+  // v170: pendenze misurate facendo battere al motore originale tutte le combinazioni (arrotonda gli angoli: 6 gradi e non 8,5 lungo la porta)
+  const i = (sz > 0 ? 0 : 2) + (sx > 0 ? 0 : 1);
+  if (az > ax * 2.4) return norm(sx * [0.1835, 0.196, 0.181, 0.194][i], sz);
+  if (ax > az * 2.4) return norm(sx, sz * [0.108, 0.107, 0.118, 0.117][i]);
+  return norm(sx, sz * [0.237, 0.27, 0.29, 0.287][i]);
+}
+// v170: effetto del computer come in SWOS (§16.6): meta' delle volte, a ogni aggiornamento, la leva sta sul tiro; appena si sposta il lato resta quello
+function aiLever(k) {
+  const a = k.ai, on = a.spin && k.spinT >= a.u0;
+  return on ? (k.d8 + a.spin * (a.str + 1) + 8) & 7 : a.str === 1 ? -1 : k.d8;
+}
+const aiU0 = () => { let u = 0; while (u < 9 && rnd() < 0.5) u++; return u; };
+function aiSpin(g, d8, spin, str, u0) { g.kick.ai = { spin, str, u0 }; g.kick.d8 = d8; g.kick.spinT = 0; g.kick.spinAcc = 0; }
+// direzione di partenza perche' il pallone, curvando, arrivi nel punto voluto
+function curveAim(g, tx, tz, spin, u0, speed) {
+  const vs = g.cfg.vScale, X = tx - g.ball.x, Z = (tz - g.ball.z) / vs, D = Math.hypot(X, Z), a0 = Math.atan2(Z, X), d8 = dir8(X / D, Z / D);
+  const i = d8 * 4 + (((d8 - (d8 + spin)) & 7) < 4 ? 0 : 2), m = SW_U * g.cfg.curve / 24; let a = a0;
+  for (let n = 0; n < 6; n++) {
+    let x = 0, z = 0, ex = Math.cos(a) * 1000 * SW_U, ez = Math.sin(a) * 1000 * SW_U;
+    for (let u = 0; u < 60 && Math.hypot(x, z) < D; u++) {
+      if (u < 10 && u >= u0) { ex += SW_KICK_SPIN[i] * SW_SPIN_MULT[u] * m; ez += SW_KICK_SPIN[i + 1] * SW_SPIN_MULT[u] * m; }
+      const h = Math.hypot(ex - x, ez - z), st = Math.min(speed * 0.04, D); x += (ex - x) / h * st; z += (ez - z) / h * st;
+    }
+    let e = Math.atan2(z, x) - a0; e = Math.atan2(Math.sin(e), Math.cos(e)); a -= e;
+  }
+  return { dir: { x: Math.cos(a), z: Math.sin(a) }, d8 };
+}
+function aiCross(g, p, tx, tz, speed, dir) {
+  const spin = rnd() < 0.5 ? 0 : rnd() < 0.5 ? -1 : 1, u0 = spin ? aiU0() : 0, cv = spin ? curveAim(g, tx, tz, spin, u0, speed) : null;
+  if (cv) { p.fx = cv.dir.x; p.fz = cv.dir.z; }
+  doKick(g, p, 'cross', speed, cv ? cv.dir : dir, false);
+  if (cv) aiSpin(g, cv.d8, spin, 0, u0);
 }
 function afterRestartKick(g, type) {
   g.mode = 'play'; g.restart = null;
@@ -2352,7 +2386,7 @@ function aiWithBall(g, p) {
       const dist = Math.hypot(tx - b.x, (tz - b.z) / c.vScale);
       const flight = 2 * c.crossVy / c.gravity;
       p.fx = dir.x; p.fz = dir.z;
-      doKick(g, p, 'cross', dist / flight + c.ballAirFric * flight / 2, dir, false);
+      aiCross(g, p, tx, tz, dist / flight + c.ballAirFric * flight / 2, dir); // v170: anche con l'effetto
       return;
     }
     if ((oppAhead && rnd() < 0.45) || rnd() < 0.04 || stuck) {
@@ -2449,8 +2483,8 @@ function aiRestartKick(g, p) {
   const t = soloWants(g, p, 34) || helper || bestForwardMate(g, p) || findPassTarget(g, p, { x: p.fx, z: p.fz }, 80);
   let kind = type === 'throw' && !C5 ? 'throw' : 'pass';
   let dir = t ? norm(t.x - p.x, t.z - p.z) : { x: p.fx, z: p.fz };
-  let power = 0, spin = 0;
-  if (type === 'corner') { kind = 'shot'; power = 0.35 + rnd() * 0.3; dir = norm(-g.ball.x * 0.85, (og - g.ball.z - Math.sign(og) * 9) / g.cfg.vScale); }
+  let power = 0, raw = null, fk = null;
+  if (type === 'corner') { kind = 'shot'; power = 0.35 + rnd() * 0.3; if (C5) dir = norm(-g.ball.x * 0.85, (og - g.ball.z - Math.sign(og) * 9) / g.cfg.vScale); else { raw = { x: -Math.sign(g.ball.x) || 1, z: 0 }; dir = cornerBend(g, raw); } /* v170: come il computer di SWOS: lungo la porta, dritto sul primo palo o con l'effetto a uscire verso il dischetto */ }
   if (type === 'goalkick') { // v33: come in SWOS il portiere del computer rinvia quasi sempre lungo; corto solo se il compagno e' libero
     const free = t && Math.hypot(t.x - p.x, t.z - p.z) < 22 && nearestOpponent(g, t).d > 81;
     if (helper && nearestOpponent(g, helper).d > 9) kind = 'pass';          // il compagno venuto incontro: passaggio corto
@@ -2470,15 +2504,13 @@ function aiRestartKick(g, p) {
     kind = 'shot'; power = 0.55 + rnd() * 0.25;
     const far = g.ball.x > 0 ? -1 : 1;
     dir = norm(far * (PITCH.goalW / 2 - 0.4) - g.ball.x * 0.25 + far * 2.5, (og - g.ball.z) / g.cfg.vScale);
-    spin = 1; // curva verso il centro della porta (segno calcolato dopo il calcio)
+    { const u0 = aiU0(), s = rnd() < 0.5 ? -1 : 1, k = (og - g.ball.z) / g.cfg.vScale / dir.z, cv = curveAim(g, g.ball.x + dir.x * k, og, s, u0, 2208 * SW_V); fk = { u0, s, d8: cv.d8 }; dir = cv.dir; } // v170: con l'effetto, attorno alla barriera
   }
   p.fx = dir.x; p.fz = dir.z;
   doKick(g, p, kind, power, dir, false, kind === 'pass' || kind === 'throw' ? t : null);
   if (type === 'penalty') g.kick.penalty = true;
-  if (spin) {
-    const want = -Math.sign(g.ball.x + dir.x * 20 || 1); // verso x = 0
-    g.ball.spin = 7 * want * Math.sign(g.kick.perp.x || 1);
-  }
+  if (raw) aiSpin(g, dir8(raw.x, raw.z), rnd() < 0.55 ? 0 : (raw.x > 0 ? 1 : -1) * (og < 0 ? 1 : -1), 1, aiU0());
+  if (fk) aiSpin(g, fk.d8, fk.s, 0, fk.u0);
   afterRestartKick(g, type);
 }
 
@@ -3066,7 +3098,7 @@ function moveBall(g, inp, dt) {
     k.spinAcc += dt;
     while (k.spinAcc >= 0.04 && k.spinT >= 0) {
       k.spinAcc -= 0.04;
-      const lever = dir8(inp.dx, inp.dz);
+      const lever = k.ai ? aiLever(k) : dir8(inp.dx, inp.dz);
       const diff = lever >= 0 ? ((k.d8 - lever) & 7) : -1;
       if (!k.side && diff > 0 && diff !== 4) k.side = diff < 4 ? 1 : 2;
       if (k.side) {
@@ -3240,7 +3272,7 @@ function checkBallOut(g) {
     const sx = Math.sign(b.x) || 1;
     saveOutBall(g, b);
     if (g.lastTouch.team === defending) {
-      setRestart(g, 'corner', 1 - defending, sx * (HW - 0.3), end * (HL - 0.3));
+      setRestart(g, 'corner', 1 - defending, sx * (HW - CKX()), end * (HL - CKZ()));
       g.stats[1 - defending].corners++;
     } else {
       setRestart(g, 'goalkick', defending, sx * (PITCH.smallW / 2 - 0.6), end * (HL - PITCH.smallD + 0.3));
