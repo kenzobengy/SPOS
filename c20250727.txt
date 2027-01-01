@@ -1,0 +1,23 @@
+Unable to find image 'devkitpro/devkitppc:20250727' locally
+20250727: Pulling from devkitpro/devkitppc
+59e22667830b: Pulling fs layer
+74701f26999d: Pulling fs layer
+ea5d3216df1f: Pulling fs layer
+ddfb5257c5ce: Pulling fs layer
+ddfb5257c5ce: Waiting
+ea5d3216df1f: Verifying Checksum
+ea5d3216df1f: Download complete
+59e22667830b: Verifying Checksum
+59e22667830b: Download complete
+74701f26999d: Verifying Checksum
+74701f26999d: Download complete
+59e22667830b: Pull complete
+ddfb5257c5ce: Verifying Checksum
+ddfb5257c5ce: Download complete
+74701f26999d: Pull complete
+ea5d3216df1f: Pull complete
+ddfb5257c5ce: Pull complete
+Digest: sha256:9652024feaa48256c2471840bdc829dc3c88171153f595f6be2afba678a47767
+Status: Downloaded newer image for devkitpro/devkitppc:20250727
+-rw-r--r-- 1 root root 1837472 Jan  1 11:58 build/boot.dol
+-rw-r--r-- 1 root root 1838432 Jan  1 11:58 buildt/boot.dol

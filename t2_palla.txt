@@ -1,0 +1,5 @@
+quadri 83, oltre 16 ms 0, oltre 33 ms 0
+tempi: boot 28.4 ms (max 57, lenti 1 su 2) · menu 1.5 ms (max 42, lenti 2 su 238) · teams 1.8 ms (max 13, lenti 0 su 230) · setup 1.7 ms (max 13, lenti 0 su 130) · pick 1.3 ms (max 2, lenti 0 su 70) · lineup 5.9 ms (max 8, lenti 0 su 70) · load 62.0 ms (max 118, lenti 1 su 2) · ingresso 7.1 ms (max 121, lenti 3 su 1185) · partita 8.3 ms (max 10, lenti 0 su 83)
+4.48 Ghiacciato | pass di Keohane, tasto 0.15 s, velocita 23.2, senza compagno, croce 1,0 | 60 fps   8.7 ms (max 9) | pile 50%, senza segnale 0 ms
+quadri 740, oltre 16 ms 8, oltre 33 ms 1
+tempi: bench 5.2 ms (max 30, lenti 1 su 350) · partita 9.8 ms (max 142, lenti 8 su 740)

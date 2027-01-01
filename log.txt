@@ -1,0 +1,24 @@
+
+(flatpak run:4220): dconf-CRITICAL **: 11:59:39.676: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+
+(flatpak run:4220): dconf-CRITICAL **: 11:59:39.676: unable to create file '/run/user/1001/dconf/user': Permission denied.  dconf will not work properly.
+Call to org.freedesktop.portal.Settings.ReadAll failed QDBusError("org.freedesktop.DBus.Error.Disconnected", "Not connected to D-Bus server")
+total 21248
+drwxr-xr-x 2 runner runner     4096 Jan  1 11:59 .
+drwxr-xr-x 9 runner runner     4096 Jan  1 11:59 ..
+-rw-r--r-- 1 runner runner     4876 Jan  1 11:59 ID-boot_2027-01-01_11-59-41_dspdump.wav
+-rw-r--r-- 1 runner runner 10866688 Jan  1 12:02 ID-boot_2027-01-01_11-59-41_dspdump1.wav
+-rw-r--r-- 1 runner runner 10874880 Jan  1 12:02 ID-boot_2027-01-01_11-59-41_dtkdump.wav
+== t2
+motore pronto
+video: 480i 60 Hz, pal 1, 60hz 1, prog 0, cavo 0, 16:9 1, schermo 0xc046a260 0xc051e2a0, coda 0x805d22e0, pixel 10801080 207f1f79, vuoti 0 0 su 1584, VI 0001 0046a260 0046a760 clk 0000, arene 0x80dac000 0x817feff0 0x90002000 0x921c6f60
+primo disegno...
+disegni fatti: 1
+video: 480i 60 Hz, pal 1, 60hz 1, prog 0, cavo 0, 16:9 1, schermo 0xc051e2a0 0xc046a260, coda 0x805d22e0, pixel 10801080 207f1f79, vuoti 0 0 su 1584, VI 0001 0046a260 0046a760 clk 0000, arene 0x810e6000 0x817feff0 0x90002000 0x921c6f60
+disegni fatti: 2
+video: 480i 60 Hz, pal 1, 60hz 1, prog 0, cavo 0, 16:9 1, schermo 0xc046a260 0xc051e2a0, coda 0x805d22e0, pixel 10801080 207f1f79, vuoti 0 0 su 1584, VI 0001 0051e2a0 0051e7a0 clk 0000, arene 0x810e6000 0x817feff0 0x90002000 0x921c6f60
+tentativo 0: punti disegnati 2465
+uscita: gioco fermo
+uscita: musica ferma
+uscita: audio chiuso
+ [ \ ] ^ _
