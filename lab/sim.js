@@ -2,7 +2,7 @@
 // Coordinate in metri: x = larghezza campo (-34..34), z = lunghezza (-52.5..52.5), y = altezza.
 // Sullo schermo "su" corrisponde a z negativo.
 
-export const VERSION = 'v175';
+export const VERSION = 'v176';
 
 // v117: calcio a 5 indoor: la pagina si ricarica con il campo piccolo (le misure del campo si fissano all'avvio)
 export const C5 = !!(typeof globalThis !== 'undefined' && globalThis.SPOS_C5);
@@ -1195,7 +1195,7 @@ export const SUB_LINE = { x: -(HW + 0.25), zIn: 0.46, zOut: -0.46 }; // v91: vic
 function stepStretcher(g, dt) {
   const S = g.stretcher, v = g.players[S.id]; S.t += dt;
   for (const q of g.players) { q.vx = q.vz = q.dvx = q.dvz = 0; if (q.state !== 'down') q.state = 'run'; }
-  if (!S.T1) { const d = Math.hypot(v.x - S.sx, v.z - S.sz); S.T1 = Math.max(1.4, d / 7); S.T2 = S.T1 + 1.3; S.T3 = S.T2 + Math.max(1.6, d / 5.5); } // tempi decisi all'inizio
+  if (!S.T1) { const d = Math.hypot(v.x - S.sx, v.z - S.sz); S.T1 = Math.max(1.4, d / 7); S.T2 = S.T1 + 2.6; /* v176: la barella si abbassa accanto, lo caricano e la rialzano */ S.T3 = S.T2 + Math.max(1.6, d / 5.5); } // tempi decisi all'inizio
   const T1 = S.T1, T2 = S.T2, T3 = S.T3;
   const lerp = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
   if (S.t < T1) { S.phase = 'come'; S.x = lerp(S.sx, v.x + 0.5, S.t / T1); S.z = lerp(S.sz, v.z, S.t / T1); }
@@ -1550,7 +1550,7 @@ export function step(g, input, dtReal) {
   if (g.outBall && g.mode === 'restart') moveOutBall(g, dt); else g.outBall = null;
   g.time = (g.time || 0) + dt;
   if (g.gkBeaten && (g.gkBeaten.t -= dt) <= 0) g.gkBeaten = null;
-  if (g.subBoard) { g.subBoard.t += dt; if (g.subBoard.t > 4) g.subBoard = null; }
+  if (g.subBoard) { g.subBoard.t += dt; if (g.subBoard.t > Math.max(4, g.subBoard.pairs.length * 1.6)) g.subBoard = null; }
   if (g.leavers && g.leavers.length) for (const L of g.leavers) {   // v61: chi esce cammina verso la panchina
     if (L.stage) continue;   // v70: aspetta il suo turno per il cinque
     const via = L.x > -HW + 1.2 && Math.abs(L.z) > 1.6 ? { x: -HW + 2.5, z: 0 } : L.x > -HW - 2.6 && L.x < -HW + 1.2 ? { x: -HW - 3, z: (L.z > 0 ? 1 : -1) * Math.max(1.7, Math.abs(L.z)) } : { x: L.tx, z: L.tz }; // v166: si gira attorno al quarto uomo (prima lo si attraversava)  // v106: prima al centro davanti al tunnel

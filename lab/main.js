@@ -1624,7 +1624,7 @@ function poseTarget(m, o) {
     m.shoulders[0].rotation.set(-0.75, 0, 0.12); m.shoulders[1].rotation.set(-0.75, 0, -0.12); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.35;
   }
   if (o.coach) { m.shoulders[0].rotation.set(-0.72, 0, 0.5); m.shoulders[1].rotation.set(-0.68, 0, -0.5); m.elbows[0].rotation.x = -1.95; m.elbows[1].rotation.x = -2.05; } // v105: braccia conserte davanti alla giacca (si vedono)
-  if (o.board) { m.shoulders[0].rotation.set(-2.7, 0, 0.25); m.shoulders[1].rotation.set(-2.7, 0, -0.25); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.3; }
+  if (o.board) { const k = +o.board; m.shoulders[0].rotation.set(-0.55 - 2.15 * k, 0, 0.2 + 0.05 * k); m.shoulders[1].rotation.set(-0.55 - 2.15 * k, 0, -0.2 - 0.05 * k); m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.9 + 0.6 * k; }
 }
 
 // ---------- pallone ----------
@@ -1691,14 +1691,14 @@ function paintBenches() { for (let t = 0; t < 2; t++) { const k = TEAM_COLORS[t]
 })();
 const fourth = makePlayerMesh({ id: 5, role: 'REF', team: 0, num: 0, hairStyle: 'short' }, { shirt: REF_SH, shorts: 0x161616, socks: REF_SO });
 fourth.root.visible = fourth.blob.visible = false;
-const boardCv = document.createElement('canvas'); boardCv.width = 192; boardCv.height = 256;
-const boardTex = new THREE.CanvasTexture(boardCv);
-const subBoardMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.9), new THREE.MeshBasicMaterial({ map: boardTex, side: THREE.DoubleSide }));
+const boardCv = document.createElement('canvas'); boardCv.width = 384; boardCv.height = 168; // v176: tabella orizzontale
+const boardTex = new THREE.CanvasTexture(boardCv); boardTex.colorSpace = THREE.SRGBColorSpace;
+const subBoardMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.53), new THREE.MeshBasicMaterial({ map: boardTex, side: THREE.DoubleSide }));
 subBoardMesh.visible = false; scene.add(subBoardMesh);
-let boardKey = '', stopBoard = null;
+let boardKey = '', stopBoard = null, boardT0 = -1;
 function drawStopBoard(n) { // v105: tabella del recupero: +N in verde
-  const c = boardCv.getContext('2d'); c.fillStyle = '#111'; c.fillRect(0, 0, 192, 256); c.strokeStyle = '#555'; c.lineWidth = 6; c.strokeRect(3, 3, 186, 250);
-  c.font = 'bold 110px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowBlur = 14; c.shadowColor = '#2aff5a'; c.fillStyle = '#3bff6a'; c.fillText('+' + n, 96, 128); c.shadowBlur = 0; boardTex.needsUpdate = true; }
+  const c = boardCv.getContext('2d'); c.fillStyle = '#111'; c.fillRect(0, 0, 384, 168); c.strokeStyle = '#555'; c.lineWidth = 6; c.strokeRect(3, 3, 378, 162);
+  c.font = 'bold 130px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowBlur = 14; c.shadowColor = '#2aff5a'; c.fillStyle = '#3bff6a'; c.fillText('+' + n, 192, 90); c.shadowBlur = 0; boardTex.needsUpdate = true; }
 // v105: guardalinee: uno per fascia, ognuno sulla sua meta' campo, all'altezza del penultimo difensore (o della palla, se e' piu' avanti)
 const lineFlagMat = new THREE.MeshBasicMaterial({ color: 0xffd21a, side: THREE.DoubleSide });
 const linesmen = [0, 1].map(i => { const m = makePlayerMesh({ id: 50 + i, role: 'REF', team: 0, num: 0, hairStyle: i ? 'buzz' : 'short' }, { shirt: REF_SH, shorts: 0x161616, socks: REF_SO });
@@ -1739,15 +1739,11 @@ function drawLinesmen(g, on) {
     const cm = crewMove(g, { x: L.side * (HW + 1.1), z: L.z }, 1.5 + (L.side > 0 ? 0.5 : 0), 7.5, true); if (cm) crewApply(L.m, cm, 7.5);
   }
 }
-function drawSubBoard(pairs) {
-  // v90: tabella verticale: in alto chi esce (rosso), sotto chi entra (verde)
-  const c = boardCv.getContext('2d'), n = pairs.length, cw = 192 / n;
-  c.fillStyle = '#111'; c.fillRect(0, 0, 192, 256); c.strokeStyle = '#555'; c.lineWidth = 6; c.strokeRect(3, 3, 186, 250);
-  c.font = `bold ${Math.round(Math.min(cw * 0.75, 100))}px monospace`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  pairs.forEach(([o, i], k) => { const x = cw * (k + 0.5);
-    c.shadowBlur = 14; c.shadowColor = '#ff2a2a'; c.fillStyle = '#ff3b3b'; c.fillText(String(o), x, 72);
-    c.shadowColor = '#2aff5a'; c.fillStyle = '#3bff6a'; c.fillText(String(i), x, 186); c.shadowBlur = 0; });
-  boardTex.needsUpdate = true;
+function drawSubBoard([o, i]) { // v176: orizzontale, una coppia alla volta: freccia rossa verso l'esterno e chi esce, chi entra e freccia verde
+  const c = boardCv.getContext('2d'); c.fillStyle = '#111'; c.fillRect(0, 0, 384, 168); c.strokeStyle = '#555'; c.lineWidth = 6; c.strokeRect(3, 3, 378, 162); c.beginPath(); c.moveTo(192, 14); c.lineTo(192, 154); c.lineWidth = 3; c.stroke();
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowBlur = 12;
+  const half = (n, x, ax, d, col) => { c.shadowColor = c.fillStyle = col; c.font = 'bold 104px monospace'; c.fillText(String(n), x, 90, 122); c.beginPath(); c.moveTo(ax + d * 20, 84); c.lineTo(ax - d * 4, 56); c.lineTo(ax - d * 4, 74); c.lineTo(ax - d * 20, 74); c.lineTo(ax - d * 20, 94); c.lineTo(ax - d * 4, 94); c.lineTo(ax - d * 4, 112); c.closePath(); c.fill(); };
+  half(o, 120, 34, -1, '#ff3b3b'); half(i, 264, 350, 1, '#3bff6a'); c.shadowBlur = 0; boardTex.needsUpdate = true;
 }
 function buildBenchFigures() {
   for (let t = 0; t < 2; t++) {
@@ -1884,16 +1880,19 @@ function drawBench(g) {
   // quarto uomo con la tabella luminosa
   // v105: il quarto uomo sta sempre tra le panchine; alza la tabella nei cambi e a fine tempo col recupero
   const stb = stopBoard && performance.now() / 1000 - stopBoard.t0 < 4.5 ? stopBoard : null;
+  if (!g.subBoard) boardT0 = -1; else if (boardT0 < 0) boardT0 = performance.now() / 1000;
+  // v176: nei cambi doppi e tripli alza la tabella, la abbassa, cambia i numeri e la rialza con la coppia dopo
+  const PB = 1.5, bt = boardT0 < 0 ? 0 : performance.now() / 1000 - boardT0, nP = g.subBoard ? g.subBoard.pairs.length : 0, bi = nP > 1 ? Math.floor(bt / PB) % nP : 0, bq = bt - Math.floor(bt / PB) * PB, sm = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, lift = nP > 1 ? sm(bq / 0.25) * (1 - sm((bq - PB + 0.25) / 0.25)) : nP ? sm(bt / 0.3) : 1;
   const sb = g.subBoard || (stb ? { pairs: [], stop: stb.n } : null), crew = g.cfg.refOn !== false && !sw, show = (!!sb || crew) && !sw;
   fourth.root.visible = show; subBoardMesh.visible = !!sb;
-  if (show) { fourth.root.position.set(-HW - 1.9, 0, 0); fourth.root.rotation.set(0, Math.PI / 2, 0); pose(fourth, { state: 'run', speed: 0, anim: 0, board: !!sb }); const cm = !sb && crewMove(g, { x: -HW - 1.9, z: 0.5 }, 3, 7.5); if (cm) crewApply(fourth, cm, 7.5); }
+  if (show) { fourth.root.position.set(-HW - 1.9, 0, 0); fourth.root.rotation.set(0, Math.PI / 2, 0); pose(fourth, { state: 'run', speed: 0, anim: 0, board: sb ? Math.max(0.001, lift) : 0 }); const cm = !sb && crewMove(g, { x: -HW - 1.9, z: 0.5 }, 3, 7.5); if (cm) crewApply(fourth, cm, 7.5); }
   drawLinesmen(g, crew); // v106: a fine tempo escono (e al rientro entrano) passando dal centro
   if (sb) {
-    const key = sb.stop != null ? 'stop' + sb.stop : sb.pairs.map(p => p.join('-')).join('|'); if (key !== boardKey) { boardKey = key; if (sb.stop != null) drawStopBoard(sb.stop); else drawSubBoard(sb.pairs); }
+    const key = sb.stop != null ? 'stop' + sb.stop : sb.pairs[bi].join('-'); if (key !== boardKey) { boardKey = key; if (sb.stop != null) drawStopBoard(sb.stop); else drawSubBoard(sb.pairs[bi]); }
     const fx = -HW - 1.9, fz = 0; // v90: dietro ai due giocatori, non in mezzo
     const sc = playerScale * (settings.playerScale || 1);
     subBoardMesh.scale.setScalar(sw ? 3 : sc * 1.1);
-    subBoardMesh.position.set(fx + 0.2, sw ? 0.2 : 2.55 * sc, fz);
+    subBoardMesh.position.set(fx + 0.2 + 0.28 * (1 - lift), sw ? 0.2 : (1.05 + 1.33 * lift) * sc, fz);
     if (sw) subBoardMesh.rotation.set(-Math.PI / 2, 0, 0); else subBoardMesh.rotation.set(0, Math.PI / 2, 0); // v90: tabella verticale, dritta verso il campo
   }
 }
@@ -3457,7 +3456,11 @@ function openLineup() {
   else { const { mine, opp } = cup.next; $('lutitle').textContent = `FORMAZIONE · ${teamByKey(cup.me).name} - ${teamByKey(opp).name}${cup.final === mine ? ' · FINALE' : ' · SEMIFINALE'}`; }
   luRender(); showMenu('lineup'); focusIdx.lineup = 0; renderFocus();
 }
-const zoneOf = y => y < 0.38 ? 'DF' : y < 0.62 ? 'MF' : 'FW';
+// v176: elenco per avanzamento in campo: portiere, centrali, terzini, centrocampisti, ali, attaccanti; in ogni gruppo da sinistra a destra
+function fieldOrder(shape) { const D = shape.filter(q => zoneOf(q) === 'DF').length, grp = q => { const z = zoneOf(q), w = Math.abs(q.x - 0.5) > 0.25; return z === 'DF' ? (w && D > 3 ? 1 : 0) : w ? 3 : z === 'MF' ? 2 : 4; };
+  return [0, ...shape.map((q, i) => ({ i: i + 1, g: S.C5 ? q.y : grp(q), x: q.x })).sort((a, b) => a.g - b.g || a.x - b.x || a.i - b.i).map(o => o.i)]; }
+const POS_ORD = ['GK', 'D', 'LB', 'RB', 'M', 'LW', 'RW', 'A'], posOrd = p => { const i = POS_ORD.indexOf(p.pos); return i >= 0 ? i : { GK: 0, DF: 1, MF: 4, FW: 7 }[p.role]; };
+const zoneOf = q => q.y < (Math.abs(q.x - 0.5) > 0.25 ? 0.38 : 0.31) ? 'DF' : q.y < 0.62 ? 'MF' : 'FW'; // v176: il mediano davanti alla difesa (4-4-2, 3-4-3...) e' un centrocampista
 // v127: toccando un giocatore la lista resta dov'e': niente scorrimento alla voce selezionata dopo un tocco, e la selezione va su cio' che si e' toccato
 document.addEventListener('click', e => { if (!e.isTrusted || !menuName || !e.target.closest) return; const el = e.target.closest('.nav'); if (!el) return; const k = navItems().indexOf(el); if (k >= 0) { focusIdx[menuName] = k; ptrNavT = performance.now(); ptrNavM = menuName; } }, true);
 function keepScroll(root, fn) { const L = [...root.querySelectorAll('*')].filter(e => e.scrollTop > 0).map(e => [e, e.scrollTop]); if (root.scrollTop > 0) L.push([root, root.scrollTop]); fn(); for (const [e, y] of L) if (e.scrollTop !== y) e.scrollTop = y; }
@@ -3466,7 +3469,7 @@ function luRender0() { // v81: tutti i moduli a vista e il campetto con i giocat
   if (S.C5 && !S.C5_TACTICS[LU.c5tac]) LU.c5tac = Object.keys(S.C5_TACTICS)[0];
   if (!S.TACTICS[LU.tactic]) LU.tactic = S.TACTICS[teamByKey(LU.me).tactic] ? teamByKey(LU.me).tactic : '442'; // v164: tattica tua eliminata nel frattempo
   const shape = S.C5 ? S.C5_TACTICS[LU.c5tac].map(q => ({ x: (q[0] + 1) / 2, y: q[1] * 0.95 })) : S.tacticShape(LU.tactic); // v118: moduli del calcio a 5
-  const slotRole = i => i === 0 ? 'GK' : S.C5 ? null : i < 11 ? zoneOf(shape[i - 1].y) : null;
+  const slotRole = i => i === 0 ? 'GK' : S.C5 ? null : i < 11 ? zoneOf(shape[i - 1]) : null;
   $('lutacs').innerHTML = S.C5 ? Object.keys(S.C5_TACTICS).map(k => `<button class="nav tacb${k === LU.c5tac ? ' sel' : ''}" data-k="${k}">${k.toUpperCase()}</button>`).join('')
     : [...TAC_KEYS, ...tacMine()].map(k => `<button class="nav tacb${k === LU.tactic ? ' sel' : ''}${S.TACTICS[k].mine ? ' mine keepcase' : ''}" data-k="${k}">${S.TACTICS[k].name}</button>`).join('');
   { const XI = LU.squad.slice(1, 11), best = XI.slice().sort((a, b) => (b.sk.sho || 0) - (a.sk.sho || 0))[0], lab = (k, L) => { const p = LU[k] && XI.find(q => q.name === LU[k]);
@@ -3477,12 +3480,12 @@ function luRender0() { // v81: tutti i moduli a vista e il campetto con i giocat
   $('lineup').classList.toggle('spmode', !!luSP);
   const row = (p, i) => { const inj = !!LU.inj[p.name], s = p.sk, sr = slotRole(i), oop = sr && sr !== p.role;
     return `<button class="nav lrow${inj ? ' inj' : ''}${luPick === i ? ' pick' : ''}" data-i="${i}"><span class="n">${p.num}</span><span class="rl">${S.C5 && i < 5 ? (i === 0 ? 'POR' : ({ CENTRALE: 'CEN', 'LATERALE SX': 'LAT', 'LATERALE DX': 'LAT', PIVOT: 'PIV' })[S.C5_ROLES[LU.c5tac][i - 1]]) : sr && sr !== p.role ? ROLE_IT[sr] : roleTxt(p)}</span><img class="face" src="${faceIcon(p, teamByKey(LU.me).name)}" alt=""><span class="nm">${isTagged(teamByKey(LU.me).name, p.name) ? '<span class="tagm">◆</span>' : ''}${p.name}${LU.pk === p.name ? '<i class="spt">RIG</i>' : ''}${LU.fk === p.name ? '<i class="spt">PUN</i>' : ''}${p.pre ? ' ⭐' : ''}${p.primavera ? `<span class="yt">PRIM.${Y.talentStars(p) ? ' ' + Y.talentStars(p) : ''}</span>${p.grown && p.grown.length ? `<span class="up">${SK_IT[p.grown[0]].slice(0, 4)} ↑</span>` : ''}` : ''}${oop ? `<span class="oop" title="fuori ruolo: e' un ${roleTxt(p)}">! ${roleTxt(p)}</span>` : ''}${inj ? ` <span class="ij">✚ ${LU.inj[p.name] === 1 ? '' : LU.inj[p.name]}</span>` : ''}</span><span class="sk">${p.role === 'GK' ? `<b class="pkr">R${S.pkRate(p)}</b>` : luSP ? `<b class="bigt">T${s.sho}</b>` : `V${s.spd} C${s.ctl} P${s.pas} T${s.sho}`}</span>${leagueBadge(p)}</button>`; };
-  const NSU = S.C5 ? 5 : 11, NBU = S.C5 ? 7 : 5; // v117: calcio a 5: 5 titolari e 7 in panchina
+  const NSU = S.C5 ? 5 : 11, NBU = S.C5 ? 7 : 5, byPos = (a, b) => LU.squad.slice(a, b).map((p, i) => [p, i + a]).sort((x, y) => posOrd(x[0]) - posOrd(y[0]) || x[1] - y[1]).map(([p, i]) => row(p, i)).join(''); // v117: calcio a 5: 5 titolari e 7 in panchina
   { const ok = !S.C5 && !LU.c5 && (LU.friendly || LU.league ? LU.opp : cup && cup.next && cup.next.opp), O = ok && teamByKey(ok), tk = O && (S.TACTICS[O.tactic] ? O.tactic : '442'); // v127: modulo dell'avversario
     $('luopp').style.display = O ? '' : 'none'; $('luopp').innerHTML = O ? `Guarda la formazione avversaria <small>${O.name} · ${S.TACTICS[tk].name}</small>` : ''; } // v167: pulsante
-  $('lustart').innerHTML = '<div class="cap">TITOLARI</div>' + LU.squad.slice(0, NSU).map((p, i) => row(p, i)).join('');
-  $('lubench').innerHTML = '<div class="cap">PANCHINA</div>' + LU.squad.slice(NSU, NSU + NBU).map((p, i) => row(p, i + NSU)).join('');
-  $('luyouth').innerHTML = '<div class="cap">PRIMAVERA E FUORI ROSA</div>' + LU.squad.slice(NSU + NBU).map((p, i) => row(p, i + NSU + NBU)).join('');
+  $('lustart').innerHTML = '<div class="cap">TITOLARI</div>' + fieldOrder(shape).map(i => row(LU.squad[i], i)).join('');
+  $('lubench').innerHTML = '<div class="cap">PANCHINA</div>' + byPos(NSU, NSU + NBU);
+  $('luyouth').innerHTML = '<div class="cap">PRIMAVERA E FUORI ROSA</div>' + byPos(NSU + NBU);
   document.querySelectorAll('.lrow').forEach(b => { b.addEventListener('click', () => { if (holdUsed) { holdUsed = false; return; } luTap(+b.dataset.i); });
     b.addEventListener('pointerdown', () => { holdUsed = false; holdOk = { i: +b.dataset.i, t0: performance.now() / 1000, ptr: true }; }); /* v107: il clic dopo una marcatura non va piu' a vuoto */ b.addEventListener('pointerup', () => { holdOk = null; }); b.addEventListener('pointerleave', () => { holdOk = null; }); });
   // campetto: la tua porta in basso, si attacca verso l'alto
@@ -3507,7 +3510,7 @@ function openOpp() {
   const k = LU.friendly || LU.league ? LU.opp : cup && cup.next && cup.next.opp, O = k && teamByKey(k); if (!O) return;
   const tk = S.TACTICS[O.tactic] ? O.tactic : '442', XI = (LU.league && league ? LG.cpuEleven(league, O) : O.players).slice(0, 11), shape = S.tacticShape(tk), H = O.home, c1 = H.stripes != null && lumC(H.shirt) < 60 ? H.stripes : H.shirt;
   $('optitle').textContent = `${O.name} · ${S.TACTICS[tk].name}`;
-  $('oplist').innerHTML = XI.map(p => `<div class="oprow"><b>${p.num}</b><i>${roleTxt(p)}</i><img class="face" src="${faceIcon(p, O.name)}" alt=""><span>${p.name}</span><em>${p.price ?? ''}</em></div>`).join('') + '<div class="small">Il numero a destra è il valore del giocatore.</div>';
+  $('oplist').innerHTML = fieldOrder(shape).map(i => XI[i]).filter(Boolean).map(p => `<div class="oprow"><b>${p.num}</b><i>${roleTxt(p)}</i><img class="face" src="${faceIcon(p, O.name)}" alt=""><span>${p.name}</span><em>${p.price ?? ''}</em></div>`).join('') + '<div class="small">Il numero a destra è il valore del giocatore.</div>';
   showMenu('oppview'); focusIdx.oppview = 0; renderFocus();
   const cv = $('oppitch'), r = cv.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1), W0 = r.width, H0 = r.height; cv.width = W0 * d; cv.height = H0 * d; const c = cv.getContext('2d'); c.scale(d, d);
   // attaccano verso il basso: li vedi come li avrai di fronte
@@ -4205,18 +4208,20 @@ function drawStretcher(g) {
   const S = g && g.stretcher, on = !!S && settings.sprites !== 'swos';
   STR.gr.visible = on; for (const m of STR.medics) m.root.visible = on;
   if (!on) return;
-  const sc = playerScale * (settings.playerScale || 1), loaded = S.phase === 'carry';
-  // v103: i soccorritori si mettono paralleli al giocatore a terra, lo caricano sdraiato e poi girano la barella verso l'uscita
-  const v = g.players[S.id], lie = S.lie ?? (S.lie = Math.atan2(v.fx || 0, v.fz || 1)), out = Math.atan2(-1, 0);
-  const turn = k => { let d = out - lie; d = Math.atan2(Math.sin(d), Math.cos(d)); return lie + d * Math.min(1, k); };
-  const ang = S.phase === 'come' ? Math.atan2(v.x - S.sx, v.z - S.sz) : S.phase === 'carry' ? turn((S.t - S.T2) / 0.8) : lie;
-  // v127: il corpo sdraiato va dai piedi (la posizione del giocatore) verso la testa: barella e portantini si centrano a meta' corpo, e il ferito a meta' barella
-  const HB = 0.98 * sc, ko = S.phase === 'come' ? Math.min(1, S.t / S.T1) : S.phase === 'load' ? 1 : Math.max(0, 1 - (S.t - S.T2) / 0.8), sx0 = S.x - Math.sin(lie) * HB * ko, sz0 = S.z - Math.cos(lie) * HB * ko;
-  STR.gr.position.set(sx0, 0, sz0); STR.gr.rotation.y = ang; STR.gr.scale.setScalar(sc);
-  const fx = Math.sin(ang), fz = Math.cos(ang), moving = S.phase !== 'load', t = performance.now() / 1000;
-  STR.medics.forEach((m, i) => { const d = (i ? -1 : 1) * 1.75 * sc; /* v105: i portantini alle due estremita', staccati dalla testa */ m.root.position.set(sx0 + fx * d, 0, sz0 + fz * d); m.root.rotation.y = ang; // v117: anche questa era finita nel commento: portantini spariti
-    pose(m, { state: 'run', speed: moving ? 3.5 : 0, anim: t * 7 + i }); m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -0.35; m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.4; });
-  if ((loaded || S.phase === 'load') && meshes[S.id]) { const vm = meshes[S.id]; if (loaded) { vm.root.position.set(sx0 + fx * HB, 0.36 * sc, sz0 + fz * HB); } vm.root.rotation.y = ang; } // v105: centrato sulla barella // sdraiato lungo la barella
+  const sc = playerScale * (settings.playerScale || 1), v = g.players[S.id], lie = S.lie ?? (S.lie = v.fx || v.fz ? Math.atan2(v.fx, v.fz) : 0), out = Math.atan2(-1, 0), cl = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+  const turn = (a, b, k) => { const d = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return a + d * k; }, T1 = S.T1 || 1e9, T2 = S.T2 || 1e9, T3 = S.T3 || 1e9, t = S.t;
+  // v176: la barella si ferma accanto al giocatore (dalla parte da cui arriva), scende a terra, lui ci passa sopra di lato, poi si alza con lui sopra
+  const vx = S.vx ?? v.x, vz = S.vz ?? v.z, HB = 0.98 * sc, side = Math.cos(lie) > 0 ? -1 : 1, bx = vx - Math.sin(lie) * HB, bz = vz - Math.cos(lie) * HB, PX = bx + Math.cos(lie) * side * 0.95 * sc, PZ = bz - Math.sin(lie) * side * 0.95 * sc;
+  const u = (t - T1) / (T2 - T1), down = t < T1 ? 0 : cl(0, 0.27, u) * (1 - cl(0.68, 1, u)), on1 = cl(0.3, 0.62, u), carry = t >= T2, go = carry ? (t - T2) / (T3 - T2) : 0;
+  const a0 = Math.atan2(PX - S.sx, PZ - S.sz), flip = Math.cos(lie - a0) < 0 ? Math.PI : 0, ang = t < T1 ? turn(a0, lie + flip, cl(T1 - 1.1, T1 - 0.45, t)) : turn(lie, Math.cos(lie - out) < 0 ? out + Math.PI : out, cl(0, 0.8, t - T2)) + flip; // piu' corto possibile: niente mezzo giro
+  const TA = T1 - 0.45, k0 = Math.min(1, t / TA), sl = 1.25 * sc * (1 - cl(TA, T1, t)), QX = PX + Math.cos(lie) * side * sl, QZ = PZ - Math.sin(lie) * side * sl; // arriva largo, gia' parallelo, e si accosta di lato
+  const cx = t < T1 ? S.sx + (QX - S.sx) * k0 : PX + (-HW - 2.5 - PX) * go, cz = t < T1 ? S.sz + (QZ - S.sz) * k0 : PZ + (S.sz - PZ) * go, low = 0.5 * down;
+  STR.gr.position.set(cx, -low * sc, cz); STR.gr.rotation.y = ang; STR.gr.scale.setScalar(sc);
+  const fx = Math.sin(ang), fz = Math.cos(ang), moving = t < T1 || carry, now = performance.now() / 1000;
+  STR.medics.forEach((m, i) => { const d = (i ? -1 : 1) * 1.75 * sc; m.root.position.set(cx + fx * d, 0, cz + fz * d); m.root.rotation.y = moving ? (carry ? Math.atan2(-HW - 2.5 - PX, S.sz - PZ) : a0) : ang + (i ? 0 : Math.PI);
+    if (!moving) m.root.rotation.y = ang + (i ? 0 : Math.PI); pose(m, { state: 'run', speed: moving ? 3.5 : 0, anim: now * 7 + i }); m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -0.35 - 0.35 * down; m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.4 * (1 - down);
+    if (down > 0) { m.body.position.y = -0.42 * down; m.body.rotation.x = 0.5 * down; for (const q of [0, 1]) { m.hips[q].rotation.x = -1.25 * down; m.knees[q].rotation.x = 1.9 * down; } } });
+  const vm = meshes[S.id]; if (vm && t >= T1) { const la = ang - flip, qx = bx + (cx - bx) * on1, qz = bz + (cz - bz) * on1, by = (0.36 - low) * sc; vm.root.position.set(qx + Math.sin(la) * HB, Math.max(0, by) * on1 + Math.sin(Math.PI * on1) * 0.12 * sc, qz + Math.cos(la) * HB); vm.root.rotation.y = la; }
 }
 let jkToss = null; const jkBundle = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.32), new THREE.MeshLambertMaterial({ color: 0x333333 })); jkBundle.visible = false; scene.add(jkBundle);
 function drawFrame(g = game) {
@@ -4326,7 +4331,7 @@ function drawFrame(g = game) {
     marker.material.color.setHex(fat ? col : 0xffffff);
     marker.material.opacity = 1; if (fat && en < 0.12 && Math.floor(performance.now() / 180) % 2) marker.material.color.setHex(0x661010); }
   soloShow(); // v131
-  marker.visible = g.mode !== 'fulltime' && g.mode !== 'replay' && !intro; // v109: niente rombo durante l'ingresso in campo
+  marker.visible = g.mode !== 'fulltime' && g.mode !== 'replay' && !intro && !(g.stretcher && g.stretcher.id === g.controlled); // v109: niente rombo durante l'ingresso in campo
   marker.position.set(cp.x, 2.75 + Math.sin(performance.now() / 180) * 0.08, cp.z);
   marker.rotation.y = performance.now() / 400;
   { const tk = tagKey(); const hasB = q => g.dribbler === q.id || !!(g.gkHold && g.gkHold.id === q.id); markerShell.visible = cp.team === 0 && isTagged(tk, cp.name) && hasB(cp); let k = 0; /* v109: la cornice blu solo quando il giocatore marcato ha la palla */ // v105: rombo con cornice blu sui giocatori marcati
