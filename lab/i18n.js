@@ -238,6 +238,7 @@ africa=Africa
 asia=Asia
 cerca per nome=Search by name
 colonna in più=Extra column
+consigliati=suggested
 disponibili=available
 convocati=called up
 ★ preferiti=★ favourites
