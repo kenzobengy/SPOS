@@ -1,6 +1,31 @@
 // v136: inglese. I testi restano in italiano nel gioco; se la lingua e' l'inglese ogni scritta che compare sulla pagina viene tradotta al volo.
 // Righe «italiano=inglese»; {} = un pezzo qualsiasi (viene tradotto anche lui), {n} = un numero. Le maiuscole seguono l'originale.
 const TXT = `
+la gioca il computer=the computer plays it
+prepara la squadra=get the team ready
+1 offerta per i tuoi giocatori=1 bid for your players
+{n} offerte per i tuoi giocatori={n} bids for your players
+aperto: compra e vendi=open: buy and sell
+chiuso, per ora=closed for now
+in cassa {}={} in the bank
+{n} punti da usare={n} points to spend
+le tue capacità=your abilities
+impara un ruolo nuovo=learn a new position
+tabelloni e gironi=brackets and groups
+tornei e qualificazioni=tournaments and qualifiers
+trofei e stagioni passate=trophies and past seasons
+difficoltà e partita=difficulty and match
+la carriera è già salvata=your career is already saved
+sei il beniamino dei tifosi=the fans love you
+sei fermo ai box=you are out for now
+un momento difficile=a difficult spell
+stai facendo la tua strada=you are making your way
+campioni! la piazza è con te=champions! the whole town is with you
+la piazza è con te=the whole town is with you
+la panchina traballa=your job is at risk
+stagione tranquilla=a quiet season
+fuoco per saltare=fire to skip
+menu' animati (sfondi 3d e presentazione dei giocatori)=animated menus (3D backgrounds and player introductions)
 terremoto!=earthquake!
 l'arbitro è finito nel tornado!=the referee is in the tornado!
 tiro libero!=direct free kick, no wall!

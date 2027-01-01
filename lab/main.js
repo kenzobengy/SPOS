@@ -42,6 +42,7 @@ import * as AGE from './age.js'; // v155
 import { newName, newYouth } from './renames.js'; // v158
 import { TONES, toneFor } from './tone.js'; // v157
 import { NATKEYS, NATOF, natIdx } from './nat2526.js';
+import { make as makeMenu3d } from './menu3d.js'; // v177
 import { table as tableV, zonesOf, legend, center, title as tcase, initNames, softMenus } from './table.js'; // v152
 import { make as makeCarUI } from './carui.js';
 
@@ -76,6 +77,7 @@ let settings = { gameSpeed: 1.0, playerSpeed: S.DEFAULTS.playerSpeed, curve: S.D
   debugRec: false,             // v22: registro di debug (tasti e azioni)               // v21: durata del colpetto col dito (il tocco sullo schermo e' piu' lungo)
   ballControl: 1.0,            // cursore Controllo palla
   playerScale: 1.0,            // cursore Grandezza giocatori
+  menuLive: true,              // v177: scene 3D dietro i menu' e presentazione dei giocatori
   difficulty: 'NORMALE',       // v51: livello del computer
   pitch: 'NORMALE',            // v51: campo di SWOS (o CASUALE)
   tactic: '442',               // v51: tattica della tua squadra
@@ -1530,7 +1532,7 @@ function poseTarget(m, o) {
   m.hips[0].rotation.set(-s * 0.8 * amp, 0, 0); m.hips[1].rotation.set(s * 0.8 * amp, 0, 0);
   m.knees[0].rotation.x = (0.15 + 0.9 * Math.max(0, cph)) * amp; m.knees[1].rotation.x = (0.15 + 0.9 * Math.max(0, -cph)) * amp;
   m.shoulders[0].rotation.set(s * 0.7 * amp, 0, 0.08); m.shoulders[1].rotation.set(-s * 0.7 * amp, 0, -0.08);
-  m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.25 - 0.55 * amp;
+  m.elbows[0].rotation.set(-0.25 - 0.55 * amp, 0, 0); m.elbows[1].rotation.set(-0.25 - 0.55 * amp, 0, 0);
   switch (o.state) {
     case 'slide': // v29: busto sollevato a circa 45 gradi su un braccio, gamba d'attacco tesa in avanti raso terra, l'altra piegata
       m.body.rotation.set(-0.85, 0, 0.3); m.body.position.y = -0.3;
@@ -1603,7 +1605,7 @@ function poseTarget(m, o) {
     else { const q = sn(t * 9), z = sn(t * 4.5); m.head.rotation.y = sn(t * 7) * 0.5; m.head.rotation.x = -0.12; m.shoulders[0].rotation.set(-1.7 + q * 0.75, 0, -0.55); m.shoulders[1].rotation.set(-1.7 - q * 0.75, 0, 0.55); m.elbows[0].rotation.x = -1.1 - q * 0.4; m.elbows[1].rotation.x = -1.1 + q * 0.4; if (!w) { m.body.position.y += Math.abs(z) * 0.09; const l = z > 0 ? 0 : 1; m.hips[l].rotation.x = -0.75 * Math.abs(z); m.knees[l].rotation.x = 1.1 * Math.abs(z); } } // furioso: batte i piedi e agita le braccia
   }
   if (o.lean && Math.abs(o.lean) > 0.01) { m.body.rotation.z += o.lean * 0.12; m.body.position.y -= Math.abs(o.lean) * 0.05; const lk = o.lean > 0 ? 1 : 0; m.knees[lk].rotation.x += Math.abs(o.lean) * 0.5; m.hips[lk].rotation.x -= Math.abs(o.lean) * 0.25; }
-  if (o.holding) { m.shoulders[0].rotation.x = m.shoulders[1].rotation.x = -1.2; m.elbows[0].rotation.x = m.elbows[1].rotation.x = -0.6; }
+  if (o.holding) { m.shoulders[0].rotation.set(-0.62, 0, 0.06); m.shoulders[1].rotation.set(-0.62, 0, -0.06); m.elbows[0].rotation.set(-1, 0, 0.4); m.elbows[1].rotation.set(-1, 0, -0.4); } // v177: mani ai due lati del pallone
   if (o.throwin) { // rimessa laterale: palla sopra la testa con due mani, poi lancio in avanti
     const k = o.throwin; // 1 = carica dietro la testa, 0 = braccia in avanti dopo il lancio
     const sx = -1.5 - 1.7 * k, ex = -0.7 - 0.5 * k; // v105: dopo il lancio le braccia (a due mani) ricadono subito in basso, mai tese in alto
@@ -2908,7 +2910,7 @@ $('pitchgo').addEventListener('click', () => { saveSettings();
   if (settings.stadium === 'CASUALE' || (match && match.stad === 'CASUALE')) { rndStad = null; applyStadium(); } const f = pitchThen; pitchThen = null; f && f(); });
 var pitchBackTo = null; // v151: var: la legge anche renderOptions all'avvio
 $('pitchback').addEventListener('click', () => { const b = pitchBackTo; pitchBackTo = null; if (b === 'teamsel' && !started) openTeamSel('friendly'); else showMenu(started ? 'pause' : 'menu'); });
-function freshMatch() { drone = null; spPrevOn = false; autoHL = []; pendHL = []; pauseBg = null; /* v102: una partita nuova non parte con un volo dalla telecamera della partita prima (si vedeva il tunnel da sotto la tribuna) */ newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); }
+function freshMatch() { if (M3) M3.leave(); drone = null; spPrevOn = false; autoHL = []; pendHL = []; pauseBg = null; /* v102: una partita nuova non parte con un volo dalla telecamera della partita prima (si vedeva il tunnel da sotto la tribuna) */ newGame(); recBuf = []; highlights = []; pendingGoalReplay = -1; buildPlayers(); updateCamera(0, true); }
 // v131 (solo LAB): prova della carriera: amichevole in cui controlli un solo giocatore
 let carSel = null, carCam = null; const CAR = { role: 'FW', w: 0.2, who: 'tit', from: 'start' }; let carFrom = 'car';
 const CAR_TXT = { GK: 'Portiere: si piazza da solo; con la leva vai dove vuoi, anche fuori dall\'area. Se la lasci dentro l\'area torna in posizione, fuori resta dov\'è. Al tiro la freccia indica il lato: leva da quella parte e fuoco per il tuffo. Attaccante vicino e freccia verde: fuoco per l\'uscita sui piedi. A palla lontana il fuoco richiama dietro i compagni.',
@@ -3193,8 +3195,8 @@ function tsAnim(dt) {
   } catch (e) { /* senza WebGL resta lo stemma */ }
 }
 $('tsback').addEventListener('click', () => showMenu('menu'));
-$('tsgo').addEventListener('click', () => {
-  if ($('tsgo').classList.contains('off')) return;
+$('tsgo').addEventListener('click', () => { if ($('tsgo').classList.contains('off') || M3.busy) return; M3.go(tsGo); }); // v177: alla conferma i due campioni esultano
+function tsGo() { if (menuName !== 'teamsel') return;
   const keys = Object.keys(tsSel), me = keys.find(k => tsSel[k] === 'me'); if (!me) return;
   settings.tsLast = [me, keys.find(k => k !== me) || (settings.tsLast || [])[1]]; saveSettings();
   if (tsMode === 'cup') { startCup(me, [me]); return; }
@@ -3204,7 +3206,7 @@ $('tsgo').addEventListener('click', () => {
   const T = teamByKey(me), prev = friendlySquad[me];
   LU = { friendly: true, me, opp: cpu, squad: prev ? prev.squad : withYouth(T.players.map(p => ({ ...p, sk: { ...p.sk } })), me), tactic: T.tactic, inj: {} }; // v86: si parte sempre dalla tattica della squadra (Inter 4-4-2), come SWOS
   pitchBackTo = 'teamsel'; openPitchSel(() => openLineup()); // v117: amichevole: prima le condizioni della partita, poi la formazione
-});
+}
 // ---------- v93: campionato ----------
 let league = null, lgPlaying = null;
 let lgAsk = null; // squadra scelta, in attesa della durata (34 giornate o solo andata)
@@ -3454,7 +3456,7 @@ function openLineup() {
   if (LU.league) $('lutitle').textContent = `FORMAZIONE · ${teamByKey(LU.me).name} - ${teamByKey(LU.opp).name} · ${LU.car && carUI.C ? carUI.C.cur.comp + ' · ' + carUI.C.cur.name : `${compName(league.comp || teamByKey(league.me).league)}, GIORNATA ${league.round + 1}`}`;
   else if (LU.friendly) $('lutitle').textContent = `FORMAZIONE · ${teamByKey(LU.me).name} - ${teamByKey(LU.opp).name} · AMICHEVOLE`;
   else { const { mine, opp } = cup.next; $('lutitle').textContent = `FORMAZIONE · ${teamByKey(cup.me).name} - ${teamByKey(opp).name}${cup.final === mine ? ' · FINALE' : ' · SEMIFINALE'}`; }
-  luRender(); showMenu('lineup'); focusIdx.lineup = 0; renderFocus();
+  luShow = LU.squad.slice(1, 11).reduce((b, p, i) => (p.price || 0) > (LU.squad[b].price || 0) ? i + 1 : b, 1); showMenu('lineup'); luRender(); $('lulist').scrollTop = 0; focusIdx.lineup = Math.max(0, navItems().indexOf($('lugo'))); renderFocus();
 }
 // v176: elenco per avanzamento in campo: portiere, centrali, terzini, centrocampisti, ali, attaccanti; in ogni gruppo da sinistra a destra
 function fieldOrder(shape) { const D = shape.filter(q => zoneOf(q) === 'DF').length, grp = q => { const z = zoneOf(q), w = Math.abs(q.x - 0.5) > 0.25; return z === 'DF' ? (w && D > 3 ? 1 : 0) : w ? 3 : z === 'MF' ? 2 : 4; };
@@ -3464,6 +3466,9 @@ const zoneOf = q => q.y < (Math.abs(q.x - 0.5) > 0.25 ? 0.38 : 0.31) ? 'DF' : q.
 // v127: toccando un giocatore la lista resta dov'e': niente scorrimento alla voce selezionata dopo un tocco, e la selezione va su cio' che si e' toccato
 document.addEventListener('click', e => { if (!e.isTrusted || !menuName || !e.target.closest) return; const el = e.target.closest('.nav'); if (!el) return; const k = navItems().indexOf(el); if (k >= 0) { focusIdx[menuName] = k; ptrNavT = performance.now(); ptrNavM = menuName; } }, true);
 function keepScroll(root, fn) { const L = [...root.querySelectorAll('*')].filter(e => e.scrollTop > 0).map(e => [e, e.scrollTop]); if (root.scrollTop > 0) L.push([root, root.scrollTop]); fn(); for (const [e, y] of L) if (e.scrollTop !== y) e.scrollTop = y; }
+const LUD = []; let LUK = 1; // v177: si tocca anche il campetto
+$('lupitch').addEventListener('click', e => { const r = $('lupitch').getBoundingClientRect(), x = (e.clientX - r.left) / LUK, y = (e.clientY - r.top) / LUK; let b = null, bd = 22; for (const q of LUD) { const d = Math.hypot(q[0] - x, q[1] + 3 - y); if (d < bd) { bd = d; b = q; } } if (!b) return; const k = navItems().indexOf(document.querySelector(`#lineup .lrow[data-i="${b[2]}"]`)); if (k >= 0) { focusIdx.lineup = k; ptrNavT = performance.now(); ptrNavM = 'lineup'; } luTap(b[2]); });
+let luSz = ''; new ResizeObserver(() => { const r = $('lupitch').getBoundingClientRect(), k = Math.round(r.width) + 'x' + Math.round(r.height); if (k === luSz || menuName !== 'lineup' || r.width < 40) return; luSz = k; const f = focusIdx.lineup; luRender(); focusIdx.lineup = f; renderFocus(); }).observe($('lupitch')); // il campetto si ridisegna quando cambia spazio
 function luRender() { keepScroll($('lineup'), luRender0); }
 function luRender0() { // v81: tutti i moduli a vista e il campetto con i giocatori al loro posto, come in SWOS
   if (S.C5 && !S.C5_TACTICS[LU.c5tac]) LU.c5tac = Object.keys(S.C5_TACTICS)[0];
@@ -3489,7 +3494,9 @@ function luRender0() { // v81: tutti i moduli a vista e il campetto con i giocat
   document.querySelectorAll('.lrow').forEach(b => { b.addEventListener('click', () => { if (holdUsed) { holdUsed = false; return; } luTap(+b.dataset.i); });
     b.addEventListener('pointerdown', () => { holdUsed = false; holdOk = { i: +b.dataset.i, t0: performance.now() / 1000, ptr: true }; }); /* v107: il clic dopo una marcatura non va piu' a vuoto */ b.addEventListener('pointerup', () => { holdOk = null; }); b.addEventListener('pointerleave', () => { holdOk = null; }); });
   // campetto: la tua porta in basso, si attacca verso l'alto
-  const cv = $('lupitch'), c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, mx = 14, my = 14, pw = Wc - 2 * mx, ph = Hc - 2 * my;
+  LUD.length = 0; const cv = $('lupitch'), R0 = cv.getBoundingClientRect(), dpr = Math.min(3, devicePixelRatio || 1), fit = R0.width > 40 && R0.height > 40; LUK = fit ? Math.max(1, Math.min(R0.width / 220, R0.height / 190)) : 1; // v177: il campetto prende lo spazio che c'e'
+  if (fit) { cv.width = R0.width * dpr; cv.height = R0.height * dpr; cv.getContext('2d').setTransform(dpr * LUK, 0, 0, dpr * LUK, 0, 0); } else { cv.width = 220; cv.height = 300; }
+  const c = cv.getContext('2d'), Wc = fit ? R0.width / LUK : 220, Hc = fit ? R0.height / LUK : 300, mx = 14, my = 14, pw = Wc - 2 * mx, ph = Hc - 2 * my;
   c.fillStyle = '#2f7a2a'; c.fillRect(0, 0, Wc, Hc);
   for (let k = 0; k < 8; k++) { c.fillStyle = k % 2 ? '#2a7026' : '#338430'; c.fillRect(mx, my + k * ph / 8, pw, ph / 8); }
   c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.5; c.strokeRect(mx, my, pw, ph); c.beginPath(); c.moveTo(mx, my + ph / 2); c.lineTo(mx + pw, my + ph / 2); c.stroke();
@@ -3499,7 +3506,7 @@ function luRender0() { // v81: tutti i moduli a vista e il campetto con i giocat
   const T = teamByKey(LU.me), k0 = T.home;
   const dot = (x, y, p, i) => { const oop = !S.C5 && slotRole(i) !== p.role, inj = !!LU.inj[p.name];
     c.fillStyle = i === 0 ? '#e8d23a' : hexCss(k0.stripes != null && lumC(k0.shirt) < 60 ? k0.stripes : k0.shirt);
-    c.beginPath(); c.arc(x, y, 9, 0, Math.PI * 2); c.fill(); c.lineWidth = luPick === i ? 3 : 1.5; c.strokeStyle = luPick === i ? '#ffe94a' : oop ? '#ff3030' : '#000'; c.stroke();
+    LUD.push([x, y, i]); c.beginPath(); c.arc(x, y, 9, 0, Math.PI * 2); c.fill(); c.lineWidth = luPick === i ? 3 : 1.5; c.strokeStyle = luPick === i ? '#ffe94a' : oop ? '#ff3030' : '#000'; c.stroke();
     c.fillStyle = lumC(i === 0 ? 0xe8d23a : (k0.stripes != null && lumC(k0.shirt) < 60 ? k0.stripes : k0.shirt)) > 140 ? '#000' : '#fff'; c.font = 'bold 9px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.num, x, y + 0.5);
     c.font = '8px Arial'; c.fillStyle = oop ? '#ff8080' : '#fff'; c.fillText(p.name.split(' ').pop().slice(0, 9) + (inj ? '✚' : ''), x, y + 15); };
   dot(mx + pw / 2, my + ph - 10, LU.squad[0], 0);
@@ -3571,6 +3578,7 @@ const hexc = c => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);
 let intro = null; const introCam = new THREE.PerspectiveCamera(40, 1, 0.5, 2500);
 const IT = { A: 2.5, F0: 3.2, F1: 11.2, F2: 11.6, F3: 19.6, R: 20, END: 24.5 }; // stadio, formazione casa, formazione trasferta, corsa ai posti, fine
 function showPresentation(go, info = {}) {
+  if (!info.seen && M3 && M3.can() && settings.sprites !== 'swos') { try { const L = presentStars(); if (L.length) { if (typeof menuMusic === 'function') menuMusic(false); document.body.classList.remove('menuenv'); for (const o of OVERLAYS) $(o).classList.remove('show'); menuName = null; M3.present(L, () => showPresentation(go, { ...info, seen: true })); return; } } catch (e) { console.error(e); } } // v177
   try { startIntro(go, info); } catch (e) { console.error(e); introClean(); intro = null; document.body.classList.remove('intro'); showPresentationList(go, info); }
 }
 function startIntro(go, info) {
@@ -4304,6 +4312,7 @@ function drawFrame(g = game) {
   if (g.gkHold && g.players[g.gkHold.id]) {
     const gk = g.players[g.gkHold.id], sc = playerScale * (settings.playerScale || 1) * ((meshes[g.gkHold.id] || {}).tall || 1);
     ballMesh.position.set(gk.x + gk.fx * 0.3 * sc, 1.1 * sc, gk.z + gk.fz * 0.3 * sc);
+    { const M = meshes[g.gkHold.id]; if (M && M.root.visible && settings.sprites !== 'swos') { M.root.updateMatrixWorld(true); const p0 = M.elbows[0].localToWorld(new THREE.Vector3(0, -0.26, 0)), p1 = M.elbows[1].localToWorld(new THREE.Vector3(0, -0.26, 0)); ballMesh.position.copy(p0.add(p1).multiplyScalar(0.5)); ballMesh.position.y += 0.02; } } // v177: il pallone sta davvero fra le mani (prima era 35 cm piu' sotto)
     if (settings.sprites === 'swos') ballMesh.visible = false;
   }
   ballMesh.rotation.x += b.vz * 0.05; ballMesh.rotation.z -= b.vx * 0.05;
@@ -5183,6 +5192,30 @@ function fadeLevel() {
   if (t < F.hold) return 1; // un attimo di nero pieno
   return 1 - (t - F.hold) / (F.end - F.hold);
 }
+// ---------- v177: scene 3D dietro i menu' (menu3d.js) ----------
+const withKit = (key, f) => { const c0 = TEAM_COLORS[0], m0 = match; TEAM_COLORS[0] = kitCols(teamByKey(key).home); match = { t0: key, t1: key }; try { return f(); } finally { TEAM_COLORS[0] = c0; match = m0; } };
+const gkFor = {}, gkColsOf = T => gkFor[T.key] || (gkFor[T.key] = (() => { const cs = kitMain(kitCols(T.home)).filter(c => c != null), far = g => Math.min(...cs.map(c => colDist(g[0], c))), b = GK_PALETTE.slice().sort((a, q) => far(q) - far(a))[0]; return { shirt: b[0], shorts: b[1], socks: b[0] }; })());
+const carCoach = {}, kitId = (T, k) => k === T.home ? 'h' : k === T.away ? 'a' : 'e' + k.shirt, POS_LONG = { GK: 'Portiere', DF: 'Difensore', MF: 'Centrocampista', FW: 'Attaccante' }; let luShow = 10;
+var M3 = makeMenu3d({ THREE, S, scene, renderer, TEAMS, pose, makePlayerMesh, ballMesh, get settings() { return settings; }, get game() { return game; }, meshes: () => meshes, live: matchLive,
+  build: (m, mo) => { const m0 = match, o0 = MO, r0 = rec; if (m) { match = m; MO = mo; } started = false; drone = null; pauseBg = null; try { newGame(); buildPlayers(); } finally { match = m0; MO = o0; rec = r0; } },
+  draw: g => drawFrame(g), cull: c => stadiumCull(c),
+  env: dt => { const b = game.ball; updateWeather(dt, b.x, b.z); updateCrowd(dt, game.mode === 'goal' ? 1 : 0); updateFlashes(dt); if (volMesh && volMesh.visible && volFx) volFx.tick(Math.min(0.1, dt), volMesh.material); },
+  hideExtra: on => { marker.visible = false; label.style.display = 'none'; if (on) { ballMesh.visible = false; refMesh.root.visible = false; cardMesh.visible = false; } for (const m of tagMarks) m.visible = false; },
+  duel: real => { const T = real ? [match.t0, match.t1].map(teamByKey) : tsFigKeys.map(teamByKey), K = T[1] && (real || tsMode === 'friendly') ? pickKits(T[0], T[1], real ? match : frOpts()) : T.map(q => q.home); return T.map((q, i) => ({ key: q.key, T: q, mk: kitId(q, K[i]), cols: kitCols(K[i]) })); },
+  pitchKey: () => [settings.pitch, curStadium(), curTod(), settings.ball].join('|'),
+  linePlayer: () => { if (!LU) return null; const el = document.querySelector('#lineup .lrow.focus'); if (el) luShow = +el.dataset.i; const i = LU.squad[luShow] ? luShow : 0, T = teamByKey(LU.me); return { p: LU.squad[i], i, T, cols: kitCols(T.home) }; },
+  lineTag: p => { const b = $('lutag'), c = teamByKey(LU.me).home.shirt; b.innerHTML = `<b>${p.num}</b><div><small>${POS_LONG[p.role]}</small><span>${p.name}</span></div>`; b.style.setProperty('--c1', hexCss(c)); b.style.setProperty('--c2', lumC(c) > 120 ? '#14201a' : '#fff'); b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); },
+  gkCols: gkColsOf,
+  car: () => { const C = carUI.C; if (!C || !$('car').classList.contains('hm')) return null; const T = teamByKey(C.me), M = carUI.mood(); if (C.pl) return { id: C.pl.name + C.me, p: { ...C.pl, num: C.pl.num || 10 }, teamName: 'CARRIERA', cols: C.pl.role === 'GK' ? gkColsOf(T) : kitCols(T.home), mood: M.k, cup: M.cup };
+    const cc = carCoach[C.me] || (carCoach[C.me] = withKit(C.me, () => coachColors(0))); return { id: 'all' + C.me, p: { role: 'COACH', num: 0, name: '', hairStyle: cc.young ? 'rasati' : 'riga', hairCol: cc.young ? 0x1e140c : 0x2b1a0e }, teamName: T.name, cols: cc, mood: M.k, cup: M.cup }; } });
+function presentStars() { // i tuoi tre giocatori migliori, uno dopo l'altro
+  const T = teamByKey(match.t0), P = game.players.filter(p => p.team === 0 && !p.off).sort((a, b) => (b.price || 0) - (a.price || 0)).slice(0, 3).reverse(), c1 = hexCss(TEAM_COLORS[0].shirt), c2 = lumC(TEAM_COLORS[0].shirt) > 120 ? '#14201a' : '#fff';
+  return P.map(p => ({ id: p.id, p, T, cols: p.role === 'GK' ? GK_COLORS[0] : TEAM_COLORS[0], html: `<div class="pbg"></div><div class="pn">${p.num}</div><div class="pb" style="background:${c1};color:${c2}"><span>${p.name}</span></div><div class="pr">${POS_LONG[p.role]} · ${game.teams[0].name}</div><div class="pss">` + (p.role === 'GK' ? [['Rigori', S.pkRate(p) * 20]] : [['Velocità', 'spd'], ['Controllo', 'ctl'], ['Passaggio', 'pas'], ['Tiro', 'sho']].map(([t, k]) => [t, Math.min(100, p.sk[k] / 7 * 100)])).map(([t, w], i) => `<div class="ps" style="--d:${0.5 + i * 0.1}s"><span>${t}</span><i><u style="width:${w}%"></u></i></div>`).join('') + '</div><div class="psk">Fuoco per saltare</div>' }));
+}
+function scrollArrows(box, el, txt = '') { // le freccine: dicono che sopra o sotto ci sono altre voci
+  const mkA = d => { const b = document.createElement('button'); b.className = 'sarr ' + (d < 0 ? 'up' : 'dn'); b.type = 'button'; b.tabIndex = -1; b.setAttribute('aria-hidden', 'true'); b.innerHTML = `<i>${d < 0 ? '▲' : '▼'}</i>${d > 0 && txt ? `<span>${txt}</span>` : ''}`; b.addEventListener('click', e => { e.stopPropagation(); el.scrollBy({ top: d * el.clientHeight * 0.75, behavior: 'smooth' }); }); box.appendChild(b); return b; };
+  const up = mkA(-1), dn = mkA(1), upd = () => { up.classList.toggle('on', el.scrollTop > 4); dn.classList.toggle('on', el.scrollHeight - el.clientHeight - el.scrollTop > 4); const s = dn.querySelector('span'); if (s) s.style.display = el.scrollTop > el.clientHeight * 0.3 ? 'none' : ''; };
+  el.addEventListener('scroll', upd, { passive: true }); new ResizeObserver(upd).observe(el); new MutationObserver(upd).observe(el, { childList: true, subtree: true }); upd(); }
 const STEP = 1 / 60;
 let acc = 0, last = performance.now();
 let frameErr = null, ftFirePrev = true, trCamReset = false, trCd = 0, trCdN = null, trCdShown = 0, trCdTxt = '', trNote = ''; /* v127: 'RECUPERO!' resta scritto durante il conto alla rovescia */
@@ -5198,6 +5231,8 @@ let slowK = 1; function frameBody(now) {
   if (bye) { pollMenuPad(dt); return; } // v128: uscito: non si disegna piu' niente
   const input = readInput();
   benchTaps(); benchTouchNav();
+  if (M3.presenting) { M3.presentTick(dt, !!input.fire); if (audio && game) A.crowdTick(dt, 0.55, false, false); return; } // v177
+  if (!replay && (menuName || M3.kind) && M3.tick(dt, menuName)) { acc = 0; pollMenuPad(dt); if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show'); placeMessage(); } if (audio && game) A.crowdTick(dt, 0.1, true, musWant && !!menuName); xfadeTick(dt); return; }
   if (menuName === 'teamsel') tsAnim(dt);
   if (replay) { acc = 0; advanceReplay(dt); if (menuName) pollMenuPad(dt); }
   else if (menuName) { acc = 0; pollMenuPad(dt); if (hlMenu() && pauseBg) advancePauseBg(dt); }
@@ -5308,6 +5343,7 @@ function ipRestore() {
   game.players.forEach((p, i) => { p.x = sv.p[i][0]; p.z = sv.p[i][1]; });
   const b = game.ball; b.x = sv.b[0]; b.y = sv.b[1]; b.z = sv.b[2]; IP.save = null;
 }
+scrollArrows($('lineup').querySelector('.lucol'), $('lulist'), 'Panchina'); scrollArrows($('car').querySelector('.panel'), $('carbtns')); // v177
 requestAnimationFrame(frame);
 initNames(TEAMS); softMenus(OVERLAYS.filter(o => !['bench', 'replay', 'bye'].includes(o)).map(o => $(o))); // v152: menu' in minuscolo
 $('ver').textContent = 'SPOS ' + S.VERSION; $('menuver').textContent = S.VERSION; // v166: versione anche nel menu' principale
